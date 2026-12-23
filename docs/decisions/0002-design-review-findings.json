@@ -1,0 +1,536 @@
+[
+ {
+  "lens": "security",
+  "verdict": "approve_with_changes",
+  "findings": [
+   {
+    "severity": "P0",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a75 Evidence format (Pack, key rotation); PRD E2.3, E2.4, E8.1",
+    "problem": "The offline verifier has no trust anchor. The pack carries its own key set ('public keys with validity windows') and the verifier only checks signatures, digests and chain continuity against those keys. Anyone can generate fresh Ed25519 keys, fabricate a whole ledger and observations, and produce a pack that passes `quittance verify`. Related gaps: (a) key rotation 'adds a new key and retires the old one' with nothing on the ledger binding new key to old, and validity windows are unsigned pack metadata; (b) vantage public keys are bound to the organisation only by the pack's say-so (no enrolment entry; predicate list has no key/vantage/policy event type); (c) the pack itself and its human-readable summary are not signed, so a summary can be altered, and trailing entries (for example a regression reopen after a closure) can be dropped without detection because E2.4 only covers omission 'inside the exported range'; (d) whoever holds the ledger key plus DB write (operator, DB admin with the master key) can rewrite the whole chain undetectably, since external anchoring is backlog only.",
+    "why_it_matters": "The product's core claim is evidence 'anyone can verify offline'. As designed, a green verify result proves internal consistency only, not origin or completeness; an auditor cannot distinguish a genuine pack from a forged or truncated one.",
+    "concrete_change": "ARCH \u00a75 and PRD E2.3: (1) `quittance verify` requires an out-of-band trust root (`--trust-root <file>` or `--ledger-key-fingerprint`); without one it exits non-zero or prints 'UNTRUSTED KEYS: internal consistency only'. Add an authenticated endpoint/UI showing the organisation's genesis key fingerprint. (2) Add predicate types `key-event` (genesis, rotation signed by the outgoing key, retirement, vantage enrolment/revocation with public key) and `policy-event`; verifier walks key validity from the trust root through ledger entries, ignoring the pack's unsigned key list. (3) Make the pack a DSSE-signed `pack` statement covering range, first prev_hash, last entry_hash, ledger head (seq, hash) at export time, digests of included envelopes and the summary digest; verifier recomputes or checks the summary. (4) Add a signed checkpoint export (seq, head hash, time) that operators can hand to a third party periodically; state plainly in \u00a711 that without external checkpoints the ledger is not tamper-evident against the key holder. Add mutation tests: foreign-key pack, tail truncation, summary edit, unsigned rotation.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P0",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD E4.2, E5.1, E8.1, Principle 6; ARCH \u00a74 observations/findings, \u00a75",
+    "problem": "Recipe runs return 'structured facts and a transcript' inside the vantage-signed observation; envelope bytes are stored as signed and never re-serialised, referenced from the append-only ledger, and exported in packs ('referenced observation envelopes'). `http.path_exposed` exists precisely to GET paths such as /.env, /.git/config or backups, so the transcript will contain live credentials, tokens, Set-Cookie headers or personal data. These can then never be redacted (signature covers the bytes), are visible to every role including `viewer`, and are shipped to auditors/insurers in packs and possibly to webhook endpoints. The same applies to raw nuclei JSONL (`request`, `response`, `curl-command`, `extracted-results`) stored in `findings`.",
+    "why_it_matters": "The platform becomes a permanent, exportable store of the customer's leaked secrets, turning an exposure into a wider disclosure and contradicting 'secrets never logged'. No retroactive fix is possible once signed formats are frozen in Phase 2/3.",
+    "concrete_change": "ARCH \u00a75/\u00a76 and evidence-spec: the signed observation predicate must never contain raw response bodies. It carries only: status code, an allow-list of response headers (never Set-Cookie/Authorization/Location query), body length, SHA-256 of the body, matched rule id, and at most a bounded excerpt redacted on the vantage before signing. If raw transcripts are kept at all, store them outside the envelope in a separate encrypted, deletable, role-restricted table committed by salted digest, excluded from packs and webhooks by default, with a retention period. PRD E5.1: ingestion stores an allow-list of nuclei fields and drops request/response/curl-command/extracted-results (or routes them to the same restricted store). PRD E8.1: add acceptance test 'a target serving a canary secret at the checked path produces an observation, ledger, pack, log output and webhook payload in which the canary string does not appear'. Restrict pack export/download to admin/approver, serve with Content-Disposition: attachment and nosniff.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md; IMPLEMENTATION_PLAN.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a72 (embedded-postgres), \u00a73 store, \u00a74 Data model; PLAN Phase 1; PRD \u00a77 'least-privilege database role in production guidance'",
+    "problem": "Row-level security as designed will silently not apply. PostgreSQL docs: superusers and BYPASSRLS roles always bypass RLS, and table owners bypass it unless FORCE ROW LEVEL SECURITY is set. The design has one binary that both migrates (owns the tables) and serves, names no separate runtime role, and tests/dev run on embedded-postgres whose default role is `postgres` (the initdb bootstrap superuser). So the two-organisation isolation test passes on application filtering alone and RLS is never exercised; least-privilege is only 'production guidance'. The design also does not say how the setting is applied on pooled connections (must be transaction-local), nor how pre-tenant and cross-tenant paths work under RLS: session/API-key/vantage-credential lookup by hash before the org is known, sign-in, first-run setup, scheduler sweeps and the built-in vantage leasing across all orgs. Implementers will resolve that by connecting as owner/superuser.",
+    "why_it_matters": "The stated defence-in-depth layer does not exist, and the test suite would certify isolation that only one layer provides. A single missed WHERE clause becomes a cross-tenant leak.",
+    "concrete_change": "ARCH \u00a74/\u00a710: define two roles: `quittance_owner` (migrations only) and `quittance_app` (NOSUPERUSER, NOBYPASSRLS, not owner; DML grants only). `migrate` uses QUITTANCE_MIGRATE_DATABASE_URL, `server` uses the app role and refuses to start if `current_user` is superuser, has rolbypassrls, or owns tenant tables (override only in `dev`). Every tenant table: ENABLE and FORCE ROW LEVEL SECURITY with policy `org_id = nullif(current_setting('app.org_id', true), '')::uuid` for USING and WITH CHECK. The transaction helper uses `select set_config('app.org_id', $1, true)` (transaction-local) and is the only way to obtain a connection; pool.Query outside it is forbidden by a lint/test. List explicitly which tables are non-tenant (users, sessions, api_keys lookup, vantage credentials) and specify the system path: narrowly scoped SECURITY DEFINER functions for credential lookup and for the scheduler's 'list org ids with due work', after which work proceeds per org under its own context. The test harness creates both roles in embedded Postgres and runs all integration tests as `quittance_app`. Phase 1 acceptance adds: a query with the app-level org filter deliberately removed returns zero foreign rows; a transaction with no org set returns zero rows; a connection reused after another org's transaction sees nothing of that org.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD E3.1, E3.2, E3.4; ARCH \u00a76 'Authorisation of targets'",
+    "problem": "The HTTP-file challenge proves control of web content on one name, yet E3.4 lets every hostname under the domain inherit the proof. Anyone who can place a file on the apex site (CMS/agency access, shared hosting, upload flaw) gains signed 'ownership' of, and active-check rights over, all subdomains. The CA/Browser Forum Baseline Requirements (the precedent ADR 0001 cites) give the HTTP method no wildcard and no label-pruning rights; only DNS methods cover a subtree. In addition the challenge format is unspecified: if the token appears in the URL path and success means 'response contains token', servers that echo the request path in 404/error pages pass automatically; redirect handling for the challenge is undefined (an open redirect on the target would let an attacker serve the token from their own host). The challenge fetch is also the one active request allowed against unproven names, with no stated rate limit.",
+    "why_it_matters": "Ownership proof is the only control behind Principle 2 and the ADR's 'liability inversion' mitigation; a weak proof yields signed false ownership statements and checks against third parties.",
+    "concrete_change": "PRD E3: DNS-TXT proof authorises the domain and its subtree; HTTP-file proof authorises only the exact hostname it was served from (no inheritance) or cut HTTP-file from v1. Specify the challenge: URL `/.well-known/quittance-challenge/<challenge-id>` on port 80/443 only; body must equal exactly (after trimming) a separate secret value bound to org id and domain that is not present in the URL; status 200; size cap; no redirects followed (or same-host http to https only). TXT name `_quittance-challenge.<domain>` with the same org-bound value. Token single-purpose, expires in 24 h. Rate-limit challenge attempts per org and per target domain. Use the Public Suffix List including the PRIVATE section for E3.4 and name the data source in the dependency table. Add tests: path-echoing 404 server fails; redirecting server fails; HTTP proof on apex does not authorise a subdomain.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a76 Quorum; PRD E4.5, E7.1, Principle 5",
+    "problem": "Quorum can be silently degraded and is ambiguous. (1) M and N are 'capped by the number of enrolled, recently seen vantages', so knocking vantages offline (or an admin revoking them) reduces the effective quorum to 1-of-1 and closure proceeds; one compromised or self-serving vantage then closes cases. (2) The rule 'exposed if at least M say exposed, not_exposed if at least M say not_exposed' yields both verdicts when M <= N/2 (for example M=1, N=3 with one exposed and two not_exposed); result depends on evaluation order. (3) For closure, any dissenting `exposed` observation should veto, otherwise an exposure visible from one region is recorded as closed. (4) In a self-hosted install the audited organisation operates the server, the ledger key and all vantages, but evidence calls them 'independent'.",
+    "why_it_matters": "Multi-vantage quorum is the ADR's answer to 'signatures prove who said it, not that the scanner was right'. As written it does not hold under a single vantage fault, and E7.1 closure can be reached on a degraded quorum.",
+    "concrete_change": "ARCH \u00a76: policy validation requires M > N/2. Add `min_vantages` to policy; if fewer eligible vantages respond, the run verdict is `inconclusive` and never counts toward E7.1 (single-vantage mode only when the org explicitly sets N=1, labelled as today). Verdict rule: `exposed` if >= M exposed; `not_exposed` only if >= M not_exposed and zero exposed; else `inconclusive`. Evaluate exposed first. Record in each verdict entry the full effective policy (M, N, K, min interval), every vantage id, its operator class (built-in, org-operated, third-party) and its egress IP; pack summary states when all observers were operated by the subject organisation. Policy changes become `policy-event` ledger entries. Add tests for the 1/2 split, vantage loss during a verify_fix sequence, and policy change mid-sequence resetting the K counter.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD Principle 3, E1.4, E6.2, E5.7; ARCH \u00a77 Authentication/Authorisation",
+    "problem": "Four-eyes and 'approved by an authorised human' are bypassable as written. API keys are 'scoped to one organisation and one role' with no exclusion, so an `approver`/`admin` key can approve; a proposer who is admin mints a key (or a second user) and approves their own proposal, and 'proposer and approver differ' compares distinct principals. The four-eyes flag lives in `policies` and can be switched off, used, and switched back with only an audit-log trace. Risk acceptance and dispute (E5.7) need no approver at all: any authenticated user can move a reproduced `confirmed` case to `risk_accepted` or to `disputed`, and `disputed` has no expiry and exits only by admin action, removing a real exposure from SLA and regression watch.",
+    "why_it_matters": "The approval gate is the control enterprises are told to trust before automation; a single account can defeat it and can also make confirmed exposures disappear without closure.",
+    "concrete_change": "PRD E6.2/E1.4: the `action.approve` and `statement.accept_risk` permissions are session-only; API keys can never hold them (enforced in the permission table and matrix test). API keys record `created_by`; four-eyes compares approver user id against the proposer user id and, for key-proposed actions, the key's creator. Changes to the four-eyes flag and to any policy value are ledger entries and take effect only for actions proposed afterwards. E5.7: risk acceptance requires `approver`/`admin` and obeys four-eyes; disputes require `analyst`+ and carry a mandatory review-by date after which the case returns to its prior state; regression/reproduction checks keep running on `risk_accepted` and `disputed` cases and results are recorded. State in \u00a711 that an admin who can create users can still collude with themself, and that user creation is ledgered so it is visible.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD E6.2, E6.3; ARCH \u00a74 actions/connectors",
+    "problem": "Nothing binds an approval to what is executed. The design does not state that an action's parameters and the connector configuration are immutable after proposal, that the approval covers a digest of them, that approvals expire, or that execution is single-shot. Consequences: approve-then-edit (change webhook URL or zone after approval), stale approvals executed long after the dry-run, double execution on crash recovery or webhook retries, and for Cloudflare a time-of-check/time-of-use gap (the record shown in dry-run may have been repointed to a valid target before deletion). The DNS action's target is also not constrained: a token usually covers a whole zone or account, so a proposer could name any record (MX, apex A) in any reachable zone and rely on a hurried approver (confused deputy). No rule requires action, connector and case to share an org at the database level.",
+    "why_it_matters": "This is the only write path into customer infrastructure; an approval that does not pin the exact effect is not a gate.",
+    "concrete_change": "ARCH \u00a74/\u00a76 and PRD E6: actions are immutable once proposed; the record stores `intent_digest = sha256(connector id, connector config version, canonical params, dry-run snapshot)`; the approval ledger entry signs that digest and has an expiry (default 24 h); editing a connector bumps its config version and voids pending approvals. Execution transitions `approved -> executing` by compare-and-swap, re-validates ownership proof and case state, and for Cloudflare re-fetches the record and aborts unless id, type, name and content equal the approved snapshot. DNS actions derive their target from the case (hostname and record value from the reproducing observation, name must be under a proven domain); free-form record selection is not offered. Webhook deliveries carry an idempotency key, timestamp and HMAC-SHA256 with a per-connector secret (not the ledger key), never follow redirects, and store only status code and a truncated body hash. Use composite foreign keys `(org_id, connector_id)`, `(org_id, case_id)` etc. on all tenant cross-references so a cross-tenant reference cannot be inserted. Tests: edit-after-approve rejected, expired approval rejected, record changed between dry-run and execute aborts, replayed execute is a no-op.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md; IMPLEMENTATION_PLAN.md",
+    "section": "ARCH \u00a76 Safe dialer; PRD E4.4; PLAN Phase 3 acceptance",
+    "problem": "The blocked-range list is incomplete and Go's standard predicates do not fill the gaps. Checked on the local Go 1.27.5 toolchain: IPv4-mapped addresses are classified correctly, but these all report as ordinary global unicast in both `net.IP` and `netip.Addr`: NAT64 64:ff9b::/96 (for example 64:ff9b::a9fe:a9fe and 64:ff9b::7f00:1), 6to4 2002::/16, Teredo 2001::/32, IPv4-compatible ::127.0.0.1, 0.0.0.0/8 other than 0.0.0.0, 240.0.0.0/4, 192.0.0.0/24, 198.18.0.0/15, 100.64.0.0/10, fec0::/10, 100::/64 and the documentation ranges. The design lists categories, not prefixes, and omits embedded-IPv4 forms entirely. On a network with a NAT64 gateway, 64:ff9b::0a00:0001 reaches 10.0.0.1. Phase 3's 'tests cover every blocked range' would pass against an incomplete list.",
+    "why_it_matters": "The built-in vantage runs inside the server process, so every tenant with a proven domain can aim checks at addresses of their choosing by setting DNS; netguard is the only barrier between tenants and the server's network.",
+    "concrete_change": "ARCH \u00a76: replace the category list with an explicit prefix table in `docs/architecture/netguard.md` derived from the IANA IPv4 and IPv6 Special-Purpose Address Registries, default-deny for anything not globally reachable. Algorithm: parse to `netip.Addr`, strip zone, `Unmap()`, reject by table; additionally extract and re-check the embedded IPv4 for 64:ff9b::/96, 64:ff9b:1::/48, 2002::/16, 2001::/32 and ::/96. Enforce in `net.Dialer.Control` (the actual socket address at connect time) so every code path, including Happy Eyeballs fallbacks, is covered, in addition to the resolve-then-dial-literal step. Phase 3 acceptance lists the test vectors explicitly, including the addresses above, AAAA-only rebinding, mixed A/AAAA answers where one is private (reject the whole answer set or dial only validated addresses), and decimal/hex/octal host forms.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "\u00a76 Safe dialer; \u00a72 DNS client",
+    "problem": "Three bypass routes around the 'one dialer' are not closed by the text. (1) HTTP proxy environment: `http.DefaultTransport` honours HTTP_PROXY/HTTPS_PROXY (confirmed locally; a zero-value Transport does not). If any client is built from the default transport, netguard validates the proxy's address and the proxy fetches the internal target. (2) `miekg/dns` has its own client and dialer; if recipes query authoritative servers taken from the tenant's NS records (needed to separate NXDOMAIN from SERVFAIL), UDP/TCP packets go to tenant-chosen IPs without netguard. Which resolver vantages use is unspecified; an internal corporate resolver returns split-horizon answers. (3) Redirect policy only re-validates the IP of the next hop; it does not stop a check leaving the proven scope (redirect to an unowned host is an active check against a third party, contrary to Principle 2) or changing scheme/port.",
+    "why_it_matters": "Each is a standard way SSRF defences are bypassed in practice while the unit tests for IP ranges stay green.",
+    "concrete_change": "\u00a76: all HTTP clients are constructed in netguard only, with `Proxy: nil`, `DisableCompression` or a decompressed-size cap, forced `DialContext`/`DialTLSContext`, and a forbid-list lint test that fails the build on `http.DefaultClient`, `http.Get`, `http.DefaultTransport` or bare `net.Dial` outside netguard. `dns.Client.Dialer` is the netguard dialer for any query sent to a server address learned from DNS; the recursive resolver is an operator-configured address (`QUITTANCE_RESOLVER`), recorded in each observation. Cut redirect-following from v1 recipes: record status and Location as facts and stop; connectors never follow redirects. Add `QUITTANCE_VANTAGE_ALLOWED_SUFFIXES` so a remote vantage can refuse jobs outside its operator's domains.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a76 `QUITTANCE_ALLOW_PRIVATE_TARGETS`; PRD E6.3, E4.4",
+    "problem": "Connectors share netguard with recipes, and the only relaxation is one global flag. Self-hosted customers commonly run ticketing/webhook receivers on private addresses; the webhook connector will fail there and the documented way out is `QUITTANCE_ALLOW_PRIVATE_TARGETS=true`, which removes SSRF protection for every recipe and every tenant at once. Evidence produced in relaxed mode is not marked.",
+    "why_it_matters": "A predictable operational need pushes production installs into the development-only insecure mode.",
+    "concrete_change": "\u00a76: split the policy. Recipes: never relaxed in `server`/`vantage` mode unless `QUITTANCE_ENV=development`; when relaxed, every observation carries `netguard: relaxed` and the verifier/pack summary flags it. Connectors: separate `QUITTANCE_CONNECTOR_ALLOWED_CIDRS` (operator-set allow-list, empty by default) applied only to connector egress. Cloudflare base URL is a compile-time constant in production builds; the override is test-only.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a74 policies ('proof validity'), domains unique (org_id,name), \u00a76 Authorisation of targets; PRD E3.3",
+    "problem": "Ownership proofs can dangle. Proof validity is a per-organisation policy value with no server-enforced ceiling, so a tenant can set it to years and keep checking a domain after it lapses or is sold. The proof is checked only 'at creation time' of jobs, so queued jobs run after expiry. Nothing specifies periodic re-validation of the still-published TXT record, and the same domain can hold valid proofs in several organisations at once with no notice to either.",
+    "why_it_matters": "Checks and signed ownership statements continue against assets the organisation no longer controls.",
+    "concrete_change": "PRD E3.3 and ARCH \u00a76: hard server maximum for proof validity (for example 90 days, operator-configurable downward only); the scheduler re-runs the ownership recipe at least daily and marks the proof failed after a small number of consecutive misses; proof validity is re-checked when a job is leased and jobs carry a `not_after`. When a second organisation proves a domain already proven elsewhere, write a ledger entry and an admin notification in both. Evidence entries reference the proof id that authorised the run.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD E5.1-E5.3, Principle 6, E4.1; ARCH \u00a76 recipes, \u00a77 Rate limiting",
+    "problem": "Ingestion drives outbound traffic with no budget, and recipe parameters come from ingested data. Every mapped finding is 'reproduced automatically', creating a run and N jobs; fingerprints include canonical(params), so varying a path or port yields unlimited distinct cases, each with permanent regression checks. Only API-key ingestion is rate-limited (session uploads are not), limits are per key not per organisation, and there is no fairness on the shared built-in vantage, so one tenant starves the rest. Domain proof also does not prove IP ownership: a tenant can point A records of a proven domain at any third-party IP and use `tcp.port_open` and `http.path_exposed` (arbitrary path, response read back) through the vantage fleet as a scanner or GET proxy. An attacker-chosen `path` also allows state-changing GETs (`/logout`, `/delete?id=1`) and malformed targets (CR/LF, absolute-URI, `@`, `//host`), contrary to 'non-intrusive'.",
+    "why_it_matters": "Denial of service against the platform, abuse of vantage points against third parties, and harm to the customer's own targets from machine-generated findings.",
+    "concrete_change": "ARCH \u00a77 and PRD E5: per-organisation quotas (max hostnames, open cases, pending runs, runs per hour) and per-target limits (max concurrent and per-minute checks per hostname and per resolved IP), enforced in the scheduler; round-robin job leasing across organisations; upload caps (bytes, lines) with streaming parse; rate limits keyed by organisation for all auth types. `ValidateParams` rules stated in recipes.md: path begins with `/`, ASCII without control characters, no scheme/authority, length cap, query string rejected unless on a recipe allow-list, port from an explicit range, method fixed to GET, and the vantage re-runs validation locally. Observations record the resolved IP. Automatic reproduction applies only to findings from sources an admin has enabled for it; others wait for an analyst click.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "\u00a76 Vantage protocol; \u00a74 vantages, signing_keys",
+    "problem": "The vantage protocol leaves security-relevant behaviour unspecified: enrolment token lifetime, hashing, atomic single use and org binding; proof of possession of the vantage key at enrolment; that the server verifies an observation against the key of the job's assigned vantage (not whichever enrolled key matches the envelope `keyid`) and that the authenticated bearer equals `job.vantage_id` with an unexpired lease; that an org-owned vantage can only lease its own org's jobs; transport (the vantage should refuse non-TLS server URLs); revocation (no `revoked_at` on vantages; what happens to in-flight leases and to already-recorded observations); body size limits on posted envelopes; behaviour when a vantage lacks the requested recipe version. A remote vantage also has no defence against a compromised server directing it at arbitrary public targets.",
+    "why_it_matters": "Each gap is a way for one vantage to speak for another, for a stolen enrolment token to add a rogue observer, or for a compromised server to use customer-hosted vantages as scanners.",
+    "concrete_change": "\u00a76: enrolment tokens are 256-bit random, stored hashed, org-bound, single-use via `UPDATE ... WHERE used_at IS NULL`, expire in 1 h, admin-created, and enrolment is a `key-event` ledger entry. Enrolment includes a signature over a server nonce with the submitted key. Result acceptance requires: bearer vantage == job.vantage_id, job org == vantage org (built-in vantage excepted and labelled), lease held and unexpired, signature valid under that vantage's current key, predicate equals job (id, run id, org id, recipe, version, params, target), envelope <= fixed size. Unknown recipe version returns `unsupported`, never a substitute. `vantages.revoked_at` added; revocation voids open leases and is ledgered. Vantage client requires https except loopback in dev, stores its key in a 0600 file, re-runs ValidateParams and netguard locally, and honours an optional local suffix allow-list and rate cap.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "\u00a75 master key paragraph; \u00a74 signing_keys, connectors; \u00a710 Operations",
+    "problem": "Master-key handling is underspecified. One environment-variable key encrypts every organisation's ledger private key and all connector secrets, with no key identifier on ciphertexts (so the master key cannot be rotated), no associated data binding a ciphertext to its organisation, row and purpose (a DB-level swap or a bug can attach org A's Cloudflare token to org B's connector, or one org's ledger key to another), no statement on nonce generation, no file-based alternative to an env var, and no rule for what `dev` uses. Ledger-key rotation is described but compromise handling is not: a retired key can still sign backdated entries because timestamps are self-asserted.",
+    "why_it_matters": "A leaked master key cannot be replaced without bespoke surgery, and ciphertext substitution creates a cross-tenant confused deputy that RLS does not see.",
+    "concrete_change": "\u00a75: ciphertext format `v1 | key_id | 96-bit random nonce | AES-256-GCM ciphertext`, AAD = `table | column | org_id | row_id`. Accept `QUITTANCE_MASTER_KEY_FILE` as well as the env var and a `QUITTANCE_MASTER_KEY_PREVIOUS` for rotation; add `quittance rekey` (re-wraps all rows in one transaction). `server` refuses to start without a key; `dev` generates a random key persisted in the dev data directory and never a built-in constant. Remote vantage key file permissions specified. Add a `key-event` type `compromised` with an 'entries after seq N under this key are invalid' rule for the verifier, and say plainly that backdating by a key holder is undetectable without external checkpoints.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a74 ledger_entries, audit_events; PRD E2.2",
+    "problem": "'Update/delete blocked by trigger' does not make the tables append-only. PostgreSQL TRUNCATE fires only statement-level TRUNCATE triggers, not row-level UPDATE/DELETE triggers, and is not subject to row security; the table owner or a superuser can also disable or drop the trigger. If the server connects as the owner (see the RLS finding) any SQL injection or compromised process can erase the ledger. The `observations` and `packs` tables hold the bytes the ledger commits to but are not listed as protected.",
+    "why_it_matters": "E2.2's database-level guarantee is weaker than stated; loss of observation rows leaves the ledger pointing at evidence that no longer exists.",
+    "concrete_change": "\u00a74: the app role is granted only INSERT and SELECT on `ledger_entries`, `audit_events` and `observations` (no UPDATE, DELETE, TRUNCATE, TRIGGER); add BEFORE TRUNCATE statement triggers as well as the row triggers; add a constraint that `seq` is exactly previous+1 per org. Phase 2 acceptance tests UPDATE, DELETE and TRUNCATE as the app role and confirm all fail. State in \u00a711 that the database owner/superuser can still remove protections, which is why checkpoints exported outside the database matter.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD E1.1, E1.2, E1.6; ARCH \u00a77 Rate limiting, \u00a710",
+    "problem": "Unauthenticated surface is under-specified. (1) First-run setup is open to whoever reaches a fresh instance first; on a network-exposed install that is an admin takeover. (2) Per-IP sign-in limiting needs the real client IP, but TLS termination and trusted-proxy handling are not defined, so behind a proxy all clients share one bucket or the header is spoofable. (3) Per-account limiting as a lockout lets anyone block the admin from signing in. (4) Argon2id is memory-hard; unbounded concurrent sign-ins exhaust memory on a 16 GB node. (5) How organisations beyond the first are created, and by whom, is not stated although tenancy is a headline requirement; there is no platform-level role.",
+    "why_it_matters": "Takeover at install time and cheap denial of service on the login path; an undefined org-creation path tends to be implemented as an open or over-privileged endpoint.",
+    "concrete_change": "PRD E1.1: setup requires a one-time setup token printed to the server's stdout at first start (or `QUITTANCE_SETUP_TOKEN`), and the endpoint is disabled permanently once an org exists. ARCH \u00a77/\u00a710: add `QUITTANCE_TRUSTED_PROXIES`; client IP taken from X-Forwarded-For only for those peers; document that TLS is terminated by the binary (cert/key config) or a named reverse proxy, and refuse `Secure`-less operation outside dev. Per-account limiting is progressive delay, not lockout; a global semaphore bounds concurrent Argon2 computations; unknown-email sign-ins run a dummy hash. State the Argon2id parameters. Decide and document org creation: either single-organisation per install for v1 (cut multi-org UI, keep org_id and RLS) or an explicit instance-admin permission.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "PRODUCT_REQUIREMENTS.md; ARCHITECTURE.md",
+    "section": "PRD E2.3; ARCH \u00a75 Pack",
+    "problem": "The verifier checks cryptographic integrity but not that the evidence supports the conclusion. A ledger entry may state `closed_verified` while referencing observations whose outcome is `exposed`, whose recipe/params/target differ from the reproducing run, or which number fewer than the recorded M and K; the pack still verifies.",
+    "why_it_matters": "A relying party is told the pack 'stands on its own'; without semantic checks they are trusting the server's summary, which is exactly what the format is meant to avoid.",
+    "concrete_change": "evidence-spec and PRD E2.3: the verifier recomputes each verdict from the referenced observation envelopes (outcome counts against recorded M/N, same recipe id/version/params/target as the reproducing observation, each observation signed by a vantage key valid per ledger key-events at that seq) and recomputes closure (K consecutive clean verdicts spanning the recorded minimum interval, no intervening exposed). Mismatch is a verification failure with a precise reason. Add mutation tests that swap an observation for a validly signed one from a different job.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "IMPLEMENTATION_PLAN.md",
+    "section": "Phase 1, Phase 2, Phase 3, Phase 6",
+    "problem": "The threat model is scheduled for Phase 6, after the signed formats (Phase 2), the vantage protocol and netguard (Phase 3) and the approval model (Phase 5) are built and their envelopes are on the ledger. Several findings here (trust root, key events, transcript content, quorum rule, approval digest) change signed predicate schemas; fixing them after Phase 3 breaks verification of existing ledgers or forces a v0.2 migration. Phase acceptance criteria name requirement ids only and would pass with the gaps above.",
+    "why_it_matters": "Evidence formats are the one part of the system that cannot be patched in place.",
+    "concrete_change": "Move 'threat model document (`docs/security/threat-model.md`)' to Phase 0 as a gate, and require `docs/architecture/evidence-spec.md`, `netguard.md` and the vantage protocol spec to be reviewed before Phase 2 code starts. Add explicit security acceptance lines per phase: Phase 1 (tests run as non-owner DB role; RLS-only isolation test; API keys cannot approve), Phase 2 (trust-root verification; foreign-key, truncation and summary mutation tests; TRUNCATE blocked), Phase 3 (listed SSRF vectors; path-echo ownership test; quorum split and degradation tests; canary-secret-not-in-envelope test), Phase 5 (approval digest, expiry, record-changed abort, replay no-op).",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P3",
+    "document": "ARCHITECTURE.md; PRODUCT_REQUIREMENTS.md",
+    "section": "ARCH \u00a77 Authentication; PRD E1.2, E8.1",
+    "problem": "Session and CSRF details that decide whether the scheme is sound are not written down: how the CSRF token is bound to the session, session rotation at sign-in, revocation of sessions on password or role change, idle versus absolute timeout, entropy of session tokens and API keys (unsalted SHA-256 storage is only safe for high-entropy random values), and cookie naming. Target-controlled strings (transcript excerpts, nuclei fields, hostnames) reach the UI and the pack's 'human-readable summary'; if the summary is HTML an auditor's browser executes target-supplied content.",
+    "why_it_matters": "Small omissions that commonly become session fixation, stale privilege, or stored XSS in an exported artefact.",
+    "concrete_change": "ARCH \u00a77: session tokens and API keys are 256-bit CSPRNG values; cookie `__Host-quittance_session`; CSRF token is per-session, stored server-side, compared in constant time, and state-changing requests also require a same-origin `Origin`/`Sec-Fetch-Site`; new session id at sign-in; all sessions revoked on password change, role change or membership removal; idle and absolute lifetimes stated. PRD E8.1: the summary is plain text or JSON only, never HTML; the web app forbids `dangerouslySetInnerHTML` by lint; pack downloads use `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.",
+    "confidence": "likely"
+   }
+  ],
+  "unverified_assumptions": [
+   "Only the four named documents were read. docs/MASTER_GUIDELINES.md, SECURITY.md and docs/research/* were not reviewed; docs/architecture/evidence-spec.md, recipes.md and docs/api/openapi.yaml do not exist yet, so the content of 'transcript', the challenge format and the vantage wire format are inferred from PRD E4.2/E3.1 and ARCHITECTURE \u00a75-\u00a76 wording. Findings framed as 'unspecified' may already be intended by the authors.",
+   "embedded-postgres: its README confirms the default role is `postgres`; that this role is a superuser follows from PostgreSQL initdb semantics (bootstrap user), not from a run on this machine. No PostgreSQL was started.",
+   "The suggestion to use nullif(current_setting('app.org_id', true), '') rests on recalled PostgreSQL behaviour (a custom setting reads as empty string, not NULL, on a connection after a transaction-local set ends); not checked against a live server.",
+   "Go address-classification results were produced on the local Go 1.27.5 Windows toolchain with a throwaway program in the session scratchpad (C:\\Users\\HP\\AppData\\Local\\Temp\\claude\\s\\578622493084\\scratchpad\\ipcheck\\main.go). On this machine the Windows resolver did NOT resolve decimal/hex/octal IPv4 host forms (2130706433, 0x7f.1, 0177.0.0.1, 127.1), so alternate encodings were not found to be a bypass here; behaviour on Linux with cgo resolver was not tested.",
+   "Practical reachability of internal addresses through NAT64 (64:ff9b::/96), 6to4 or Teredo depends on the deployment network having such a gateway; the gap in the range list is verified, the exploitability is environment-dependent.",
+   "CA/Browser Forum Baseline Requirements: only the first ~100k characters of the current BR.md were read; the statement that HTTP method 3.2.2.4.18 carries no wildcard or label-pruning rights comes from that portion's method table as summarised by the fetch tool, not from a line-by-line read.",
+   "PostgreSQL facts on RLS bypass (superuser, BYPASSRLS, table owner without FORCE) and TRUNCATE not being subject to row security were confirmed from the current PostgreSQL documentation; that TRUNCATE does not fire row-level DELETE triggers is consistent with the CREATE TRIGGER page (TRUNCATE is a separate, statement-level-only event) but that page does not state it in one sentence.",
+   "Severity for the HTTP-file ownership finding assumes the challenge would be implemented in the common 'token in path, body contains token' style; if the authors already intend an ACME-like distinct body value, only the subtree-inheritance part remains.",
+   "The secrets-in-transcript finding assumes http.path_exposed records some portion of the response body or headers in the signed observation; if the authors intend facts-only observations, the remaining issue is that this is not stated or tested."
+  ]
+ },
+ {
+  "lens": "evidence",
+  "verdict": "approve_with_changes",
+  "findings": [
+   {
+    "severity": "P0",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format (Ledger, Pack); PRD E2.3, E2.4; ARCHITECTURE 9 (Verifier mutation)",
+    "problem": "Chain position is not under any signature. The Ed25519 signature covers only the DSSE payload (the Statement). seq, prev_hash and entry_hash are unsigned values derived with a public formula, and the pack supplies the first prev_hash as a bare value. Anyone holding a pack (including the exporting organisation, the party with the motive) can delete or reorder entries, e.g. drop a regression/reopen entry, recompute every entry_hash, and the verifier, which 'recomputes every hash and signature and the chain', passes. Nothing in the documents places seq or prev_hash inside the signed statement.",
+    "why_it_matters": "E2.4 (order and omission inside the range are detected) cannot be met against an adversary who re-chains. Mutation tests that drop an entry without recomputing hashes will pass and give false assurance. The hash chain as specified adds no integrity beyond the individual signatures.",
+    "concrete_change": "ARCHITECTURE 5: (a) every ledger statement's predicate carries ledger:{orgId, seq, prevEntryHash}, built and signed while holding the per-org advisory lock; the verifier requires the signed values to equal the recomputed ones. (b) Redefine entry_hash = SHA-256(\"quittance-ledger-entry-v1\" || 0x00 || org_id(16 bytes) || uint64be(seq) || prev_hash(32) || SHA-256(envelope_bytes)) - domain-separated, bound to the organisation, and hashing the envelope digest so an entry can later be represented by its digest alone. (c) PRD E2.4 and ARCHITECTURE 9: add an adversarial mutation class 'drop/reorder/splice, then recompute all unsigned hashes and the first prev_hash; verifier must still fail'.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P0",
+    "document": "docs/decisions/0001-product-idea.md",
+    "section": "Decision item 6; PRD section 2, Auditor persona, E2.3, E8.1; ARCHITECTURE 5 (Pack, key rotation)",
+    "problem": "The verifier takes its key set from the pack it is verifying. A wholly fabricated pack signed with freshly generated keys verifies. The key set (roles, validity windows) is covered by no signature. No rule says ledger entries must be signed by the ledger key and observations by vantage keys, so a verifier that accepts 'any key in the set' lets a vantage key holder forge ledger entries. Validity windows are wall-clock and are compared with timestamps the signer asserts, so a retired or stolen key can sign back-dated statements that fall inside its window. DSSE protocol.md states keyid is an unauthenticated hint that MUST NOT be used for security decisions, so selection by keyid cannot be the trust decision either.",
+    "why_it_matters": "'Anyone can verify offline' and 'an evidence pack that stands on its own' are untrue as designed: the verifier proves a pack is self-consistent, not who produced it. This is the product's headline claim.",
+    "concrete_change": "PRD E2.3 / ARCHITECTURE 5: (1) quittance verify requires an out-of-band trust anchor (--trusted-ledger-key <fingerprint or file>); without one it prints 'SELF-CONSISTENT ONLY - signer not authenticated' and exits with a distinct non-zero code. The UI and API show the ledger key fingerprint for out-of-band distribution. (2) Add predicate type key-event: ledger-key rotation (signed by the outgoing key, naming the incoming key) and vantage enrol/revoke (signed by the ledger key) are ledger entries. The verifier derives the key set and each key's role by walking the chain from the trusted key; validity is a seq range, not a wall-clock window; role separation is enforced (ledger key for ledger entries, enrolled vantage key for observations). The pack's key list becomes a lookup hint only. (3) Reword ADR decision 6, PRD section 2 and the Auditor persona to 'verifiable offline by anyone who holds the organisation's ledger public key obtained independently of the pack'.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format; 11 Known limits; ADR 0001 'Why this is the smart way' and Decision 5-6; IMPLEMENTATION_PLAN backlog",
+    "problem": "There is no signed ledger head. The server holds the ledger key, the master key, the built-in vantage key and all timestamps; in a self-hosted install the audited organisation is the operator and also runs the remote vantages. It can regenerate the whole ledger and re-sign it (triggers do not bind the database owner), back-date entries, show different histories to different auditors, or export a range that ends just before a regression. The offline verifier detects none of these. External anchoring is only in the post-v1 backlog and section 11 does not state these limits. A closed_verified statement extracted from a pack stays 'true' forever, which violates the in-toto monotonic principle (spec/v1/README.md: ignoring an attestation must never turn DENY into ALLOW) and the in-toto bundle spec's own warning about deletion attacks.",
+    "why_it_matters": "ADR claims ('append-only', 'verifiable without trusting the reporter') are not delivered. Tail truncation, forks, operator rewrite and back-dating are exactly what an auditor or insurer would need excluded.",
+    "concrete_change": "Minimum for v1: (1) add predicate ledger-checkpoint: an in-toto Statement with subject name 'ledger:<orgId>' and digest.sha256 = head entry_hash (a genuine digest), predicate {orgId, seq, issuedAt}, DSSE-signed by the ledger key, kept outside the chain. Expose GET /api/v1/ledger/checkpoint so it can be handed to or published with a third party, and embed the head checkpoint at export time in every pack so the reader sees how many entries exist beyond the range. (2) quittance verify --checkpoint <file> proves the pack is consistent with a checkpoint received earlier; the pack carries the (seq, envelope digest) skeleton that links its range to the checkpoint seq. (3) closed_verified and regression-clean statements carry verifiedAt and validUntil (next re-check due); the verifier takes --as-of and reports stale closures as stale. (4) Section 11 enumerates: all timestamps are signer-asserted; operator rewrite or fork is undetectable unless a checkpoint was given to a third party beforehand; a pack proves state only up to its last entry; a compromised ledger key can forge until rotated; vantages run by the same operator are not independent corroboration, and independence needs at least M vantages run by another party (for example an auditor-run vantage). (5) ADR: make 'verifiable without trusting the reporter' conditional on (4).",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E2.3; ARCHITECTURE 3 (module boundaries), 5 (Pack), 6 (Quorum)",
+    "problem": "The verifier checks signatures, digest references and chain continuity only. It does not check that the evidence supports the conclusion. A pack whose closed_verified entry references observations that say exposed, the same observation K times, M observations from one vantage key, or observations for a different target, recipe or params would exit 0. Only the effective M/N is recorded; K and the minimum interval in force are not, and policy changes go to audit_events rather than the ledger, so an admin can lower M or K, close a case and restore the policy with no trace in the pack.",
+    "why_it_matters": "An auditor will read exit 0 as 'closure verified'. The quorum and closure rules are the product; if only the server evaluates them, the verifier adds nothing against a faulty or dishonest server.",
+    "concrete_change": "PRD E2.3: add rule-conformance checks. For each verdict entry: referenced observations are present, match the run's target, recipe id and version and params, come from distinct vantage keys enrolled at that seq, and the recorded verdict equals the verdict recomputed under the recorded M/N. For each closed_verified: K distinct runs with disjoint observations, all not_exposed, no exposed between them, spanning the recorded minimum interval, same recipe and params as the reproducing run; every transition is legal per the state table; entry timestamps are non-decreasing and observation times fall inside their job window. ARCHITECTURE 5-6: each verdict and closure entry records effective M, N, K and minimum interval; policy changes become ledger entries. ARCHITECTURE 3: quorum, closure and transition rules live as pure functions in internal/evidence (or a pure package pkg/verifier may import) so scheduler and verifier share one implementation. Verifier output reports 'integrity' and 'rule conformance' separately.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E8.1, E2.4; ARCHITECTURE 5 (Pack); ADR 0001 risk 7",
+    "problem": "(a) E8.1 exports a pack 'for a period and filter'. A filtered pack is a non-contiguous set of entries, so chain continuity cannot be checked; an unfiltered contiguous segment discloses every other case's events in that period, which contradicts ADR risk 7 ('only selected records are exported'). The three statements cannot all hold with a linear chain over full envelopes. (b) The pack's summary, organisation id, format version, range bounds and key list are covered by no hash or signature, so E2.4 ('tampering with any byte ... is detected') cannot be met, and the human-readable summary is the part an auditor actually reads.",
+    "why_it_matters": "Either packs leak unrelated findings or they do not verify; and the summary can be edited freely on a pack that still passes verification.",
+    "concrete_change": "ARCHITECTURE 5: with entry_hash computed over SHA-256(envelope_bytes) (see the P0 chain finding), define each pack entry as 'disclosed' (full envelope) or 'withheld' (seq and envelope digest only). The chain recomputes across both; the verifier reports the count and seq numbers of withheld entries. E8.1: filters select which entries are disclosed, never which seq numbers are present. E2.4: reword to 'any change to signed or chained content is detected'; the verifier ignores the embedded summary and prints its own summary computed from verified entries, and the pack range and filter description are placed inside the signed checkpoint statement.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format (Envelope, Ledger, Pack); 4 (observations table)",
+    "problem": "entry_hash and observation references are defined over 'envelope_bytes', but the pack is 'a single JSON document'. A DSSE envelope has no canonical serialisation (member order, whitespace, standard vs URL-safe base64, optional keyid). If envelopes are embedded as JSON objects in the pack, or stored as jsonb, the original bytes are lost and the hashes cannot be recomputed, or the implementation silently re-serialises. 'Nothing is re-serialised, so no JSON canonicalisation is needed' is true for the payload only, not for the envelope the hash covers.",
+    "why_it_matters": "Hash inputs that are not byte-defined make the 'open format' unimplementable by a second verifier and can make the project's own packs fail to verify after a round trip.",
+    "concrete_change": "ARCHITECTURE 5: state that envelope bytes are the exact bytes emitted by the signer (the vantage's request body, or the server's output); they are stored as bytea and carried in the pack as a base64 string of those bytes (alternatively one envelope per line of an .intoto.jsonl bundle inside an archive, with signers required to emit single-line JSON). 'Envelope digest' = SHA-256 of those bytes. Envelopes are never parsed and re-emitted. Phase 2 acceptance: a test envelope with unusual member order, whitespace and URL-safe base64 survives database and pack round trip with identical digest.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md",
+    "section": "6 Quorum; PRD E4.5, E7.1, E7.2, E3.2",
+    "problem": "(1) 'M and N ... are capped by the number of enrolled, recently seen vantages' silently lowers M: a 2-of-3 policy becomes 1-of-1 when two vantages are offline, removed or blocked, and closure or an ownership proof then passes on one vantage, possibly the in-process one. Recording the effective M/N does not stop the transition. The CA/Browser Forum MPIC rule the ADR cites fixes the allowed non-corroborations (1 for 2-5 remote perspectives, 2 for 6+) and does not relax when perspectives are missing. (2) Nothing requires 2M > N, so with M=2, N=4 and a 2/2 split both conditions hold and the verdict depends on undocumented evaluation order. (3) not_exposed needs only M clean observations: a dissenting signed 'exposed' (geo-restricted exposure, partial firewall rule, one unfixed backend) does not block closed_verified, and 1-of-3 'exposed' at reproduction yields not_reproduced. (4) Distinct vantage identities per verdict are implied by the jobs table but not required of the evidence.",
+    "why_it_matters": "The quorum is the stated mitigation for 'signatures prove who said it, not that the scanner was right'. As written it degrades to a single observer without anyone choosing that, and it can sign a closure while holding a signed observation that the exposure is still reachable.",
+    "concrete_change": "ARCHITECTURE 6: policy validation requires 1 <= M <= N and (N = 1 or 2M > N). Only N is capped by availability; if fewer than M eligible vantages exist the run verdict is inconclusive with reason insufficient_vantages; M is never reduced. With e, c = counts of exposed and not_exposed: verdict is exposed if e >= M; not_exposed if c >= M and e = 0; otherwise inconclusive with reason split or insufficient. PRD E7.2: any single exposed observation during verifying resets the clean streak. E5.3: a reproduction run with 1 <= e < M leaves the case in new, flagged 'partially observed', never not_reproduced. Add a unit-test table covering ties, M greater than available vantages, all-inconclusive and mixed results.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E4.1, E4.2, E5.3, E7.1, E7.4; ARCHITECTURE 4 (state machine), 6 (safe dialer); ADR Decision 2",
+    "problem": "(1) E4.2 says network errors are inconclusive, never not_exposed. For tcp.port_open a refused or timed-out connect is a network error, and those are exactly what a closed or firewalled port looks like; read literally, the recipe can never return not_exposed and port cases can never reach closed_verified. Read loosely (timeout = clean), an outage, packet loss, a vantage with broken egress, or the target blocking the vantage's address produces a signed verified closure. The same ambiguity applies to HTTP 403 from a WAF and to NXDOMAIN after a record is deleted while the service stays reachable by address. (2) The state machine has no outcome for an inconclusive reproduction run (new -> confirmed | not_reproduced | unverifiable), and unverifiable is defined as 'no recipe'; the ADR's three-valued verdict conflates the two. (3) 'K consecutive' does not say whether an inconclusive verdict breaks the streak. (4) The dialer 'connects to the validated IP literal' without saying which address when a name has several; with one unfixed backend among several, K clean runs can occur by chance.",
+    "why_it_matters": "These rules define what closed_verified means. Left to the implementer they produce either cases that can never close or systematic false closures, both signed.",
+    "concrete_change": "PRD E4.2: replace with 'a failure that prevents the recipe from making its determination is inconclusive'. E4.1 / docs/architecture/recipes.md: for each recipe a closed table mapping every observable (refused, timeout, NXDOMAIN, SERVFAIL, TLS alert, each status class) to outcome plus an outcomeReason code carried in the observation; the table is approved before Phase 3 coding starts. A timeout counts as not_exposed only when a positive control from the same vantage in the same job succeeds, and is shown in evidence as 'filtered or unreachable'. Recipes probe every resolved address (bounded) and are exposed if any is; resolved addresses and resolver are recorded. ARCHITECTURE 4: add inconclusive reproduction handling (case stays new, bounded retries with backoff, then a visible 'could not check' queue). E7.1: inconclusive neither counts nor resets; exposed resets; verification uses the same recipe id and major version as the reproducing run.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E3.2, E3.4; ARCHITECTURE 6 (Authorisation of targets, Quorum); ADR 0001 risk 3",
+    "problem": "(1) An HTTP-file proof on a domain is inherited by every hostname beneath it. Control of web content on example.com does not show control of vpn.example.com. The CA/Browser Forum Baseline Requirements, the ADR's cited precedent, give method 3.2.2.4.18 (Agreed-Upon Change to Website) no Wildcard and no Prune capability; only DNS-based methods cover names beneath the validated one. (2) The ownership quorum counts organisation-enrolled vantages. In a multi-tenant install a tenant can enrol M vantages it controls (modified binary, or an internal split-horizon resolver) that report the token as observed for a domain it does not control; the server then signs an ownership-proof and schedules active checks against a third party, including from the built-in vantage. (3) The resolver used by ownership.dns_txt is unspecified; BR 3.2.2.9 forbids perspectives sharing a DNS cache.",
+    "why_it_matters": "Ownership proof is the ADR's mitigation for liability inversion and the gate for all active checks. A false ownership-proof is a signed false statement and authorises probing someone else's hosts.",
+    "concrete_change": "PRD E3.4: an HTTP-file proof covers only the exact hostname proven; only a DNS-TXT proof at a domain covers hostnames beneath it. E3.2 / ARCHITECTURE 6: ownership runs use only vantages the installation operator trusts (built-in or installation-level), never tenant-enrolled ones; the ownership-proof statement records method, vantages and resolver. recipes.md: ownership.dns_txt resolves iteratively from the authoritative servers (miekg/dns supports this) or through a per-vantage resolver with no shared cache.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P1",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E4.2, E8.1; ARCHITECTURE 4 (observations), 5",
+    "problem": "Observations carry 'structured facts and a transcript' inside a signed, hash-referenced envelope that the database refuses to update or delete and that is copied into every exported pack. For http.path_exposed the response body is the exposed secret itself (.env, .git/config, backups), and may contain personal data. Because the envelope is signed and chained, it can never be redacted without breaking verification.",
+    "why_it_matters": "The evidence store and every pack handed to an auditor become a permanent copy of the leaked credentials, and erasure obligations cannot be met.",
+    "concrete_change": "ARCHITECTURE 5 / evidence-spec: the observation predicate carries only bounded structured facts (status, allow-listed headers, content length, body SHA-256, matcher result, certificate fingerprint) plus transcriptDigest. Raw transcripts are stored in a separate, size-capped, encrypted, deletable table and are excluded from packs unless explicitly requested; body capture is truncated and off by default. Section 11: evidence proves the digest of what was observed, not its content, once a transcript is deleted.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P2",
+    "document": "docs/decisions/0001-product-idea.md",
+    "section": "Decision 2 and 6; 'What is new'; 'The open-source contribution'; PRD E2.5; ARCHITECTURE 1 (subcommands), 6 (recipe)",
+    "problem": "'Replayable evidence' and a 'check-recipe format' have no mechanism behind them. Recipes are compiled Go code, not a format a third party can execute; the binary has no subcommand that re-runs a recorded check; earlier recipe versions disappear on upgrade; and a network observation cannot be replayed after the fix. The project's own research note says so (candidate_a_verifiable_exposure_evidence.md line 119). 'Verification is deterministic' is true of the method only; results depend on resolver, time, routing and load-balancer backend.",
+    "why_it_matters": "These words appear in the list of 'claims we are entitled to make'. As designed they describe something the product does not do.",
+    "concrete_change": "ADR and PRD: define 'replayable' as 'the recorded recipe id, version, parameters and target are sufficient for an authorised party to re-run the same check and compare; past observations are attested, not reproducible', and replace 'deterministic' with 'fixed-method'. Replace 'check-recipe format' with 'recipe specification (prose plus test vectors)' unless a declarative format is actually built. ARCHITECTURE 6: each observation records vantage build version and recipe version; state what happens to open cases when a recipe version changes (re-reproduce under the new version, recorded as a ledger entry).",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format (Statement); 4 (case fingerprint)",
+    "problem": "statement.md says subjects are immutable artifacts 'matched purely by digest', and digest_set.md defines sha256 as a hash of the artifact. SHA-256 of a hostname is syntactically valid (it passes in-toto's Go Statement.Validate, which only requires a non-empty digest with correct hex length) but it binds nothing and reads as a content hash. The practical defect is that the canonical form is only 'lowercase': IDN (U-label vs A-label), trailing dot and wildcard handling are undefined, so two producers compute different digests for the same asset and digest matching fails silently. The case fingerprint sha256(org_id | hostname | recipe_id | canonical(params)) has the same problem plus delimiter ambiguity and an undefined canonical().",
+    "why_it_matters": "Standard consumers match on the digest; an under-specified digest input breaks interoperability, and a misleading one invites the reading that evidence is bound to observed content.",
+    "concrete_change": "evidence-spec via ARCHITECTURE 5: subject name is the FQDN in A-label form, ASCII lowercase, no trailing dot; the digest is over exactly those bytes; the predicate spec states, as resource_descriptor.md asks, that the digest is matched against name and is an identifier, not a content hash. Ledger predicates reference observations as ResourceDescriptors {name, digest:{sha256}, mediaType} so standard tooling can follow them. Fingerprint: length-prefixed fields and RFC 8785 (JCS) for params, or keep the fingerprint out of the public spec.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format (Predicate types, Namespace note)",
+    "problem": "in-toto field_types.md: TypeURIs are not registered; 'the natural namespacing of URIs is sufficient to prevent collisions'. That holds only if the project controls the URI's authority. The namespace is a domain the documents say nobody has registered. Whoever registers it controls where the type URIs resolve and can publish a conflicting description; predicateType strings inside signed evidence cannot be changed later. The v0.1 path segment itself is fine (in-toto treats 0.x as major versions).",
+    "why_it_matters": "The predicate type is the permanent identity of the open schema that the ADR names as the defensible asset.",
+    "concrete_change": "IMPLEMENTATION_PLAN Phase 2 entry condition and ADR 0003: before any statement is signed, either register the domain or move the namespace to a URI under the project's own GitHub organisation or Pages site, and record the choice.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E5.7, E6.2; ARCHITECTURE 4 (state machine: 'signed acceptance', 'signed dispute')",
+    "problem": "Risk acceptances, disputes and approvals are signed by the server's ledger key 'naming the authenticated user'. The user signs nothing. Anyone with admin, database or master-key access can issue an acceptance or satisfy the four-eyes rule in other people's names. 'Signed acceptance' reads as a non-repudiable user signature.",
+    "why_it_matters": "Risk acceptance and approval are the entries an auditor attributes to named people.",
+    "concrete_change": "PRD E5.7 / E6.2 and the state machine: call these 'server-attested statements'; the predicate records attestedBy: server and actor {userId, authMethod}; add to ARCHITECTURE 11 that user-level non-repudiation is not provided in v1.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "4 Data model (ledger_entries, audit_events, row-level security); PRD E2.2; 9 Testing",
+    "problem": "Append-only is enforced by row triggers and tenant isolation by row-level security, but the same binary runs migrations and so will normally own the tables. In PostgreSQL the owner can disable triggers and bypasses row-level security unless FORCE is set, row-level triggers do not fire on TRUNCATE, and superusers bypass row-level security entirely. The embedded PostgreSQL used for tests runs as a superuser by default, so isolation and append-only tests can pass without exercising the protection.",
+    "why_it_matters": "E2.2 and E1.5 would be reported as met while the runtime role can still rewrite the ledger.",
+    "concrete_change": "ARCHITECTURE 4 and 9: two roles - an owner role for migrate, and a runtime role with INSERT and SELECT only on ledger_entries and audit_events; add a statement-level BEFORE TRUNCATE trigger; FORCE ROW LEVEL SECURITY on tenant tables; integration tests connect as the non-superuser runtime role. Section 11: database-level protection guards against application faults, not against the database administrator.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P3",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format (Envelope); 7 API conventions",
+    "problem": "Conformance details not stated: (1) DSSE requires verifiers to accept both standard and URL-safe base64; Go's default []byte JSON decoding accepts only standard. (2) DSSE and in-toto require consumers to ignore unrecognised fields in the envelope and Statement; section 7's 'unknown fields rejected' must not apply to them, and each predicate spec must state its own parsing rule. (3) in-toto requires multi-signature support; the acceptance rule for an envelope with several signatures is undefined. (4) DSSE forbids re-parsing the envelope to obtain the payload after verification. (5) Generic verifiers built on go-securesystemslib skip a signature when the envelope keyid differs from their own computed keyid (default is the SSH SHA256 fingerprint), so 'hex SHA-256 of the raw public key' must be published and shipped with each key. (6) in-toto predicate guidelines ask for lowerCamelCase fields and RFC 3339 'Z' timestamps with specific names. (7) in-toto's Go bindings reject a Statement with no predicate object.",
+    "why_it_matters": "These decide whether third-party tooling can read the envelopes, which is the reason for choosing in-toto and DSSE.",
+    "concrete_change": "evidence-spec and Phase 2 acceptance: verifier decodes standard then URL-safe base64; envelope and Statement parsing ignores unknown members while predicates declare strict or lenient parsing explicitly; an envelope is accepted when at least one signature verifies under a key holding the required role; payload is parsed only from the verified bytes and duplicate member names are rejected; keyid derivation documented and never used for a trust decision; field naming per the guidelines (observedAt, recordedAt); every statement carries a predicate object. Add the DSSE PAE test vector 'DSSEv1 29 http://example.com/HelloWorld 11 hello world' as a unit test.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P3",
+    "document": "docs/requirements/PRODUCT_REQUIREMENTS.md",
+    "section": "E4.1; ARCHITECTURE 5 (Predicate types)",
+    "problem": "Scope to cut so the evidence fixes above fit: dns.email_auth (and partly tls.certificate) return 'exposed' on a policy judgement rather than an observation of reachability; DKIM selectors cannot be enumerated from outside, and what a clean verdict means for closure is unclear. Five predicate types each need a schema, a spec section and verifier rules.",
+    "why_it_matters": "The rule-conformance verifier, key events and checkpoints are needed for the core claim; ambiguous recipes and extra schemas compete with them for Phase 2-3 time.",
+    "concrete_change": "Move dns.email_auth to the backlog. Consider folding owner-statement and action-event into case-event with a typed event field, leaving observation, ownership-proof, case-event plus the new key-event and ledger-checkpoint.",
+    "confidence": "speculative"
+   }
+  ],
+  "unverified_assumptions": [
+   "docs/architecture/evidence-spec.md, docs/architecture/recipes.md and ADRs 0002/0003 do not exist yet; the review is of the summaries in ARCHITECTURE.md sections 5-6. Findings that say a rule is 'not specified' could be answered by those documents once written.",
+   "Whether the namespace domain is currently registered by someone else was not checked (no lookup of the project name was sent to an outside service).",
+   "PostgreSQL behaviour cited in the database finding (owner bypass of row-level security without FORCE, row triggers not firing on TRUNCATE, superuser bypass, embedded-postgres default superuser) is from memory, not re-read in the PostgreSQL documentation in this session.",
+   "Whether Go 1.27's standard JSON decoder rejects duplicate member names or accepts URL-safe base64 by default was not checked; the recommendation to handle both explicitly stands either way.",
+   "The tenant-enrolled-vantage ownership bypass assumes 'eligible vantage' for ownership runs includes organisation-enrolled vantages; ARCHITECTURE.md does not distinguish them.",
+   "The contents of observation transcripts are not defined in the documents; the secrets-in-evidence finding assumes response bodies may be captured.",
+   "Sources read in this session: in-toto spec/v1 statement.md, resource_descriptor.md, digest_set.md, field_types.md, predicate.md, envelope.md, bundle.md, README.md, docs/new_predicate_guidelines.md, go/v1 statement.go and resource_descriptor.go; DSSE envelope.md and protocol.md (v1.0.2); go-securesystemslib dsse/verify.go and envelope.go; CA/Browser Forum Baseline Requirements sections 3.2.2.4 (method table, 3.2.2.4.18) and 3.2.2.9. Behaviour of cosign, Rekor and other tools was not checked.",
+   "No judgement was made on build-environment feasibility (embedded PostgreSQL on Windows, Go 1.27 toolchain); that is outside this review's lens."
+  ]
+ },
+ {
+  "lens": "delivery",
+  "verdict": "approve_with_changes",
+  "findings": [
+   {
+    "severity": "P0",
+    "document": "ARCHITECTURE.md",
+    "section": "5 Evidence format (Pack, key set); PRODUCT_REQUIREMENTS E2.3/E2.4",
+    "problem": "The offline verifier has no trust anchor. The pack carries its own key set and the verifier only 'recomputes every hash and signature and the chain'. Anyone holding a pack can alter entries, generate fresh Ed25519 keys, re-sign everything, replace the key set, and the result verifies. Dropping entries from the tail (for example the regression that reopened a case) is also undetectable because nothing signs the head of the exported range. E2.4 ('tampering with any byte ... is detected') is therefore false as designed.",
+    "why_it_matters": "The whole product claim is evidence 'anyone can verify offline'. As specified the verifier proves internal consistency only, not origin or completeness.",
+    "concrete_change": "ARCHITECTURE section 5: (a) `quittance verify` takes a required `--trust-key <keyid|pubkey file>` for the organisation ledger key, obtained out of band (shown in the UI and by a `quittance key fingerprint` command); without it the verifier exits non-zero. (b) The pack ends with a checkpoint statement signed by the ledger key containing org id, first seq, last seq, head entry_hash, export time and the SHA-256 of the key set, so vantage keys are trusted through the org key and tail truncation is detected. (c) Verifier output states exactly what was proven (signed by key X, contiguous seq a..b) and what was not (nothing after b). (d) Add to section 11: an operator holding the ledger key and database can rewrite history; there is no external anchoring in v1. Reword E2.4 to 'by anyone without the organisation ledger key' and add mutation tests for re-signing with a foreign key and tail truncation.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md",
+    "section": "4 Data model (row-level security); 9 Testing; IMPLEMENTATION_PLAN Phase 1",
+    "problem": "Row-level security as specified will not be in force and conflicts with required code paths. (1) PostgreSQL docs: superusers and BYPASSRLS roles always bypass RLS, and table owners bypass it unless FORCE ROW LEVEL SECURITY is set. The embedded PostgreSQL default role is the superuser `postgres` (README), and the design has one connection role that also runs migrations, so the two-organisation tests pass whether or not any policy works. (2) Session, API-key and vantage-credential lookups happen before the organisation is known, and the scheduler, expiry sweeps and built-in vantage work across organisations; no exemption or system context is defined. (3) The ledger and audit 'update/delete blocked by trigger' rule is bypassable by the owning role, and TRUNCATE is not covered.",
+    "why_it_matters": "E1.5 and E2.2 would be reported as passing while the defence is absent; an implementer will hit default-deny on sign-in and resolve it by connecting as owner.",
+    "concrete_change": "ARCHITECTURE section 4: migrations run as an owner role; the server connects as a separate non-superuser `quittance_app` role (NOSUPERUSER, NOBYPASSRLS) with ENABLE and FORCE ROW LEVEL SECURITY on every tenant table. List the global tables without RLS (`organizations`, `users`, `sessions`, credential lookup by hash). Define a `system` transaction helper for scheduler and pre-auth lookups and name the only packages allowed to use it. REVOKE UPDATE, DELETE, TRUNCATE on `ledger_entries` and `audit_events` from the app role and add a BEFORE TRUNCATE trigger. Phase 1 acceptance: a test asserts the pool's role is not superuser/owner, and a test issues a query with no `org_id` filter under organisation A's context and gets zero rows of organisation B. The test harness creates and uses the app role.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "ARCHITECTURE.md",
+    "section": "6 Quorum; PRODUCT_REQUIREMENTS E4.5, E7.1, E7.2",
+    "problem": "The quorum rule is ambiguous and can close a case below policy. (1) 'exposed if at least M say exposed, not_exposed if at least M say not_exposed' gives two verdicts whenever M <= N/2 (M=1,N=2: one of each). (2) 'M and N ... are capped by the number of enrolled, recently seen vantages' silently turns a 2-of-3 policy into 1-of-1 when two vantages are offline, so `closed_verified` can be issued on one observation. (3) With M=2,N=3 a run with one `exposed` and two `not_exposed` counts as clean toward closure even though a vantage still sees the exposure. (4) Only effective M/N is recorded; K and the minimum interval are not, so an admin can lower them, close cases, and restore them without trace in the closure evidence.",
+    "why_it_matters": "Closure evidence is the product; these rules allow a signed closure that contradicts the organisation's own policy and principle 5.",
+    "concrete_change": "Section 6 and the `policies` constraints: require 1 <= M <= N and 2M > N. Cap N only, never M; if fewer than M eligible vantages return an observation the verdict is `inconclusive` with reason `quorum_unavailable`. For purposes `verify_fix` and `regression`, any `exposed` observation makes the run verdict `exposed`. The closure ledger entry embeds effective M, N, K, minimum interval and the digests of all observations of the K runs; policy changes are themselves ledger entries. Add these as E4.5/E7.1 test cases.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md",
+    "section": "E4.2, E7.1, E7.4; ARCHITECTURE section 4 state machine",
+    "problem": "The outcome rule makes the commonest fixes unverifiable and `verifying` has no exit. E4.2 says network errors are `inconclusive`, never `not_exposed`; E7.4 says inconclusive never counts. Taking a service down, firewalling a port (connect timeout), deleting its DNS record (NXDOMAIN) or moving it to a private address (refused by netguard) all end as network errors, so the case stays in `verifying` forever: the only transitions out are K clean verdicts or an `exposed` verdict. The same hole exists for `new` (reproduction inconclusive: no transition) and `remediating` (action rejected or failed: no way back to `confirmed`). Multi-address hostnames and unreachable IPv6 are also undefined, so vantages can disagree permanently.",
+    "why_it_matters": "E7.1 cannot be met for real fixes, and cases accumulate in states they cannot leave.",
+    "concrete_change": "E4.1/E4.2 and `docs/architecture/recipes.md`: add a per-recipe outcome table separating definitive negatives (`not_exposed`: connection refused, authoritative NXDOMAIN/NODATA, HTTP response without the marker, target resolves only to non-public addresses; connect timeout only when the vantage's resolver answered and the fact `filtered` is recorded) from `inconclusive` (SERVFAIL, resolver timeout, vantage-local failure). State that every resolved address is checked (bounded), `exposed` if any is, and an unreachable address family is recorded and skipped. State machine: add `verifying --verification window elapsed without K clean verdicts--> confirmed (reason verification_stalled)`, `remediating --action rejected/failed or owner withdraws--> confirmed`, and define `new` with inconclusive reproduction as staying `new` with a visible `reproduce_status` (retrying, exhausted, blocked) and a manual retry.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md",
+    "section": "E5.1, E5.2, principle 2; ARCHITECTURE section 6 Authorisation of targets",
+    "problem": "Ingestion of a finding whose hostname is not registered, not under any domain of the organisation, or under a domain with no valid proof is undefined. Jobs are created only for proven domains, so such a case sits in `new` with no reproduction and nothing triggers reproduction when the proof later succeeds. Nuclei output also contains URLs with ports and bare IPs; no normalisation or per-line rejection rule exists.",
+    "why_it_matters": "The first thing a user does is upload a scanner file; most lines will hit this path. Silent stalls contradict the 'no silent drops' rule.",
+    "concrete_change": "E5.1/E5.2: define host normalisation (scheme, port, trailing dot, case, IDNA). A finding under a domain of the organisation auto-creates the hostname row; a finding outside every organisation domain or with an IP-only target is rejected per line with a reason, and the upload response returns accepted/rejected counts and reasons. A finding under an unproven domain creates the case in `new` with `reproduce_status=blocked_no_ownership_proof`; proof success enqueues reproduction for all such cases (state the trigger in section 6). Add a test for each branch.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md",
+    "section": "E8.1; ARCHITECTURE section 5 Pack",
+    "problem": "E8.1 exports a pack 'for a period and filter', but the ledger is one linear hash chain per organisation and the pack format is 'ordered ledger entries for the range with prev_hash of the first entry'. A filtered subset breaks chain continuity; the format has no way to represent omitted entries.",
+    "why_it_matters": "E8.1 and E2.3 cannot both hold; an implementer will either drop the filter silently or weaken the verifier.",
+    "concrete_change": "For v1 remove 'and filter' from E8.1: a pack is a contiguous seq range selected by period, and the summary lists the cases it touches. State in section 11 that a pack discloses every ledger entry of the organisation in that range. Record selective disclosure (hash-only stubs for omitted entries, anchored by the signed checkpoint) in the backlog.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "PRODUCT_REQUIREMENTS.md",
+    "section": "E3.1, E3.4, principle 2; ARCHITECTURE section 6 Safe dialer",
+    "problem": "Principle 2 is broken in two places. (1) An HTTP-file challenge proves control of one web server at one name, yet E3.4 lets every hostname under that domain inherit the proof, so placing a file on the apex site authorises checks against any subdomain. (2) 'A recipe that follows a redirect re-validates the next hop' re-validates address ranges only; a redirect to a third-party host makes the vantage send a request to an asset with no ownership proof.",
+    "why_it_matters": "ADR 0001 risk 3 (liability inversion) rests on never touching or signing statements about assets that are not proven.",
+    "concrete_change": "E3.4: a DNS-TXT proof covers the domain and its descendants; an HTTP-file proof covers that exact hostname only. Simpler for v1: defer the HTTP-file method (E3.1) and ship DNS-TXT only. Section 6: recipes never issue a request to a host other than the job's target; a cross-host redirect is recorded as a fact and the outcome is decided from the redirect response.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P1",
+    "document": "IMPLEMENTATION_PLAN.md",
+    "section": "Phases 0-6 and the gate",
+    "problem": "The plan is horizontal by epic and will not yield a complete core in one night. The first reproduce-to-closure loop exists only after Phase 4, pack export through the product only in Phase 5 (bundled with connectors), and the first browser end-to-end test in Phase 6. Phase 4 alone holds three ingestion paths, mapping, dedupe, the state machine, teams, rules, SLA, statements, three scheduler loops and five screens. Each of seven phases needs an implementer, three separate reviewers, a fix pass, a PR and CI, run with at most two agents; PROJECT_STATUS already records a 5-hour usage-limit pause. Stopping after Phase 3 leaves an asset inventory with checks and no cases. No cut line or cut order is defined.",
+    "why_it_matters": "The owner's instruction is a complete, integrated, tested core over many unfinished features.",
+    "concrete_change": "Restructure: Phase 0 foundation; Phase 1 identity; Phase 2 evidence core; Phase 3 walking skeleton (DNS-TXT proof, built-in plus remote vantage, `tcp.port_open` and `http.path_exposed`, manual and nuclei ingestion, reproduce, fix claimed, K-clean closure, regression reopen, pack export, `quittance verify`, one Playwright journey that grows each phase); Phase 4 breadth (`tls.certificate`, teams and unowned queue, risk acceptance, metrics); Phase 5 actions with the webhook connector; Phase 6 hardening. Add a 'Cut line' section: Phases 0-3 are the release; later phases ship only if their gate passes. Defer: E3.1 HTTP-file half; E4.1 `dns.dangling_cname` and `dns.email_auth`; E5.7 dispute half and state `disputed`; E6.3 Cloudflare connector, dry-run and manual connector (a fix claim is a case event); E8.1 filter; E9.3 formal 375/768 and keyboard pass; NFR performance measurement at 10k/100k; NFR container image (build in CI only, stated as not run locally). Second tier, built only after the skeleton is green: E1.4, E5.5 pattern rules, E5.6. Also defer architecture-only items: key rotation, standalone ledger browser, audit-log screen. Use one combined code-and-security reviewer per phase, with a full security audit once in Phase 6.",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "2 Technology choices (embedded-postgres); 1 subcommands; 9 Testing",
+    "problem": "The embedded PostgreSQL choice is under-specified and contradicts itself. (1) The named path `github.com/fergusstrange/embedded-postgres` is v1 (latest v1.34.0, March 2026: Maven Central jars, cache in `%USERPROFILE%\\.embedded-postgres-go`, RuntimePath erased on every Start, depends on lib/pq and the public-domain xi2/xz, which is outside the licence allow-list). A stable v2 exists (`.../v2`, v2.0.1, October 2026, Go 1.26+, zero third-party dependencies, automatic port, per-instance workspace, cache in `os.UserCacheDir()/embedded-postgres/v2`, which is on C: here, and it downloads PostgreSQL plus a separate supervisor executable on first start). (2) 'test and `dev` only, never in the production path' is false while `dev` is a subcommand of the one production binary. (3) v2 defaults to PostgreSQL 18.6 while production is '16+', so migrations can pass locally and fail on 16.",
+    "why_it_matters": "Agents will pick a version at random; the release binary of a security product would contain code that downloads and runs executables.",
+    "concrete_change": "Section 2: pin `github.com/fergusstrange/embedded-postgres/v2 v2.0.1`, `Version(postgres.V16)`, `Port(0)`, `Storage{CacheDir, WorkDir}` taken from `QUITTANCE_PG_CACHE_DIR` and a D: work directory; CI uses `postgres:16`. Put the `dev` subcommand behind a `dev` build tag (or a separate `cmd/quittance-dev`) and add a test that the release build does not import the package. Have `scripts/check.sh` start one instance and export `QUITTANCE_TEST_DATABASE_URL` so local and CI tests use the same code path. Phase 0 acceptance: the harness starts and stops PostgreSQL on this machine, with first-start download size and time recorded.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "IMPLEMENTATION_PLAN.md",
+    "section": "Phase 0 scope and acceptance; ARCHITECTURE section 3",
+    "problem": "Windows and fresh-clone build hazards are not planned. (1) `core.autocrlf=true` is in effect and there is no `.gitattributes`: signed golden envelopes, pack fixtures and embedded `.sql` files will differ in bytes between this laptop and Linux CI, breaking signature fixtures and any migration checksum. (2) `web/dist/` is git-ignored but embedded with go:embed, so `go build ./...`, `go vet` and `go test` fail on a fresh clone and in CI until the web build has run; go:embed also needs a Go file inside `web/`. (3) `go test -race` fails here ('-race requires cgo', CGO_ENABLED=0, no gcc), so the Phase 2 'concurrent appends' criterion cannot be race-checked locally. (4) `scripts/env.sh` is bash-only while PowerShell is the primary shell, and TEMP stays on C: (14 GB free).",
+    "why_it_matters": "Phase 0 acceptance ('go build ./... passes', CI green) fails or flaps for reasons unrelated to the code.",
+    "concrete_change": "Phase 0 scope: add `.gitattributes` (`* text=auto eol=lf`; `*.sql text eol=lf`; `**/testdata/** -text`). Add `web/embed.go` with a committed placeholder under an embedded directory that is not git-ignored, or make `check.sh` and CI run `pnpm build` before any Go command and say so in the acceptance line. Run `-race` in CI only and state that in section 9. Add `scripts/env.ps1` and set TMP/TEMP in both scripts.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "6 Checks and vantage points; 9 Testing; IMPLEMENTATION_PLAN Phase 6",
+    "problem": "The seams needed to test the product on this laptop are missing. (1) `miekg/dns` has no resolver discovery on Windows (`ClientConfigFromFile` parses resolv.conf), and no resolver configuration is specified. (2) The Phase 6 journey needs ownership proof and closure against fakes on loopback, but the only switch is a process-wide `QUITTANCE_ALLOW_PRIVATE_TARGETS`, which also disables the SSRF checks the same test run must exercise. (3) E7.1 minimum interval, E3.3 proof expiry, E5.7 acceptance expiry and lease expiry all depend on time, and no clock abstraction or 'run now' trigger exists.",
+    "why_it_matters": "E3.2, E7.1 and the end-to-end journey cannot be automated as designed.",
+    "concrete_change": "Section 6: add required config `QUITTANCE_DNS_RESOLVERS` (explicit list; each observation records the resolver used). Make the netguard allow-list an injected dialer option (exact fake target addresses) rather than a global bypass. Add `internal/clock` injected into scheduler, assets, cases and auth. Allow policy intervals in seconds and add an analyst endpoint to run verification now (still subject to K and the minimum interval).",
+    "confidence": "likely"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "3 Repository layout and module boundaries; 4 Data model",
+    "problem": "No dependency direction is stated and several tables have no single owner. `assets` must create ownership runs and the scheduler must read proof validity; `cases` must start runs and the scheduler must apply verdicts to cases; `actions` must move cases and cases react to actions. These are import cycles in Go. `runs`, `jobs` and `observations` are written by `vantage`, `scheduler` and `assets`; `policies` belongs to no package although four packages read it.",
+    "why_it_matters": "Sequential agents will each resolve cycles differently, causing rework in every phase.",
+    "concrete_change": "Section 3: add `internal/checks` (owns `runs`, `jobs`, `observations`, quorum evaluation) and `internal/policy` (owns `policies`). State the allowed import order: store, evidence, policy -> recipes -> checks, vantage -> assets -> cases -> actions -> packs -> scheduler -> cmd. Run completion is delivered through an interface registered at wiring time, keyed by run purpose, so `checks` never imports `assets` or `cases`. Add an owner-package column to the table list.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "ARCHITECTURE.md",
+    "section": "4 Case state machine; PRODUCT_REQUIREMENTS E5.3, E5.4, E3.3, E6.2",
+    "problem": "Remaining state-machine gaps. (1) `closed_attested` is terminal: a later finding with the same fingerprint, the only regression signal for an unverifiable case, has no transition. (2) Results of a run that finishes after the case has moved (for example accepted during reproduction) are not addressed. (3) When a domain's proof expires, `closed_verified` cases stop being re-checked but are still shown as closed and verified. (4) E5.3 says an unverifiable case 'can only reach `closed_attested`' while the diagram also allows `risk_accepted` and `disputed`. (5) An action left in `executing` by a crash has no recovery rule despite 'safe restart at any point'. (6) 'fix claimed' and the manual connector are two paths for the same event.",
+    "why_it_matters": "Each gap is either a silent loss of a regression or a state the tests cannot define.",
+    "concrete_change": "Add `closed_attested --new finding observed after attestation--> unverifiable (records a recurrence)`. Each run stores the case state it was created for; a verdict is applied only if the case is still in that state, otherwise recorded and ignored. Add a derived `watch_suspended` flag with a ledger entry and a UI label when the proof lapses. Reword E5.3 to 'never `closed_verified`'. On start-up, `executing` actions older than the connector timeout become `failed (interrupted)`; webhook deliveries carry an idempotency key. Remove the manual connector; a fix claim is a case event.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "PRODUCT_REQUIREMENTS.md",
+    "section": "3 Users, E1.3, E5.5, E5.7; ARCHITECTURE section 4 (`teams`, `statements`)",
+    "problem": "The owner persona has no representation. Roles are admin, approver, analyst and viewer; `teams` has no membership table; nothing says who may accept risk, dispute, attest closure or claim a fix. As written any analyst can risk-accept or attest a critical case, which removes it from the queue with no approval, while a webhook needs an approver. There is also no notification path, so 'drives it to an owner' is a label in the UI. Case severity, which drives E5.6, has no defined source, and 'each confirmed case has a due date' leaves unverifiable cases without an SLA.",
+    "why_it_matters": "The E1.3 permission matrix cannot be written, and the approval principle has an unguarded bypass.",
+    "concrete_change": "E1.3: add permissions `case.accept_risk` and `case.attest_closure` (approver and admin only, subject to the four-eyes flag), `case.claim_fix` and `case.dispute` (analyst and above). Section 3 and E5.5: state that in v1 an owner is a team label, statements are made by signed-in users, and nothing is sent to owners unless an approved webhook action is used. E5.6: case severity is the highest severity among its findings unless an analyst overrides it (a ledger entry); the due date starts when the case enters `confirmed` or `unverifiable`.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "IMPLEMENTATION_PLAN.md",
+    "section": "Phase acceptance lines; ARCHITECTURE header and section 2",
+    "problem": "Requirements with no phase, and ordering slips. E9.1-E9.4 appear in no phase's acceptance. Section 7 items (safe restart at any point, least-privilege database role guidance, licensing) have no acceptance. E3.3/E3.5 require proof expiry and its ledger entry in Phase 3, but 'expiry sweeps' are Phase 4 scope, and renewal (named in the E3 summary) has no criterion. E2.5 requires the recipe format in Phase 2 before any recipe exists. Phase 4 demands a test for 'every transition' although action-driven triggers arrive in Phase 5. ADR 0002 and ADR 0003 are cited but do not exist.",
+    "why_it_matters": "The orchestrator checks acceptance lines one by one; anything not on a line will not be verified.",
+    "concrete_change": "Add E9.1, E9.2 and E9.4 for that phase's screens to each phase's acceptance, and E9.3 plus each section 7 item to the final phase. Move the proof-expiry sweep into the phase that delivers E3 and add criterion E3.6 (the standing token is re-verified automatically before expiry; failure is a ledger entry). Split E2.5 so the recipe format is accepted with the recipes. Note in the cases phase that action-triggered transitions are tested with the actions phase. Write ADR 0002 and 0003 before Phase 1.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P2",
+    "document": "PRODUCT_REQUIREMENTS.md",
+    "section": "E5.3, E5.2; ARCHITECTURE section 4 Case fingerprint",
+    "problem": "'A finding that maps to a recipe' is untestable: there is no mapping specification from nuclei template ids to recipe and parameters, and `http.path_exposed` has no defined exposure criterion (status alone fails on soft 404s). The unverifiable fingerprint `sha256(org_id | hostname | source | source_rule_id)` merges every manual finding without a rule id on a host into one case, and the `|` join is ambiguous. `canonical(params)` is undefined although section 5 says no canonicalisation is needed. Recipes are compiled code with one version per binary, so 'the recipe that reproduced it' is undefined after an upgrade or with an older remote vantage.",
+    "why_it_matters": "With no mapping nearly every nuclei finding becomes `unverifiable`, which is honest but must be a stated, tested outcome.",
+    "concrete_change": "Add `docs/architecture/finding-mapping.md` and E5.3a: a versioned table of the initial template ids with recipe and parameters (path, expected status, required body marker); everything else is `unverifiable`. Define the fingerprint as SHA-256 over length-prefixed fields, with a normalised title for manual findings, and `canonical(params)` as sorted-key compact JSON of the validated struct. State that a vantage lacking the requested recipe version returns `inconclusive (unsupported_version)` and that verification by a newer recipe version is recorded as such in the closure entry.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P3",
+    "document": "ARCHITECTURE.md",
+    "section": "2 Technology choices (HTTP); 7 API conventions",
+    "problem": "The Go pattern router covers methods, `{id}` and `{rest...}` wildcards and `{$}` (checked on go1.27.5), with two traps. Registering `GET /` for the single-page app together with a method-less `/api/v1/` subtree panics at start-up ('conflicts with pattern'). The built-in 404 and 405 responses are `text/plain`, which breaks the 'errors are problem+json' rule and the contract test. The vantage long-poll also needs a per-route write deadline.",
+    "concrete_change": "Section 7: register the web fallback as method-less `/` and check the method in the handler; register `/api/v1/` and `/vantage/v1/` catch-alls that return problem+json 404, and wrap the mux so 405 is rewritten to problem+json with the `Allow` header kept; add a start-up test that builds the full router. Use `http.ResponseController` deadlines for the lease endpoint, or use short polling in v1.",
+    "confidence": "verified"
+   },
+   {
+    "severity": "P3",
+    "document": "ARCHITECTURE.md",
+    "section": "2 Technology choices (API contract, DNS client, licences)",
+    "problem": "Stack notes from primary sources. kin-openapi lists OpenAPI 3.1 as a target (latest v0.154.0, 8 December 2026, MIT, Go 1.26+), but its 3.1 behaviour changed in every release from v0.150 to v0.154: `nullable` no longer permits null (use type arrays) and `DisableSchemaErrorDetails` cannot be used with 3.1 documents. openapi-typescript 7.13.0 is MIT and suitable. `miekg/dns` v1 is BSD-3 but its README says it receives only specific fixes and will be archived (v2 is on Codeberg). Go 1.27 ships a standard `uuid` package with `NewV7`, so no UUID dependency is needed. E3.4 needs a public-suffix list, which is not in the table. One hand-written OpenAPI file edited by every phase is a contention point.",
+    "concrete_change": "Pin kin-openapi v0.154.0 and openapi-typescript 7.13.0; state the fallback of declaring `openapi: 3.0.3` if 3.1 validation misbehaves (no requirement needs 3.1). Add `golang.org/x/net/publicsuffix` to the table and `dependencies.md`. Note the standard `uuid` package. Record the miekg/dns maintenance status as an accepted risk. Split the contract into per-domain files under `docs/api/` referenced from `openapi.yaml`.",
+    "confidence": "verified"
+   }
+  ],
+  "unverified_assumptions": [
+   "embedded-postgres was not started on this machine: nothing was downloaded or executed. Windows amd64 support rests on the v2 README's CI matrix statement and the v1 README's platform list. Download size and first-start time are unknown.",
+   "kin-openapi's OpenAPI 3.1 validation was not exercised; the finding rests on its README and changelog text only.",
+   "The overnight throughput estimate (agent sessions per phase, hours per session) is my judgement, not a measurement. The structural facts it rests on (first closed loop after Phase 4, end-to-end test only in Phase 6, usage-limit pause already recorded) are read from the plan and PROJECT_STATUS.md.",
+   "Licences of React, Vite, TanStack Query, React Router, Tailwind, Radix, Vitest, Testing Library, Playwright, pgx and golang.org/x/net/publicsuffix were not re-checked; only embedded-postgres (MIT), kin-openapi (MIT) and openapi-typescript (MIT) were confirmed from primary sources.",
+   "That TRUNCATE does not fire row-level triggers, and that miekg/dns offers no Windows resolver discovery beyond parsing a resolv.conf-style file, are from my knowledge plus a partial source check, not a full verification.",
+   "GitHub Actions availability and minutes for the private repository were not checked.",
+   "docs/research/ was not read; market claims in ADR 0001 were not reviewed.",
+   "Whether the strict Content-Security-Policy is compatible with Radix primitives that inject style elements was not checked.",
+   "The router behaviour was verified by running a small program on the installed go1.27.5; the race-detector and cache-directory facts were checked the same way on this machine."
+  ]
+ }
+]

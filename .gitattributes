@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.go text eol=lf
+**/testdata/** -text
+*.png binary
+*.ico binary
+*.woff2 binary

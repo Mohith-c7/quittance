@@ -1,0 +1,37 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# Build output
+/bin/
+/dist/
+web/dist/
+web/node_modules/
+node_modules/
+*.exe
+*.test
+*.out
+coverage/
+web/coverage/
+web/playwright-report/
+web/test-results/
+
+# Local development state and caches
+/.dev/
+/.cache/
+/tmp/
+*.log
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Agent tooling state
+.claude/

@@ -1,0 +1,354 @@
+# Quittance architecture
+
+Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
+Revision 2 (2026-12-24), after the independent design review recorded in `docs/decisions/0002-design-review.md`.
+Changes to anything in this file require an ADR in `docs/decisions/`.
+
+Detailed specifications that this file summarises and that are binding once written:
+`docs/architecture/evidence-spec.md`, `docs/architecture/recipes.md`, `docs/architecture/netguard.md`,
+`docs/architecture/finding-mapping.md`, `docs/security/threat-model.md`.
+
+## 1. Shape of the system
+
+A modular monolith. One Go binary, one PostgreSQL database, one web application embedded in the binary.
+No microservices, no message broker, no cache server. Vantage points are the same binary run in a different
+mode on other machines.
+
+```
+                +-------------------------- quittance server ---------------------------+
+ browser  --->  | HTTP API (/api/v1)   web UI (embedded)   vantage API (/vantage/v1)    |
+ API key  --->  |  auth . tenancy . assets . checks . cases . actions . ledger . packs  |
+                |              scheduler . built-in vantage (in-process)                 |
+                +-----------------------------+------------------------------------------+
+                                              | pgx (runtime role, row-level security)
+                                        PostgreSQL 16
+ quittance vantage (remote, 0..n)  --lease jobs / post signed observations-->  vantage API
+ quittance verify  (offline CLI)   --reads an evidence pack + a trusted key; no network, no database
+```
+
+Subcommands: `server`, `vantage`, `verify`, `migrate`, `key` (print ledger-key fingerprint), `version`.
+A `dev` subcommand that starts an embedded PostgreSQL exists only in binaries built with the `dev` build
+tag, so the production binary does not contain the embedded-database code.
+
+## 2. Technology choices
+
+| Concern | Choice | Reason |
+|---|---|---|
+| Language (backend, vantage, CLI) | Go 1.27 | Single static binary for self-hosting; strong stdlib for DNS/TCP/TLS/HTTP and Ed25519 |
+| HTTP | `net/http` pattern router; small in-repo middleware | No framework dependency |
+| Database | PostgreSQL 16 via `github.com/jackc/pgx/v5` (MIT) | Transactions, constraints, `SKIP LOCKED` leasing, row-level security |
+| Migrations | In-repo forward-only runner over embedded `.sql` files under an advisory lock | Small; avoids a dependency whose licence GitHub reports as unclear |
+| Local/test database | `github.com/fergusstrange/embedded-postgres` (MIT), test code and `dev` build tag only; PostgreSQL 16; random port; cache and data under `.cache/` from `QUITTANCE_PG_CACHE_DIR` | No Docker daemon and no PostgreSQL in the build environment. Exact module version is pinned when first added and recorded in `dependencies.md` |
+| DNS | `github.com/miekg/dns` (BSD-3-Clause); resolvers from `QUITTANCE_DNS_RESOLVERS` (required; no OS discovery) | Full record access; identical behaviour on every OS |
+| Public suffix | `golang.org/x/net/publicsuffix` (BSD-3-Clause) | Reject suffix-only names |
+| Password hashing | Argon2id, `golang.org/x/crypto/argon2` (BSD-3-Clause) | Current OWASP recommendation |
+| Signatures | Ed25519 (stdlib); DSSE and in-toto Statement implemented in-repo against the published specs | Tiny, stable formats |
+| API contract | OpenAPI in `docs/api/openapi.yaml`, validated in tests with `github.com/getkin/kin-openapi` (MIT). Written as 3.1; if the validator's 3.1 support misbehaves, declare `3.0.3` (nothing here needs 3.1) | Contract-first |
+| Web | React + TypeScript + Vite, TanStack Query, React Router, Tailwind CSS, Radix primitives (all MIT) | Mainstream, small runtime |
+| Web API types | Generated from the OpenAPI file with `openapi-typescript` | One source of truth |
+| Web tests | Vitest + Testing Library; Playwright for the end-to-end journey | |
+| CI | GitHub Actions with a `postgres:16` service container | |
+
+Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0 (unmodified), with the
+licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the standard library.
+
+## 3. Repository layout and dependency direction
+
+```
+cmd/quittance/            main package; subcommand wiring only (dev.go behind the dev build tag)
+internal/
+  config/                 environment configuration and validation
+  clock/                  injectable clock (all time-dependent logic takes a Clock)
+  httpx/                  router helpers, middleware, problem+json, pagination, strict decoding
+  store/                  pgx pool, tenant/system transaction helpers, migration runner
+  store/migrations/       NNNN_name.sql (forward-only, append-only)
+  secrets/                master-key envelope encryption (AES-256-GCM)
+  evidence/               statement and predicate types, DSSE, ledger hashing, pack format  (pure: no database, no network)
+  evidence/rules/         pure rule functions shared with the verifier: quorum verdict, closure rule, legal transitions
+  ledger/                 database-backed ledger: append, read, checkpoints, key events
+  auth/                   users, sessions, CSRF, API keys, RBAC permission table
+  tenancy/                organisations, memberships, request-scoped organisation context
+  audit/                  authentication and administration audit events
+  policy/                 per-organisation policy (owns `policies`); changes are ledger entries
+  recipes/                check recipes
+  recipes/netguard/       the only place that dials the network or builds an HTTP client
+  checks/                 owns `runs`, `jobs`, `observations`; quorum evaluation; job leasing
+  vantage/                vantage protocol server handlers and the vantage client loop
+  assets/                 domains, hostnames, ownership proofs
+  cases/                  findings ingestion, dedupe, state machine, teams, owner rules, SLA, statements
+  actions/                connectors, proposals, approvals, execution
+  packs/                  evidence-pack export, metrics queries
+  scheduler/              periodic work: reproduction, verification, regression watch, proof re-checks, expiries
+  testutil/               embedded-PostgreSQL harness, fixtures, fake DNS/HTTP/TLS/TCP targets, fake webhook receiver
+pkg/verifier/             offline verifier; imports only `internal/evidence` and `internal/evidence/rules`
+web/                      React application; `web/embed.go` embeds `web/dist` (a committed placeholder keeps a fresh clone building)
+docs/  scripts/  .github/workflows/
+```
+
+Allowed import direction (a package may import only packages to its left):
+
+`config, clock, evidence, evidence/rules, secrets` → `store` → `ledger, audit, policy` → `auth, tenancy` →
+`recipes, netguard` → `checks, vantage` → `assets` → `cases` → `actions` → `packs` → `scheduler` → `cmd`.
+
+Cross-package events (a run completing must update a proof or a case) go through interfaces defined by the
+lower package and implemented by the higher one, registered at start-up in `cmd`. A test enforces the
+import direction. HTTP handlers live in each package's `http.go`; SQL in `store.go`.
+
+## 4. Data and tenancy
+
+### Roles and row-level security
+
+- Two database roles. `quittance_owner` owns the schema and is used only by `quittance migrate`
+  (`QUITTANCE_MIGRATE_DATABASE_URL`). `quittance_app` (NOSUPERUSER, NOBYPASSRLS, owns nothing) is used by
+  the server (`QUITTANCE_DATABASE_URL`). The server refuses to start if its role is a superuser, has
+  BYPASSRLS, or owns tenant tables; only the `dev` build may override this.
+- Every tenant table has `org_id uuid not null`, ENABLE and FORCE ROW LEVEL SECURITY, and a policy
+  `org_id = nullif(current_setting('app.org_id', true), '')::uuid` for both USING and WITH CHECK.
+- `store.TenantTx(ctx, orgID, fn)` is the only way tenant data is touched: it opens a transaction and runs
+  `select set_config('app.org_id', $1, true)` (transaction-local, so pooled connections cannot leak
+  context). The application also filters by `org_id` in every query. A test fails the build if any
+  package other than `store` calls the pool directly.
+- Global (non-tenant, no RLS) tables: `organizations`, `users`, `sessions`, `vantages`,
+  `vantage_enrolment_tokens`, `schema_migrations`. They are reached through `store.SystemTx`, which only
+  `auth`, `tenancy`, `vantage`, `checks` (job leasing) and `scheduler` may use.
+- Look-ups that happen before the organisation is known (API key by hash, membership list for a user)
+  use narrowly scoped `SECURITY DEFINER` functions owned by `quittance_owner`.
+- The scheduler lists organisations through `SystemTx`, then does each organisation's work in its own `TenantTx`.
+- Append-only tables (`ledger_entries`, `ledger_checkpoints`, `observations`, `audit_events`): the app
+  role is granted only INSERT and SELECT; row triggers reject UPDATE and DELETE; a statement trigger
+  rejects TRUNCATE; `ledger_entries` has a constraint that `seq` is exactly the previous `seq` + 1 per organisation.
+- The integration-test harness creates both roles and runs every test as `quittance_app`.
+
+Primary keys are UUIDv7 generated in the application. Timestamps are `timestamptz` in UTC from the injected clock.
+
+### Tables
+
+| Table | Tenant | Purpose and key constraints |
+|---|---|---|
+| `organizations` | global | unique `slug` |
+| `users` | global | unique lower(`email`); `is_operator` (may manage vantage points and create organisations) |
+| `sessions` | global | token stored as SHA-256; idle and absolute expiry; CSRF secret |
+| `memberships` | yes | unique (`org_id`,`user_id`); role check |
+| `api_keys` | yes | secret stored as SHA-256; `created_by`; role; `revoked_at`; `last_used_at` |
+| `audit_events` | yes (nullable org for pre-auth events) | append-only |
+| `signing_keys` | yes | organisation ledger keys: public key, private key encrypted, `active_from_seq`, `retired_at_seq` |
+| `vantages` | global | name, public key, operator class (`built_in`, `operator`), `last_seen_at`, `revoked_at`, credential hash |
+| `vantage_enrolment_tokens` | global | hashed, single-use, one-hour expiry |
+| `policies` | yes | one row per org: quorum M and N, closure K and minimum interval, verification window, re-check interval, proof validity (≤ 90 days), SLA days per severity, four-eyes flag, quotas; check constraints `1 <= M <= N` and `(N = 1 or 2*M > N)` |
+| `domains` | yes | unique (`org_id`,`name`) |
+| `ownership_proofs` | yes | challenge value (hashed at rest is not needed: it is public in DNS), state, `verified_at`, `expires_at`, consecutive failures |
+| `hostnames` | yes | unique (`org_id`,`name`); FK to domain |
+| `teams`, `owner_rules` | yes | routing; unique rule priority per org |
+| `findings` | yes | raw claim (allow-listed fields only), source, FK to case |
+| `cases` | yes | unique (`org_id`,`fingerprint`); state check; `reproduce_status`; policy snapshot taken when verification starts |
+| `runs` | yes | purpose (`ownership`, `reproduce`, `verify_fix`, `regression`), the case state it was created for, effective M/N, verdict, reason |
+| `jobs` | yes | one per run per vantage; lease columns; unique (`run_id`,`vantage_id`) |
+| `observations` | yes | unique `job_id`; exact envelope bytes (`bytea`); envelope digest; append-only |
+| `statements` | yes | risk acceptances and closure attestations; expiry |
+| `connectors` | yes | type, config version, secret config encrypted |
+| `actions` | yes | immutable after proposal; `intent_digest`; state check; approval expiry |
+| `ledger_entries` | yes | PK (`org_id`,`seq`); exact envelope bytes; `entry_hash`; append-only |
+| `ledger_checkpoints` | yes | signed head statements issued on request and at pack export |
+| `packs` | yes | generated evidence packs (metadata, bytes, digest) |
+
+### Case state machine (single source of truth: `internal/evidence/rules/transitions.go`)
+
+States: `new`, `confirmed`, `not_reproduced`, `unverifiable`, `remediating`, `verifying`,
+`closed_verified`, `closed_attested`, `risk_accepted`.
+
+```
+new            --reproduction verdict exposed-->                confirmed
+new            --reproduction verdict not_exposed-->            not_reproduced
+new            --no recipe mapping-->                           unverifiable
+new            --reproduction inconclusive-->                   new   (reproduce_status: retrying | exhausted | blocked_no_ownership_proof | partially_observed)
+not_reproduced --a new finding with the same fingerprint-->     new
+confirmed      --action proposed or owner starts work-->        remediating
+remediating    --action rejected/failed, or work withdrawn-->   confirmed
+confirmed|remediating --fix claimed, or action succeeded-->     verifying   (policy snapshot stored)
+verifying      --K clean runs spanning the minimum interval-->  closed_verified
+verifying      --run verdict exposed-->                         confirmed
+verifying      --verification window elapsed without closure--> confirmed   (reason verification_stalled)
+closed_verified --regression run verdict exposed-->             confirmed   (records a regression)
+unverifiable   --closure attestation by approver/admin-->       closed_attested
+closed_attested --a new finding with the same fingerprint-->    unverifiable (records a recurrence)
+confirmed|remediating|unverifiable --risk acceptance by approver/admin--> risk_accepted
+risk_accepted  --expiry or revocation-->                        new          (reproduced again)
+```
+
+Rules: a verdict is applied only if the case is still in the state its run was created for; otherwise the
+run is recorded and ignored. A transition not in the table is rejected with 409. Every transition and its
+ledger entry are written in one transaction. Checks stop for a case whose domain proof is no longer valid
+(`reproduce_status` or a `watch_suspended` flag records why, with a ledger entry).
+
+## 5. Evidence (summary; `docs/architecture/evidence-spec.md` is binding)
+
+- **Statement:** in-toto Statement v1. `subject[0].name` is the fully qualified name in A-label form,
+  lowercase, no trailing dot; `digest.sha256` is the SHA-256 of exactly those bytes and is an identifier
+  for the name, not a content hash (the spec says so, as in-toto's resource-descriptor guidance asks).
+- **Predicate types** (`https://github.com/Mohith-c7/quittance/attestation/<type>/v0.1`, an identifier under
+  an authority the project controls): `observation`, `ownership-proof`, `case-event`, `action-event`,
+  `key-event`, `policy-event`, `ledger-checkpoint`.
+- **Envelope:** DSSE v1, `payloadType: application/vnd.in-toto+json`, Ed25519 over the DSSE PAE.
+  `keyid` is a hint only and is never used for a trust decision. **Envelope bytes** are the exact bytes
+  the signer emitted; they are stored as `bytea`, exported base64-encoded, and never parsed and re-emitted.
+  "Envelope digest" is the SHA-256 of those bytes. Verifiers accept standard and URL-safe base64 and ignore
+  unknown envelope and Statement members.
+- **Who signs what:** a vantage signs observations with its own key. The server signs every ledger entry
+  and checkpoint with the organisation's ledger key. Role separation is enforced by the verifier.
+- **Ledger:** per organisation. Every ledger statement's predicate carries
+  `ledger: {orgId, seq, prevEntryHash}`, built and signed while holding the organisation's advisory lock,
+  so chain position is under the signature.
+  `entry_hash = SHA-256("quittance-ledger-entry-v1" || 0x00 || org_id (16 bytes) || uint64be(seq) || prev_hash (32) || SHA-256(envelope_bytes))`;
+  the first `prev_hash` is 32 zero bytes.
+- **Keys are ledger facts.** Entry 1 is a genesis `key-event` signed by the first ledger key. Rotation is
+  a `key-event` signed by the outgoing key naming the incoming key. Vantage enrolment and revocation are
+  `key-event` entries appended to every organisation's ledger (and existing vantages are recorded when an
+  organisation is created). Key validity is a `seq` range, never a wall-clock window.
+- **No secrets in evidence.** An observation carries only bounded structured facts: status code, an
+  allow-list of response headers, body length, body SHA-256, the id of the matching rule, certificate
+  fingerprints, resolved addresses, resolver used, outcome and outcome reason. Response bodies are never
+  stored anywhere. Ingested findings keep an allow-list of fields; raw requests, responses, curl commands
+  and extracted results are dropped at the door.
+- **Rule conformance.** Verdict and closure entries record the effective M, N, K and minimum interval and
+  reference the observations by envelope digest. Policy changes are `policy-event` entries.
+- **Checkpoint:** a `ledger-checkpoint` statement (subject `ledger:<orgId>`, digest = head `entry_hash`,
+  predicate `{orgId, seq, issuedAt}`) signed by the ledger key, kept outside the chain, available from the
+  API so an operator can hand it to a third party at any time.
+- **Pack:** one JSON document: format version; organisation id; a contiguous `seq` range of ledger
+  entries (base64 envelope bytes) selected by period; the `prev_hash` before the range; every observation
+  envelope those entries reference; the key-event entries needed to derive key validity when the range
+  does not start at 1 (carried as a hash-linked skeleton of `(seq, envelope digest)` plus the full
+  key-event envelopes); and a head checkpoint issued at export.
+- **Verifier** (`quittance verify <pack> --trusted-key <fingerprint|file> [--checkpoint <file>] [--as-of <time>]`):
+  1. requires the organisation ledger-key fingerprint obtained out of band (shown in the UI and by
+     `quittance key`); without it the result is `SELF-CONSISTENT ONLY — signer not authenticated` and a distinct non-zero exit code;
+  2. derives the key set by walking key-events from the trusted key; ignores any unsigned key list;
+  3. recomputes every hash, checks signed chain positions against recomputed ones, checks every signature and role;
+  4. recomputes each verdict from the referenced observations under the recorded policy, checks each
+     closure against the closure rule, and checks every transition is legal;
+  5. checks the pack against its embedded checkpoint and, if given, an earlier external checkpoint;
+  6. prints its own summary computed from verified entries, stating exactly what was proven (signed by
+     key X, contiguous seq a..b, n entries exist after b) and what was not.
+
+The private ledger key and connector secrets are encrypted with AES-256-GCM under a master key
+(`QUITTANCE_MASTER_KEY` or `QUITTANCE_MASTER_KEY_FILE`). Ciphertext format:
+`v1 | key_id | 96-bit random nonce | ciphertext`, with associated data `table | column | org_id | row_id`.
+
+## 6. Checks and vantage points
+
+- A **recipe** is Go code with a fixed method: fixed request, and a closed table mapping every observable
+  to an outcome and an `outcomeReason` (`docs/architecture/recipes.md`). Outcomes: `exposed`,
+  `not_exposed`, `inconclusive`. A failure that prevents the recipe from making its determination is
+  `inconclusive`. A definitive negative (connection refused, authoritative NXDOMAIN, a response without
+  the marker, a name that resolves only to non-public addresses) is `not_exposed`. A connect timeout is
+  `not_exposed` with reason `filtered` only when the same job's control step (resolution through the
+  configured resolver) succeeded; otherwise `inconclusive`. Every resolved address is checked (bounded);
+  the outcome is `exposed` if any address is.
+- Recipes in v1: `ownership.dns_txt`, `tcp.port_open`, `http.path_exposed`, then `tls.certificate` and
+  `dns.dangling_cname`. A recipe never sends a request to a host other than the job's target: redirects
+  are recorded as facts and not followed.
+- **netguard** (`docs/architecture/netguard.md`): the only package allowed to dial or to construct an
+  HTTP client (`Proxy: nil`, forced `DialContext`, no automatic redirects, timeouts, response and
+  decompressed-size caps). It resolves, converts to `netip.Addr`, strips zones, unmaps IPv4-mapped IPv6,
+  and rejects anything in an explicit prefix table derived from the IANA special-purpose registries
+  (default-deny for non-global space, including NAT64, 6to4 and Teredo), then dials the validated literal.
+  A test fails the build on `http.DefaultClient`, `http.Get`, `http.DefaultTransport` or bare `net.Dial`
+  outside netguard. Tests reach fake targets through an injected allow-list of exact addresses, not a
+  global bypass. Recipes are relaxed only when `QUITTANCE_ENV=development`, and observations made that
+  way carry `netguard: relaxed`, which the verifier reports. Connectors use the same dialer with a
+  separate operator-set `QUITTANCE_CONNECTOR_ALLOWED_CIDRS` (empty by default).
+- **Vantage points are installation-level**, enrolled by an operator. Enrolment tokens are 256-bit,
+  stored hashed, single-use, valid for one hour. Enrolment proves possession of the vantage key by
+  signing a server nonce and returns a bearer credential (stored hashed). Jobs are leased with
+  `FOR UPDATE SKIP LOCKED`, round-robin across organisations, with lease expiry and bounded retries.
+  A result is accepted only if the bearer credential matches the vantage, the observation is signed by
+  that vantage's enrolled key, and the predicate repeats the job id, recipe id and version, parameters
+  and target exactly; a job accepts one result.
+- **Built-in vantage:** the server runs one vantage in-process (operator class `built_in`).
+- **Quorum** (pure function in `evidence/rules`): with `e` exposed and `c` not-exposed observations,
+  the verdict is `exposed` if `e >= M`; `not_exposed` if `c >= M` and `e = 0`; otherwise `inconclusive`
+  with a reason (`split`, `insufficient_vantages`, `insufficient_results`). M is never lowered: if fewer
+  than M eligible vantages exist the verdict is `inconclusive`. N is capped by availability.
+- **Closure rule:** K runs with verdict `not_exposed`, with disjoint observations, spanning the minimum
+  interval, with the recipe, version and parameters that reproduced the case, evaluated under the policy
+  snapshot taken when verification started. Any exposed observation resets the streak; a verdict of
+  `exposed` returns the case to `confirmed`; inconclusive runs neither count nor reset.
+- **Target authorisation:** jobs are created only for hostnames under a domain whose DNS-TXT proof is
+  valid, and proof validity is re-checked when the job is leased. Ownership runs use only installation
+  vantages. Proofs are re-verified at least daily and fail after a small number of consecutive misses.
+- **Budgets:** per-organisation quotas (hostnames, open cases, pending runs, runs per hour) and
+  per-hostname minimum spacing between checks are enforced when runs are created.
+
+## 7. API conventions
+
+- Base path `/api/v1`. JSON only. Errors are `application/problem+json` (RFC 9457) with a stable `code`.
+  Unknown `/api/v1/` and `/vantage/v1/` paths return problem+json 404; 405 responses are problem+json and
+  keep the `Allow` header. The web fallback is registered method-less on `/`.
+- Sessions: 256-bit random tokens; cookie `__Host-quittance_session` (`HttpOnly`, `Secure`, `SameSite=Lax`,
+  no `Domain`); new token at sign-in; idle and absolute timeouts; all sessions revoked on password or role
+  change. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
+  and state-changing requests must also be same-origin (`Origin` / `Sec-Fetch-Site`).
+- API keys: 256-bit random, `Authorization: Bearer`, exempt from CSRF, never combined with cookies. The
+  permissions `action.approve`, `case.accept_risk` and `case.attest_closure` are session-only and can
+  never be held by an API key.
+- First-run setup requires a one-time setup token printed to the server log at first start (or supplied
+  as `QUITTANCE_SETUP_TOKEN`) and is disabled permanently once an organisation exists.
+- Authorisation: every handler declares one permission; a central table maps roles to permissions.
+- Validation: strict decoding (unknown fields rejected), size limits, explicit validation.
+- Lists: cursor pagination (`limit` ≤ 200, opaque `cursor`), deterministic ordering.
+- Rate limiting: in-memory token buckets for sign-in (per IP and per account) and ingestion (per key).
+  Client IP comes from `X-Forwarded-For` only for peers listed in `QUITTANCE_TRUSTED_PROXIES`.
+- Security headers on all responses; strict Content-Security-Policy for the web app. Pack downloads are
+  served as attachments with `nosniff` and are limited to admin and approver.
+
+## 8. Web application
+
+Single-page app served from the binary. Data access only through the typed client generated from the
+OpenAPI file. No mock data in the shipped bundle. Every data view has loading, empty and error states.
+The UI is a convenience layer: the server is the only authority.
+
+## 9. Testing strategy
+
+| Level | What |
+|---|---|
+| Unit | State transitions, quorum table (ties, M above available, mixed, all-inconclusive), closure rule, fingerprinting, DSSE, ledger hashing, netguard prefix table, validators |
+| Integration | Each package against real PostgreSQL as the `quittance_app` role, run with `-p 1` |
+| Tenancy | A query with its `org_id` filter removed returns no foreign rows; a transaction with no organisation set returns no rows; a pooled connection reused after another organisation's transaction sees nothing |
+| Recipe | Each recipe against in-process fake DNS/HTTP/TLS/TCP targets, covering every row of its outcome table |
+| SSRF | Every blocked range, IPv4-mapped IPv6, rebinding between resolution and dial, redirects, proxy environment variables |
+| Contract | Every handler response validated against `openapi.yaml` |
+| Authorisation matrix | Every endpoint × every role × two organisations × session vs API key |
+| Verifier mutation | Flip, drop, reorder, splice and re-hash, truncate the tail, re-sign with a foreign key, unsigned rotation, verdict not supported by its observations; the verifier must fail each |
+| Secret hygiene | A target serving a canary secret yields an observation, ledger, pack, log output and webhook payload in which the canary does not appear |
+| Round-trip | An envelope with unusual member order, whitespace and URL-safe base64 keeps an identical digest through database and pack |
+| Web unit / end-to-end | Vitest; one Playwright journey that grows each phase |
+
+Tests never weaken to pass. `.gitattributes` forces LF and marks `testdata` as binary so signed fixtures
+have identical bytes on every platform.
+
+## 10. Operations
+
+Configuration by environment variables only (`.env.example` documents all). Structured JSON logs to stdout
+with request ids; secrets, tokens, credentials and connector configuration are never logged. `/healthz`
+(liveness) and `/readyz` (database reachable, migrations current, runtime role is not privileged).
+Graceful shutdown drains HTTP and releases job leases.
+
+## 11. Known limits (stated, not hidden)
+
+- **The ledger is not tamper-evident against whoever holds the ledger key and the database.** Such a
+  party can rewrite history. Checkpoints handed to a third party bound that risk from the moment they are
+  handed over; there is no built-in external anchoring in v1.
+- **All timestamps are asserted by the signer.** Nothing proves when an entry was really made.
+- **Verification needs the organisation's key fingerprint from a trusted channel.** Without it a pack
+  proves only internal consistency.
+- **Statements by people are server-attested.** The ledger records which authenticated user acted; the
+  user signs nothing, so user-level non-repudiation is not provided. An admin who can create users can
+  defeat four-eyes approval; user creation is ledgered, so this is visible.
+- **A self-hosted organisation usually operates its own vantage points.** Evidence records each vantage's
+  operator class, and the verifier's summary says when every observer was run by the subject organisation.
+- **Observations are attested, not reproducible.** The recorded recipe, version, parameters and target
+  let an authorised party run the same check again and compare; they cannot re-create a past network state.
+- **A pack discloses every ledger entry of the organisation in its range.** Selective disclosure is future work.
+- Evidence proves the digest of what was observed, not its content.
+- Rate limits assume a single server process.
+- The evidence format is new and is not recognised by any regulator or insurer.
