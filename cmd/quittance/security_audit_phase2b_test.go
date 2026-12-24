@@ -122,8 +122,8 @@ func TestAuditServerStartedBeforeTheLedgerMigrationBecomesUsable(t *testing.T) {
 	// The database as the version before left it.
 	a.db.ExecAdmin(t, `
 		drop function organizations_with_jobs(uuid, timestamptz);
-		drop table observations, jobs, runs, hostnames, ownership_proofs, domains, vantage_enrolment_tokens, vantages;
-		drop table policies, ledger_checkpoints, signing_keys, ledger_entries;
+		drop table case_entries, findings, cases, observations, jobs, runs, hostnames, ownership_proofs, domains, vantage_enrolment_tokens, vantages;
+		drop table packs, policies, ledger_checkpoints, signing_keys, ledger_entries;
 		drop function check_run_change(), check_ledger_entry(), check_signing_key_change();
 		delete from schema_migrations where version >= 4`)
 	s := startServer(t, a.db.RuntimeURL)

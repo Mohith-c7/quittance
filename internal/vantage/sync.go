@@ -105,11 +105,7 @@ func (s *Service) Sync(ctx context.Context, orgID uuid.UUID) error {
 	var problems []error
 	for _, wanted := range changes {
 		// One transaction for each, so that one that the ledger refuses does not hold up the others.
-		if err := s.st.TenantTx(ctx, orgID, func(ctx context.Context, tx store.Tx) error {
-			w, err := s.ledger.Lock(ctx, tx, orgID)
-			if err != nil {
-				return err
-			}
+		if err := s.ledger.Write(ctx, s.st, orgID, func(ctx context.Context, tx store.Tx, w *ledger.Writer) error {
 			still, err := outstanding(ctx, tx, orgID)
 			if err != nil {
 				return err

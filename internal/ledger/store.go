@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 	"uuid"
 
@@ -77,9 +78,15 @@ func hasWritten(ctx context.Context, tx store.Tx) (written bool, err error) {
 	return written, nil
 }
 
-// waitForLock takes the lock of the ledger of an organisation, which ends with the transaction.
+// waitForLock takes the lock of the ledger of an organisation, which ends with the transaction. It fails with ErrBusy after
+// lockTimeout, which from then on bounds every wait for a lock in tx.
 func waitForLock(ctx context.Context, tx store.Tx, orgID uuid.UUID) error {
-	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock($1, $2)`, lockClass, lockKey(orgID)); err != nil {
+	if _, err := tx.Exec(ctx, `select set_config('lock_timeout', $1, true)`, strconv.FormatInt(lockTimeout.Milliseconds(), 10)); err != nil {
+		return fmt.Errorf("lock ledger: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock($1, $2)`, lockClass, lockKey(orgID)); isLockTimeout(err) {
+		return ErrBusy
+	} else if err != nil {
 		return fmt.Errorf("lock ledger: %w", err)
 	}
 	return nil
@@ -106,11 +113,24 @@ func ReadHead(ctx context.Context, tx store.Tx, orgID uuid.UUID) (Head, error) {
 	return h, nil
 }
 
-func insertEntry(ctx context.Context, tx store.Tx, orgID uuid.UUID, e Entry) error {
+// insertEntries adds entries in their order. The database checks each against the one before it.
+func insertEntries(ctx context.Context, tx store.Tx, orgID uuid.UUID, entries []Entry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	var seqs []uint64
+	var kinds []string
+	var times []time.Time
+	var hashes, envelopes [][]byte
+	for _, e := range entries {
+		seqs, kinds, times = append(seqs, e.Seq), append(kinds, string(e.Kind)), append(times, e.RecordedAt)
+		hashes, envelopes = append(hashes, slices.Clone(e.Hash[:])), append(envelopes, e.Envelope.Bytes())
+	}
 	if _, err := tx.Exec(ctx, `
-		insert into public.ledger_entries (org_id, seq, kind, recorded_at, entry_hash, envelope) values ($1, $2, $3, $4, $5, $6)`,
-		orgID, e.Seq, string(e.Kind), e.RecordedAt, e.Hash[:], e.Envelope.Bytes()); err != nil {
-		return fmt.Errorf("append ledger entry %d: %w", e.Seq, err)
+		insert into public.ledger_entries (org_id, seq, kind, recorded_at, entry_hash, envelope)
+		select $1, * from unnest($2::bigint[], $3::text[], $4::timestamptz[], $5::bytea[], $6::bytea[]) x (seq, kind, recorded_at, entry_hash, envelope)
+		order by seq`, orgID, seqs, kinds, times, hashes, envelopes); err != nil {
+		return fmt.Errorf("append ledger entries %d to %d: %w", entries[0].Seq, entries[len(entries)-1].Seq, err)
 	}
 	return nil
 }
@@ -248,6 +268,50 @@ func readKeyEvents(ctx context.Context, tx store.Tx, orgID uuid.UUID) ([]*eviden
 		return nil, fmt.Errorf("read key events: %w", err)
 	}
 	return events, nil
+}
+
+// ReadEntries calls fn for the entries with these numbers, in ascending order. It fails if one is missing. fn must not use
+// the transaction.
+func ReadEntries(ctx context.Context, tx store.Tx, orgID uuid.UUID, seqs []uint64, fn func(Entry) error) error {
+	rows, err := tx.Query(ctx, selectEntry+`and seq = any($2::bigint[]) order by seq`, orgID, seqs)
+	if err != nil {
+		return fmt.Errorf("read ledger entries: %w", err)
+	}
+	defer rows.Close()
+	found, scan := 0, scanEntry(orgID)
+	for rows.Next() {
+		e, err := scan(rows)
+		if err != nil {
+			return fmt.Errorf("read ledger entries: %w", err)
+		}
+		if err := fn(e); err != nil {
+			return err
+		}
+		found++
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read ledger entries: %w", err)
+	}
+	if found != len(seqs) {
+		return fmt.Errorf("the ledger has %d of %d entries", found, len(seqs))
+	}
+	return nil
+}
+
+// ReadPeriod returns the first and the last entry recorded at or after from and before to, or 0 and 0 if there is none.
+// The time never decreases along a ledger, so everything between the two was recorded in the period as well.
+func ReadPeriod(ctx context.Context, tx store.Tx, orgID uuid.UUID, from, to time.Time) (first, last uint64, err error) {
+	if err := tx.QueryRow(ctx, `
+		select
+			coalesce((select seq from public.ledger_entries where org_id = $1 and recorded_at >= $2 order by recorded_at, seq limit 1), 0),
+			coalesce((select seq from public.ledger_entries where org_id = $1 and recorded_at < $3 order by recorded_at desc, seq desc limit 1), 0)`,
+		orgID, from, to).Scan(&first, &last); err != nil {
+		return 0, 0, fmt.Errorf("find the ledger entries of a period: %w", err)
+	}
+	if first == 0 || first > last {
+		return 0, 0, nil
+	}
+	return first, last, nil
 }
 
 // Filter selects entries. Zero values select everything.
@@ -403,8 +467,8 @@ func ListKeys(ctx context.Context, tx store.Tx, orgID uuid.UUID, page httpx.SeqP
 	return keys[:min(len(keys), page.Limit+1)], nil
 }
 
-// keyFor returns the key that signs entry seq.
-func keyFor(ctx context.Context, tx store.Tx, orgID uuid.UUID, seq uint64) (Key, error) {
+// KeyFor returns the key that signs entry seq. That of the next entry also signs a checkpoint of the head.
+func KeyFor(ctx context.Context, tx store.Tx, orgID uuid.UUID, seq uint64) (Key, error) {
 	keys, err := ReadKeys(ctx, tx, orgID)
 	if err != nil {
 		return Key{}, err
@@ -501,7 +565,7 @@ func ReadCheckpoint(ctx context.Context, tx store.Tx, orgID, id uuid.UUID) (Chec
 	if err != nil {
 		return Checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
 	}
-	key, err := keyFor(ctx, tx, orgID, c.Seq+1)
+	key, err := KeyFor(ctx, tx, orgID, c.Seq+1)
 	if err != nil {
 		return Checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
 	}

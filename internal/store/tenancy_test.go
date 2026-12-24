@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -67,6 +68,10 @@ var tenantTables = map[string]func(ctx context.Context, tx store.Tx, org, user u
 			rowOf(org, "domain"), org, user)
 		return err
 	},
+	"packs": func(ctx context.Context, tx store.Tx, org, user uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertPack, uuid.NewV7(), org, user)
+		return err
+	},
 	"ownership_proofs": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
 		_, err := tx.Exec(ctx, `
 			insert into ownership_proofs (domain_id, org_id, challenge, state, consecutive_misses, issued_seq, answers_seq, next_check_at)
@@ -90,10 +95,22 @@ var tenantTables = map[string]func(ctx context.Context, tx store.Tx, org, user u
 		_, err := tx.Exec(ctx, insertObservation, rowOf(org, "job"), org, rowOf(org, "run"), rowOf(org, "vantage"), "envelope")
 		return err
 	},
+	"cases": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertCase, rowOf(org, "case"), org, rowOf(org, "domain"), "fingerprint")
+		return err
+	},
+	"findings": func(ctx context.Context, tx store.Tx, org, user uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertFinding, uuid.NewV7(), org, rowOf(org, "case"), user)
+		return err
+	},
+	"case_entries": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, `insert into case_entries (org_id, seq, case_id, moved_to) values ($1, 1, $2, 'new')`, org, rowOf(org, "case"))
+		return err
+	},
 }
 
 // tenantOrder lists the tables to which rows of others refer, in the order in which they are filled. The rest comes after.
-var tenantOrder = []string{"ledger_entries", "domains", "runs", "jobs"}
+var tenantOrder = []string{"ledger_entries", "domains", "runs", "jobs", "cases"}
 
 // rowOf is the id of the row of an organisation that others refer to.
 func rowOf(org uuid.UUID, table string) uuid.UUID {
@@ -102,6 +119,10 @@ func rowOf(org uuid.UUID, table string) uuid.UUID {
 }
 
 const (
+	insertPack = `
+		insert into packs (id, org_id, created_at, created_by_user_id, period_from, period_to, from_seq, to_seq, head_seq,
+			observations, single_vantage_point, ledger_key, content, digest)
+		values ($1, $2, now(), $3, now() - interval '1 day', now(), 1, 1, 1, 0, false, sha256('key'), 'x', sha256('x'))`
 	insertSigningKey = `
 		insert into signing_keys (id, org_id, public_key, fingerprint, encrypted_private_key, active_from_seq, created_at)
 		values ($1, $2, $3, sha256($3), decode(repeat('00', 70), 'hex'), 1, now())`
@@ -124,6 +145,16 @@ const (
 	insertObservation = `
 		insert into observations (job_id, org_id, run_id, vantage_id, envelope, envelope_digest, outcome, received_at)
 		values ($1, $2, $3, $4, convert_to($5, 'UTF8'), sha256(convert_to($5, 'UTF8')), 'exposed', now())`
+	insertCase = `
+		insert into cases (id, org_id, fingerprint, hostname, domain_id, domain_name, title, title_key, severity, sources, findings,
+			mapping_version, recipe, recipe_version, params, state, version, created_seq, created_at, entered_seq, entered_at, entered_event,
+			undecided, reproductions, fix_attempts, watches, observed_reasons, single_vantage_point, relaxed_network, finding_seq, planned_seq)
+		values ($1, $2, sha256(convert_to($4, 'UTF8')), 'www.example.com', $3, 'example.com', 'Claim', 'claim', 'high', '{manual}', 1,
+			1, 'tcp.port_open', 1, '{}', 'new', 1, 1, now(), 1, now(), 'created', 0, 1, 0, 0, '{}', false, false, 1, 1)`
+	insertFinding = `
+		insert into findings (id, org_id, case_id, source, title, severity, matched, query_removed, parameters_removed, path_cut,
+			repeated, number, received_at, received_by_type, received_by_id, entry_seq)
+		values ($1, $2, $3, 'manual', 'Claim', 'high', false, false, false, false, false, 1, now(), 'user', $4, 1)`
 	insertVantage = `
 		insert into vantages (id, name, operator_class, public_key, credential_hash, enrolled_at) values ($1, $2, 'operator', $3, $4, now())`
 )
@@ -580,6 +611,49 @@ func TestAssetsAndRunsConstraints(t *testing.T) {
 	}
 }
 
+// The database refuses cases that no decision can lead to, and rows that point to another organisation.
+func TestCaseConstraints(t *testing.T) {
+	db, a, b := seedTenants(t)
+	id, aCase := uuid.NewV7, rowOf(a.org, "case")
+	for name, tt := range map[string]struct {
+		code, sql string
+		args      []any
+	}{
+		"second case with a fingerprint": {"23505", insertCase, []any{id(), a.org, rowOf(a.org, "domain"), "fingerprint"}},
+		"case under a foreign domain":    {"23503", insertCase, []any{id(), a.org, rowOf(b.org, "domain"), "other"}},
+		"finding of a foreign case":      {"23503", strings.Replace(insertFinding, "$4, 1)", "$4, 2)", 1), []any{id(), a.org, rowOf(b.org, "case"), a.user}},
+		"foreign run":                    {"23503", `update cases set running_run_id = $1`, []any{rowOf(b.org, "run")}},
+		"entry that does not exist":      {"23503", `update cases set version = 2`, nil},
+		"second finding for an entry":    {"23505", strings.Replace(insertFinding, "1, now()", "2, now()", 1), []any{id(), a.org, aCase, a.user}},
+		"second finding with a number":   {"23505", strings.Replace(insertFinding, "false, 1, now()", "true, 1, now()", 1), []any{id(), a.org, aCase, a.user}},
+		"observed after the year 9999": {"23514", strings.NewReplacer("repeated,", "observed_at, repeated,", "false, 1, now()", "'9999-12-31 23:59:59.9999999+00', true, 2, now()").Replace(insertFinding),
+			[]any{id(), a.org, aCase, a.user}},
+		"unverifiable with a recipe":         {"23514", `update cases set state = 'unverifiable'`, nil},
+		"confirmed without its entry":        {"23514", `update cases set state = 'confirmed'`, nil},
+		"verifying without a claim":          {"23514", `update cases set state = 'verifying', confirmed_seq = 1, confirmed_at = now()`, nil},
+		"closed without a watch":             {"23514", `update cases set state = 'closed_verified', confirmed_seq = 1, confirmed_at = now()`, nil},
+		"remediating by nobody":              {"23514", `update cases set state = 'remediating', confirmed_seq = 1, confirmed_at = now()`, nil},
+		"due without a confirmation":         {"23514", `update cases set due_at = now()`, nil},
+		"half a suspension":                  {"23514", `update cases set suspended_seq = 1`, nil},
+		"half a removal":                     {"23514", `update cases set removed_seq = 1`, nil},
+		"unknown state":                      {"23514", `update cases set state = 'fixed'`, nil},
+		"finding of nuclei without its file": {"23514", strings.Replace(insertFinding, "'manual'", "'nuclei'", 1), []any{id(), a.org, aCase, a.user}},
+	} {
+		t.Run(name, func(t *testing.T) { wantSQLState(t, execIn(t, db, a, tt.sql, tt.args...), tt.code) })
+	}
+	// Findings that tell the ledger nothing new share an entry.
+	if err := execIn(t, db, a, strings.Replace(insertFinding, "false, 1, now()", "true, 2, now()", 1), id(), a.org, aCase, a.user); err != nil {
+		t.Errorf("a repeated finding: %v", err)
+	}
+	// A case outlives its domain.
+	if err := execIn(t, db, a, `delete from domains`); err != nil {
+		t.Fatal(err)
+	}
+	if got := db.QueryAdmin(t, `select concat_ws(' ', domain_id is null, domain_name) from cases where org_id = $1`, a.org); got != "t example.com" {
+		t.Errorf("case = %s", got)
+	}
+}
+
 func execIn(t *testing.T, db *testutil.DB, x tenant, sql string, args ...any) error {
 	t.Helper()
 	return db.Store.TenantTx(testContext(t), x.org, func(ctx context.Context, tx store.Tx) error {
@@ -732,6 +806,16 @@ func TestRuntimeRoleHasOnlyTheNeededPrivileges(t *testing.T) {
 		`delete from runs`,
 		`update jobs set vantage_id = vantage_id`,
 		`delete from jobs`,
+		`update cases set fingerprint = fingerprint`,
+		`update cases set hostname = 'x.example.com'`,
+		`update cases set params = '{}'`,
+		`update cases set created_seq = 1`,
+		`update cases set title = 'x'`,
+		`delete from cases`,
+		`update findings set severity = 'low'`,
+		`delete from findings`,
+		`update case_entries set moved_to = null`,
+		`delete from case_entries`,
 		`update vantages set public_key = public_key`,
 		`update vantages set credential_hash = credential_hash`,
 		`update vantages set operator_class = 'operator'`,
@@ -790,5 +874,80 @@ func TestIdentityConstraints(t *testing.T) {
 				return err
 			}), tt.code)
 		})
+	}
+}
+
+func TestPacksAreAppendOnly(t *testing.T) {
+	db, a, b := seedTenants(t)
+	wantUnchangeable(t, db, a, "packs", []string{
+		`update packs set content = 'y', digest = sha256('y')`,
+		`update packs set created_at = created_at - interval '1 day'`,
+		`update packs set org_id = '` + b.org.String() + `'`,
+		`delete from packs`,
+		`truncate packs`,
+	})
+}
+
+func TestAnOperatorCanRemoveOldPacks(t *testing.T) {
+	db, a, b := seedTenants(t)
+	runbook, err := os.ReadFile("../../docs/operations/runbook.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, statements, found := strings.Cut(string(runbook), "```sql\nbegin;\nalter table packs disable trigger")
+	statements, _, closed := strings.Cut(statements, "```")
+	if !found || !closed {
+		t.Fatal("the runbook does not say how to remove packs")
+	}
+	slug := db.QueryAdmin(t, `select slug from organizations where id = '`+a.org.String()+`'`)
+	statements = "begin;\nalter table packs disable trigger" + strings.Replace(statements, "'example'", "'"+slug+"'", 1)
+	old := strings.Replace(insertPack, "$2, now()", "$2, now() - interval '2 years'", 1)
+	for _, x := range []tenant{a, b} {
+		if err := execIn(t, db, x, old, uuid.NewV7(), x.org, x.user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(x tenant) string {
+		return db.QueryAdmin(t, `select count(*) || ' ' || count(*) filter (where created_at < now() - interval '1 year') from packs where org_id = '`+x.org.String()+`'`)
+	}
+	if got := count(a) + ", " + count(b); got != "2 1, 2 1" {
+		t.Fatalf("packs and old packs: %s", got)
+	}
+	db.ExecAdmin(t, statements)
+	if got := count(a) + ", " + count(b); got != "1 0, 2 1" {
+		t.Errorf("packs and old packs: %s, want only the old one of the first organisation removed", got)
+	}
+	wantUnchangeable(t, db, a, "packs", []string{`delete from packs`})
+}
+
+func TestPackConstraints(t *testing.T) {
+	db, a, _ := seedTenants(t)
+	const values = `values ($1, $2, now(), $3, now() - interval '1 day', now(), 1, 1, 1, 0, false, sha256('key'), 'x', sha256('x'))`
+	for name, tt := range map[string]struct{ old, new, code string }{
+		"digest of something else": {`sha256('x')`, `sha256('y')`, "23514"},
+		"empty file":               {`'x', sha256('x')`, `'', sha256('')`, "23514"},
+		"file over the limit": {`'x', sha256('x')`,
+			`convert_to(repeat('x', 67108865), 'UTF8'), sha256(convert_to(repeat('x', 67108865), 'UTF8'))`, "23514"},
+		"largest file": {`'x', sha256('x')`,
+			`convert_to(repeat('x', 67108864), 'UTF8'), sha256(convert_to(repeat('x', 67108864), 'UTF8'))`, ""},
+		"period that ends before it starts": {`now() - interval '1 day', now()`, `now(), now() - interval '1 day'`, "23514"},
+		"range that starts at 0":            {`1, 1, 1, 0`, `0, 1, 1, 0`, "23514"},
+		"range beyond the head":             {`1, 1, 1, 0`, `1, 2, 1, 0`, "23514"},
+		"head that does not exist":          {`1, 1, 1, 0`, `1, 1, 2, 0`, "23503"},
+		"key fingerprint too short":         {`sha256('key')`, `'key'`, "23514"},
+		"nobody made it":                    {`$3`, `nullif($3::uuid, $3::uuid)`, "23514"},
+	} {
+		sql := strings.Replace(insertPack, values, strings.Replace(values, tt.old, tt.new, 1), 1)
+		err := execIn(t, db, a, sql, uuid.NewV7(), a.org, a.user)
+		if tt.code == "" {
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+		wantSQLState(t, err, tt.code)
 	}
 }

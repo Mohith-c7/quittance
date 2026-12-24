@@ -31,6 +31,8 @@ type expectation struct {
 	want [12]int
 }
 
+var oldVersion = map[string]any{"version": 1}
+
 func fixed(v any) func(int) any { return func(int) any { return v } }
 
 // matrix is written by hand, not derived from the permission table, so that it catches mistakes in the
@@ -73,7 +75,13 @@ var matrix = map[string]expectation{
 	"GET /api/v1/ledger/checkpoints/{checkpointId}": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
 	"GET /api/v1/policy":                            {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
 	"PUT /api/v1/policy":                            {fixed(map[string]any{}), [12]int{401, 403, 403, 403, 422, 403, 403, 403, 403, 403, 422, 403}},
-	"GET /api/v1/domains":                           {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /api/v1/packs":                             {nil, [12]int{401, 403, 403, 200, 200, 403, 403, 403, 200, 200, 200, 200}},
+	"POST /api/v1/packs": {
+		fixed(map[string]any{"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z"}),
+		[12]int{401, 403, 403, 201, 201, 403, 403, 403, 201, 201, 201, 201},
+	},
+	"GET /api/v1/packs/{packId}/download": {nil, [12]int{401, 403, 403, 200, 200, 403, 403, 403, 200, 200, 404, 404}},
+	"GET /api/v1/domains":                 {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
 	"POST /api/v1/domains": {func(n int) any {
 		return map[string]any{"name": fmt.Sprintf("n%d.example", n)}
 	}, [12]int{401, 403, 201, 201, 201, 403, 403, 201, 201, 201, 201, 201}},
@@ -90,6 +98,23 @@ var matrix = map[string]expectation{
 	"DELETE /api/v1/domains/{domainId}/hostnames/{hostnameId}": {nil, [12]int{401, 403, 204, 404, 404, 403, 403, 404, 404, 404, 404, 404}},
 	"GET /api/v1/runs/{runId}":                                 {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
 	"GET /api/v1/observations/{observationId}/envelope":        {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"GET /api/v1/cases":                                        {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /api/v1/cases/counts":                                 {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /api/v1/cases/{caseId}":                               {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"GET /api/v1/cases/{caseId}/findings":                      {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"GET /api/v1/cases/{caseId}/runs":                          {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"GET /api/v1/cases/{caseId}/timeline":                      {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	// Whoever may gets as far as the version, which is an old one.
+	"POST /api/v1/cases/{caseId}/work":             {fixed(oldVersion), [12]int{401, 403, 409, 409, 409, 403, 403, 409, 409, 409, 404, 404}},
+	"POST /api/v1/cases/{caseId}/work-withdrawals": {fixed(oldVersion), [12]int{401, 403, 409, 409, 409, 403, 403, 409, 409, 409, 404, 404}},
+	"POST /api/v1/cases/{caseId}/fix-claims":       {fixed(oldVersion), [12]int{401, 403, 409, 409, 409, 403, 403, 409, 409, 409, 404, 404}},
+	"POST /api/v1/cases/{caseId}/reproductions":    {fixed(oldVersion), [12]int{401, 403, 409, 409, 409, 403, 403, 409, 409, 409, 404, 404}},
+	// The other organisation does not have the domain.
+	"POST /api/v1/findings": {func(n int) any { return portFinding("www.target.example", 1000+n) },
+		[12]int{401, 403, 201, 201, 201, 403, 403, 201, 201, 201, 422, 422}},
+	"POST /api/v1/findings/preview": {fixed(portFinding("www.target.example", 5432)), [12]int{401, 403, 200, 200, 200, 403, 403, 200, 200, 200, 200, 200}},
+	// Not the content type of a file.
+	"POST /api/v1/findings/nuclei": {fixed(map[string]any{}), [12]int{401, 403, 415, 415, 415, 403, 403, 415, 415, 415, 415, 415}},
 	// They belong to the installation, so the other organisation sees the same ones.
 	"GET /api/v1/vantages": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
 	"POST /api/v1/vantage-enrolment-tokens": {func(n int) any {
@@ -129,10 +154,12 @@ func TestAuthorizationMatrix(t *testing.T) {
 	targetUser := setupAdmin.addMember("target@first.example", auth.Viewer, password)
 	targetKey, _ := setupAdmin.addKey("target key", auth.Viewer)
 	targetCheckpoint := setupAdmin.do("POST", "/api/v1/ledger/checkpoints", nil).want(201, "").str("id")
+	targetPack := setupAdmin.do("POST", "/api/v1/packs", map[string]any{"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z"}).want(201, "").str("id")
 	ledgerKey := setupAdmin.do("GET", "/api/v1/ledger/keys", nil).want(200, "").items()[0]["fingerprint"].(string)
 	targetDomain := setupAdmin.addDomain("target.example")
 	removedDomain := setupAdmin.addDomain("removed.example")
 	targetHostname := setupAdmin.do("POST", "/api/v1/domains/"+targetDomain+"/hostnames", map[string]any{"name": "www.target.example"}).want(201, "").str("id")
+	targetCase := setupAdmin.addFinding(portFinding("db.target.example", 5432)).str("case.id")
 	vantage := a.fake.Enrol("core", evidence.BuiltIn)
 	targetRun := setupAdmin.do("POST", "/api/v1/domains/"+targetDomain+"/checks", nil).want(202, "").str("runningCheck.runId")
 	targetVantage := a.fake.Enrol("vp-target", evidence.Operator).ID.String()
@@ -179,7 +206,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 			path = "/api/v1/domains/" + removedDomain
 		}
 		path = strings.NewReplacer("{domainId}", targetDomain, "{hostnameId}", targetHostname, "{runId}", targetRun, "{observationId}", targetObservation,
-			"{userId}", targetUser, "{keyId}", targetKey, "{seq}", "2", "{checkpointId}", targetCheckpoint, "{vantageId}", targetVantage).Replace(path)
+			"{userId}", targetUser, "{keyId}", targetKey, "{seq}", "2", "{checkpointId}", targetCheckpoint, "{vantageId}", targetVantage, "{packId}", targetPack, "{caseId}", targetCase).Replace(path)
 		if strings.Contains(path, "{") {
 			t.Errorf("route %s has a parameter that this test does not fill", route.Pattern)
 		}
@@ -195,7 +222,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 				t.Errorf("%s as %s = %d, want %d: %s", route.Pattern, caller, r.status, row.want[i], r.raw)
 			}
 			if strings.HasPrefix(caller, "other") && r.status < 300 {
-				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg, targetCheckpoint, ledgerKey, targetDomain, targetRun, "target.example"} {
+				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg, targetCheckpoint, targetPack, ledgerKey, targetDomain, targetRun, "target.example", targetCase} {
 					if strings.Contains(string(r.raw), foreign) {
 						t.Errorf("%s as %s reveals %q of another organisation: %s", route.Pattern, caller, foreign, r.raw)
 					}

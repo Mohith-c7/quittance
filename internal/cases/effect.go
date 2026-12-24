@@ -62,6 +62,43 @@ func Attach(state, attestedFrom evidence.State) (Effect, error) {
 	return legal(effect)
 }
 
+// Repeats reports whether a finding tells the ledger nothing new about its case: the source and a severity that is at least as
+// high have been recorded, and it neither moves the case nor asks for a check that is not already wanted.
+func Repeats(f Facts, sources []string, source string, severity evidence.Severity) bool {
+	if !slices.Contains(sources, source) || rules.HighestSeverity(f.Severity, severity) != f.Severity {
+		return false
+	}
+	switch f.State {
+	case evidence.StateNotReproduced, evidence.StateClosedAttested:
+		return false
+	case evidence.StateClosedVerified:
+		at := f.Watch.FindingAt
+		return !at.IsZero() && (f.Last == nil || at.After(f.Last.CreatedAt)) // Nobody has looked since the last finding.
+	}
+	return true
+}
+
+// opens reports whether a finding makes a closed case an open one.
+func opens(f Facts) (bool, error) {
+	if slices.Contains(openStates, f.State) {
+		return false, nil
+	}
+	effect, err := Attach(f.State, f.attestedFrom())
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(effect.Steps, func(s Step) bool { return slices.Contains(openStates, s.To) }), nil
+}
+
+// attestedFrom is the state in which the closure of the case was attested, if it was. It follows from the recipe:
+// evidence-spec.md, section 4.6, leaves one state for each.
+func (f Facts) attestedFrom() evidence.State {
+	if f.Check != nil {
+		return evidence.StateNew
+	}
+	return evidence.StateUnverifiable
+}
+
 // legal checks an effect against the state machine that the offline verifier uses.
 func legal(e Effect) (Effect, error) {
 	for _, s := range e.Steps {
@@ -73,4 +110,58 @@ func legal(e Effect) (Effect, error) {
 		}
 	}
 	return e, nil
+}
+
+// Opened returns the change of the first finding of a case.
+func Opened(m Mapping, hostname, source string, severity evidence.Severity, next Entry) (Change, error) {
+	effect, err := Open(m)
+	if err != nil {
+		return Change{}, err
+	}
+	created := &evidence.CaseEvent{Event: evidence.CaseCreated, To: effect.Steps[0].To, Source: source, Severity: severity}
+	change := Change{After: Facts{Severity: severity, Created: next}}
+	if m.Verifiable() {
+		created.Recipe, created.Params = &m.Recipe, m.Params
+		check := rules.Check{Recipe: m.Recipe, Params: m.Params, Target: hostname}.Prepared()
+		change.After.Check = &check
+	}
+	if _, err := change.append(next, created); err != nil {
+		return Change{}, err
+	}
+	return change, nil
+}
+
+// Found returns the change of a further finding, by the rules of Attach. The run that Attach asks for follows from the
+// facts afterwards: Next plans it at once.
+func Found(f Facts, c Conditions, source string, severity evidence.Severity, next Entry) (Change, error) {
+	effect, err := Attach(f.State, f.attestedFrom())
+	if err != nil {
+		return Change{}, err
+	}
+	change := Change{After: f}
+	after := &change.After
+	for _, s := range effect.Steps {
+		e := &evidence.CaseEvent{Event: s.Event, To: s.To, Reason: s.Reason}
+		if s.Event == evidence.CaseFindingAdded {
+			e.Source, e.Severity = source, severity
+		}
+		if _, err := change.append(next, e); err != nil {
+			return Change{}, err
+		}
+	}
+	after.Severity = rules.HighestSeverity(f.Severity, severity)
+	if after.Severity != f.Severity && hasDueDate(after.State) {
+		// A higher severity leaves less time, counted from the same confirmation. It never gives more: the policy may
+		// have changed since, and a case keeps the due date that it has.
+		due := dueAt(f.ConfirmedAt, after.Severity, c.Policy.SLADays)
+		if after.DueAt.IsZero() || due.Before(after.DueAt) {
+			after.DueAt = due
+		}
+	}
+	if after.State == evidence.StateClosedVerified {
+		watch := *after.Watch
+		watch.FindingAt = next.At
+		after.Watch, after.Undecided = &watch, 0
+	}
+	return change, nil
 }

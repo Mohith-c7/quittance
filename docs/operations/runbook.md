@@ -10,12 +10,15 @@ written, because the development machine has no Docker engine; `.github/workflow
 it the setup, signing in, a restart, `reset-password`, backup and restore. What is said below about users, sessions and
 the setup is covered by the Go tests of `cmd/quittance`.
 
-The parts about the master key and the ledger were checked with the Go tests of `cmd/quittance`, not by hand.
+The parts about the master key and the ledger were checked with the Go tests of `cmd/quittance`, and the removal of packs with
+one of `internal/store`, not by hand.
 
 The parts about vantage points were checked with the Go tests of `internal/vantage` and `cmd/quittance`, in which a server and three vantage points run as processes.
 
-**Not yet built:** metrics, tracing, alerts, scheduled backups, email, and everything about findings and cases. The health
-endpoints, the log, the audit log and the list of vantage points are the only sources of information.
+The part about the closure loop was checked with the Go tests of `internal/scheduler`, `internal/checks` and `cmd/quittance`, two of which kill or cut off servers in the middle of their work.
+
+**Not yet built:** metrics, tracing, alerts, scheduled backups, email. The health endpoints, the log, the audit log and the
+list of vantage points are the only sources of information.
 
 `docker compose` commands are run in the `deploy` directory.
 
@@ -126,6 +129,7 @@ A session ends after 30 minutes without use and at the latest after 12 hours. `Q
 | Signing in seems to work, but the sign-in page comes back | The browser refuses the `Secure` cookie, because the page was opened over plain HTTP | Use the HTTPS address of the proxy |
 | `cross_origin_request` when signing in or changing something | The browser sends no `Sec-Fetch-Site`, because it is old or the page was opened over plain HTTP, and the proxy does not pass the `Host` header | Use HTTPS; `proxy_set_header Host $host;` in nginx |
 | `Too many attempts` for people who have not tried | They share one limit, because `QUITTANCE_TRUSTED_PROXIES` is not set or wrong. If it concerns one person: somebody is trying their address, see `session.sign_in_failed` in the audit log | "The address of the client" in the guide. The limits are in memory: they refill by themselves, and a restart resets them |
+| Answers 503 with the code `busy` | Many requests of one organisation want to change something at the same time, or a large file is being stored | Repeat the request after the seconds in `Retry-After`. If it goes on, look for a program that sends too many |
 | `/` answers 503 while `/readyz` is 200 | The binary was compiled without the web application | Build `web/` before the binary |
 
 | `QUITTANCE_DNS_RESOLVERS is required` | The server has a vantage point inside it, which needs resolvers | Name one to four. `.env.example` says which are suitable |
@@ -234,6 +238,73 @@ sessions does not: a token works for up to an hour. Then look at the list for va
 ```sql
 delete from vantage_enrolment_tokens where name = 'vp-frankfurt' and used_at is null;
 ```
+
+## The size of a ledger
+
+A pack carries the digest of every entry since the first, so an organisation with more than about 1,000,000 ledger entries cannot make packs any more, whatever the period
+is. Entries cannot be removed. This statement, run as a superuser, shows how far each organisation is and how much the last 30 days have added:
+
+```sql
+select o.slug, max(l.seq) as entries, count(*) filter (where l.recorded_at > now() - interval '30 days') as last_30_days
+from public.ledger_entries l join public.organizations o on o.id = l.org_id group by o.slug order by entries desc;
+```
+
+If one grows fast, look in the ledger for who causes the entries. A key that does it can be revoked. Otherwise lower the quota of runs in an hour, or make the re-check
+interval longer, long before it gets there.
+
+## The closure loop
+
+Every server looks for work every 5 seconds: runs to conclude, proofs of domains to check, cases to check or to move on. What is due is in the database, so nothing is lost
+when a server stops or crashes, and several servers may run on one database. After an outage the work that has become due is done at the next rounds, a limited amount for each organisation in each.
+Times that have passed meanwhile count: an attempt whose verification window has ended returns to `confirmed`, and a proof whose validity has ended is lost.
+
+`GET /api/v1/cases/{id}` says for each case what happens next (`nextStep`) and what it waits for (`block`). If nothing seems to happen:
+
+| `nextStep.move` | Cause | Fix |
+|---|---|---|
+| `add_vantage_point` | Fewer vantage points report than the quorum needs | See "Vantage points". Checks start within about a minute after enough report again |
+| `prove_domain` | The DNS record is missing, or the domain was removed | Publish the record and ask for a check of the domain. Checks of its cases stop at once when a proof is lost, and go on by themselves when it is back. The timeline shows `watch_suspended` and `watch_resumed` |
+| Nothing, and the log has `proofs of domains are due, but the organisation has used up its quota of runs` | More checks are due than `maxRunsPerHour` | Raise it in the policy, or have fewer cases |
+
+| Log | Meaning | What to do |
+|---|---|---|
+| `scheduled work failed and will be tried again` | `task`, `org_id` and `error` say what. Other work goes on. A case that fails is tried again after a minute | Once, for example while the database restarts: nothing. Again and again for the same case or run: report it |
+| The same with `context deadline exceeded` | The task took longer than 30 seconds for this organisation. What it had done is kept, and the next round goes on | Look for a slow database, or somebody who uploads very large files |
+| `a round of scheduled work failed` | The database cannot be reached, or a round took longer than 5 minutes. The next one goes on with the organisation whose turn it was | See `/readyz` |
+
+## Evidence packs
+
+Every pack that is made stays in the database: up to 64 MiB each, and at most 512 MiB and one pack more in 24 hours for each
+organisation. The application cannot delete them, so watch the disk. In `psql`, connected to the database as superuser, this
+shows how much they take:
+
+```sql
+select o.slug, count(*) as packs, pg_size_pretty(sum(octet_length(p.content))) as size, min(p.created_at) as oldest
+from packs p join organizations o on o.id = p.org_id group by o.slug order by sum(octet_length(p.content)) desc;
+```
+
+Ask the organisation before you remove packs. Copies that were handed out can still be verified, and a new pack can be made
+for the same period, but it is another file with another digest. The table refuses deletions, so the trigger has to be off
+for the length of one transaction. Requests for packs wait meanwhile.
+
+```sql
+begin;
+alter table packs disable trigger reject_update_delete;
+delete from packs where org_id = (select id from organizations where slug = 'example') and created_at < now() - interval '1 year';
+alter table packs enable trigger reject_update_delete;
+commit;
+```
+
+PostgreSQL uses the space again after its next vacuum. `vacuum full packs` gives it back to the operating system, and needs
+as much free space as the packs that remain. The audit log keeps who made and downloaded a pack, and its digest.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `packs_busy` | Others were making packs for two minutes. The server works on one at a time | Try again. If it happens often, ask who makes packs, and how large: `http request` records with the route `POST /api/v1/packs` |
+| `pack_quota_exceeded` | The organisation has stored 512 MiB of packs within 24 hours | Usually a program that makes too many. The audit log names the API key; an admin can revoke it. The quota comes back by itself |
+
+An error `download of a pack was cut off` with `was changed after it was verified`, or `does not verify` in a failed
+download, means that the row in the table `packs` is not what the server stored. Treat it as tampering or a failing disk.
 
 ## The clock
 

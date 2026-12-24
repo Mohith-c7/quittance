@@ -53,6 +53,38 @@ func TestARoundVisitsEveryOrganisation(t *testing.T) {
 	}
 }
 
+// When rounds are too short for all organisations, they take turns: the next round goes on where the last one was cut short.
+func TestShortRoundsReachEveryOrganisation(t *testing.T) {
+	i := fakevantage.New(t)
+	var orgs []uuid.UUID
+	for range 5 {
+		orgs = append(orgs, i.NewOrg(nil))
+	}
+	var done []uuid.UUID
+	var stop context.CancelFunc
+	s := scheduler.New(i.DB.Store, i.Logger(), scheduler.Task{Name: "x", Do: func(_ context.Context, orgID uuid.UUID) error {
+		if done = append(done, orgID); len(done)%2 == 0 {
+			stop() // Every round is over after two organisations.
+		}
+		return nil
+	}})
+	for range 5 {
+		ctx, cancel := context.WithCancel(i.Context())
+		stop = cancel
+		if err := s.Round(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	}
+	if want := slices.Concat(orgs, orgs); !slices.Equal(done, want) {
+		t.Errorf("done for %v, want %v", done, want)
+	}
+	// A round that is not cut short reaches everybody, from there on.
+	done, stop = nil, func() {}
+	if err := s.Round(i.Context()); err != nil || !slices.Equal(done, orgs) {
+		t.Errorf("done for %v, %v", done, err)
+	}
+}
+
 func TestRunWaitsUntilTheServerIsReady(t *testing.T) {
 	i := fakevantage.New(t)
 	i.NewOrg(nil)

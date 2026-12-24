@@ -144,6 +144,7 @@ var (
 	errHostnameExists = errors.New("the organisation has this host name already")
 	errHostnameQuota  = errors.New("the quota of host names is used up")
 	errOtherDomain    = errors.New("the name does not belong to this domain")
+	errHostnameInUse  = errors.New("there is a case about this host name")
 )
 
 // Options are what the service needs.
@@ -162,6 +163,7 @@ type Service struct {
 	ledger *ledger.Ledger
 	checks *checks.Service
 	logger *slog.Logger
+	cases  Cases
 }
 
 var (
@@ -171,18 +173,12 @@ var (
 
 // New returns the service.
 func New(o Options) *Service {
-	return &Service{st: o.Store, clk: o.Clock, ledger: o.Ledger, checks: o.Checks, logger: o.Logger}
+	return &Service{st: o.Store, clk: o.Clock, ledger: o.Ledger, checks: o.Checks, logger: o.Logger, cases: noCases{}}
 }
 
 // write runs fn in a transaction that holds the lock of the ledger.
 func (s *Service) write(ctx context.Context, orgID uuid.UUID, fn func(context.Context, store.Tx, *ledger.Writer) error) error {
-	return s.st.TenantTx(ctx, orgID, func(ctx context.Context, tx store.Tx) error {
-		w, err := s.ledger.Lock(ctx, tx, orgID)
-		if err != nil {
-			return err
-		}
-		return fn(ctx, tx, w)
-	})
+	return s.ledger.Write(ctx, s.st, orgID, fn)
 }
 
 // normaliseDomain returns the normal form of a name that somebody typed, or says in plain words why an organisation cannot
@@ -238,7 +234,15 @@ func (s *Service) addDomain(ctx context.Context, c ledger.Caller, name string) (
 		if err := insertProof(ctx, tx, c.OrgID, p); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, c, e.RecordedAt, audit.DomainAdded, p.DomainID, map[string]string{"domain": name, "seq": strconv.FormatUint(e.Seq, 10)})
+		restored, err := s.restoreHostnames(ctx, tx, w, c, name)
+		if err != nil {
+			return err
+		}
+		details := map[string]string{"domain": name, "seq": strconv.FormatUint(e.Seq, 10)}
+		if restored > 0 {
+			details["restoredHostnames"] = strconv.Itoa(restored)
+		}
+		return s.record(ctx, tx, c, e.RecordedAt, audit.DomainAdded, p.DomainID, details)
 	})
 	return id, err
 }
@@ -257,8 +261,15 @@ func (s *Service) removeDomain(ctx context.Context, c ledger.Caller, id uuid.UUI
 		if err != nil {
 			return err
 		}
+		before, err := proofBeforeRemoval(ctx, tx, c.OrgID, id, w.Now())
+		if err != nil {
+			return err
+		}
 		e, err := w.Append(ctx, c.Actor, p.event(evidence.OwnershipSuspended, nil, 0))
 		if err != nil {
+			return err
+		}
+		if err := s.cases.DomainRemoved(ctx, tx, c.OrgID, before, e); err != nil {
 			return err
 		}
 		if err := deleteDomain(ctx, tx, c.OrgID, id); err != nil {
@@ -341,7 +352,7 @@ func (s *Service) ConcludeRun(ctx context.Context, tx store.Tx, w *ledger.Writer
 			return checks.Effect{}, err
 		}
 	}
-	effect := checks.Effect{Applied: true}
+	before, effect := p, checks.Effect{Applied: true}
 	decide := func(event evidence.OwnershipEventType, validity time.Duration) error {
 		e, err := w.Append(ctx, evidence.SystemActor(), p.event(event, c, validity))
 		if err != nil {
@@ -376,7 +387,10 @@ func (s *Service) ConcludeRun(ctx context.Context, tx store.Tx, w *ledger.Writer
 		}
 	}
 	p.NextCheckAt = p.nextCheck(w.Now(), seen)
-	return effect, updateProof(ctx, tx, orgID, p)
+	if err := updateProof(ctx, tx, orgID, p); err != nil {
+		return checks.Effect{}, err
+	}
+	return effect, s.tellCases(ctx, tx, orgID, before, p, w.Now())
 }
 
 // expire records that a proof has ended.
@@ -385,8 +399,12 @@ func (s *Service) expire(ctx context.Context, tx store.Tx, w *ledger.Writer, p p
 	if err != nil {
 		return p, err
 	}
+	before := p
 	p.State, p.Misses, p.DecidedSeq = expired, 0, &e.Seq
-	return p, updateProof(ctx, tx, w.OrgID(), p)
+	if err := updateProof(ctx, tx, w.OrgID(), p); err != nil {
+		return p, err
+	}
+	return p, s.tellCases(ctx, tx, w.OrgID(), before, p, w.Now())
 }
 
 // sweepLimit bounds the work for one organisation at a time, so that one with many domains does not keep the others waiting.
@@ -489,6 +507,13 @@ func (s *Service) addHostname(ctx context.Context, c ledger.Caller, domainID uui
 		if err := insertHostname(ctx, tx, c, id, domainID, name, w.Now()); err != nil {
 			return err
 		}
+		p, err := getProof(ctx, tx, c.OrgID, domainID)
+		if err != nil {
+			return err
+		}
+		if err := s.cases.HostnamesAdded(ctx, tx, c.OrgID, domainID, p.Domain, []string{name}, w.Now()); err != nil {
+			return err
+		}
 		return s.record(ctx, tx, c, w.Now(), audit.HostnameAdded, domainID, map[string]string{"hostname": name})
 	})
 	return id, err
@@ -499,6 +524,11 @@ func (s *Service) removeHostname(ctx context.Context, c ledger.Caller, domainID,
 		name, err := deleteHostname(ctx, tx, c.OrgID, domainID, id)
 		if err != nil {
 			return err
+		}
+		if used, err := s.cases.HasCase(ctx, tx, c.OrgID, name); err != nil {
+			return err
+		} else if used {
+			return errHostnameInUse // Which undoes the removal.
 		}
 		return s.record(ctx, tx, c, w.Now(), audit.HostnameRemoved, domainID, map[string]string{"hostname": name})
 	})

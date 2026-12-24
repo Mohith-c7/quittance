@@ -78,17 +78,8 @@ func Results(ctx context.Context, tx store.Tx, orgID, runID uuid.UUID) ([]Result
 			Vantage:        VantageReference{row.Vantage.ID, row.Vantage.Name, row.Vantage.Class},
 			KeyFingerprint: evidence.Fingerprint(row.Vantage.PublicKey),
 		}
-		switch row.State {
-		case jobQueued, jobLeased:
-			r.State = Waiting
-		case jobAnswered:
-			r.State = Observed
-		case jobAbandoned:
-			r.State = NoAnswer
-		case jobRevoked:
-			r.State = Revoked
-		default:
-			return nil, fmt.Errorf("job %s has the unknown state %q", row.JobID, row.State)
+		if r.State, err = resultState(row); err != nil {
+			return nil, err
 		}
 		if r.State == Observed {
 			o, env, err := readObservation(row)
@@ -100,6 +91,20 @@ func Results(ctx context.Context, tx store.Tx, orgID, runID uuid.UUID) ([]Result
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+func resultState(r result) (ResultState, error) {
+	switch r.State {
+	case jobQueued, jobLeased:
+		return Waiting, nil
+	case jobAnswered:
+		return Observed, nil
+	case jobAbandoned:
+		return NoAnswer, nil
+	case jobRevoked:
+		return Revoked, nil
+	}
+	return "", fmt.Errorf("job %s has the unknown state %q", r.JobID, r.State)
 }
 
 type checkBody struct {

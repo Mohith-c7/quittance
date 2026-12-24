@@ -4,15 +4,11 @@
 //
 // # Writing
 //
-// Whoever changes something that the ledger must record does all of it in one store.TenantTx:
+// Whoever changes something that the ledger must record does all of it in one transaction:
 //
-//	err := st.TenantTx(ctx, orgID, func(ctx context.Context, tx store.Tx) error {
-//		w, err := ledger.Lock(ctx, tx, orgID) // Before anything else.
-//		if err != nil {
-//			return err
-//		}
+//	err := ledger.Write(ctx, st, orgID, func(ctx context.Context, tx store.Tx, w *ledger.Writer) error {
 //		// Read the state, decide, change it.
-//		_, err = w.Append(ctx, actor, func(ctx context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error) {
+//		_, err := w.Append(ctx, actor, func(ctx context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error) {
 //			return &evidence.CaseEvent{EntryHeader: h, ...}, nil
 //		})
 //		return err // An error undoes the change as well as the entry, so it must be returned.
@@ -31,7 +27,9 @@
 //     organisation. Work for all organisations takes one transaction for each.
 //  4. The only lock that may be taken before it is the advisory lock of the first-run setup.
 //  5. While it holds the lock a transaction does no network I/O, hashes no password and opens no other transaction:
-//     all connections of the pool could be waiting for this lock.
+//     others wait for it, and the connections of the pool are few.
+//  6. Whoever may have to wait for the lock uses Write, which queues the writers of an organisation before they take a
+//     connection. Lock alone is for the first-run setup, whose organisation nobody knows yet.
 package ledger
 
 import (
@@ -68,11 +66,12 @@ type Ledger struct {
 	clk    clock.Clock
 	master *secrets.MasterKey
 	logger *slog.Logger
+	queue  *queue
 }
 
 // New returns a ledger service.
 func New(clk clock.Clock, master *secrets.MasterKey, logger *slog.Logger) *Ledger {
-	return &Ledger{clk: clk, master: master, logger: logger}
+	return &Ledger{clk: clk, master: master, logger: logger, queue: newQueue()}
 }
 
 // Head is the last entry of a ledger, or the zero value for an empty one.
@@ -90,6 +89,10 @@ type Writer struct {
 	orgID uuid.UUID
 	head  Head
 	key   *signer // The active key, once it has been needed.
+	held  time.Time
+	// While together is set, entries wait in pending until there are enough of them for one statement.
+	together bool
+	pending  []Entry
 }
 
 // signer is a key that can sign.
@@ -109,7 +112,7 @@ func lockKey(orgID uuid.UUID) int32 { return int32(binary.BigEndian.Uint32(orgID
 
 // Lock waits until no other transaction writes to the ledger of the organisation and keeps it that way until tx
 // ends. It must come before anything in tx that changes or locks a row. What is read after it is what the entry
-// can rely on.
+// can rely on. It fails with ErrBusy if that takes too long.
 func (l *Ledger) Lock(ctx context.Context, tx store.Tx, orgID uuid.UUID) (*Writer, error) {
 	late, err := hasWritten(ctx, tx)
 	if err != nil {
@@ -142,9 +145,19 @@ func (w *Writer) OrgID() uuid.UUID { return w.orgID }
 // Now returns the time that an entry would get now. It is never before the time of the last entry.
 func (w *Writer) Now() time.Time { return w.now() }
 
+// Hold returns Now and lets every further entry of this transaction have that time. Whoever decides something by the time
+// before the entry about it is written needs both to be the same.
+func (w *Writer) Hold() time.Time {
+	w.held = w.now()
+	return w.held
+}
+
 // now is the time for what is signed next: that of the clock, or of the last entry if the clock has stepped back.
 // The database keeps microseconds, so a signed time has no more than that.
 func (w *Writer) now() time.Time {
+	if !w.held.IsZero() {
+		return w.held
+	}
 	t := w.l.clk.Now().Round(0).UTC().Truncate(time.Microsecond)
 	if t.Before(w.head.RecordedAt) {
 		return w.head.RecordedAt
@@ -223,11 +236,33 @@ func (w *Writer) append(ctx context.Context, actor evidence.Actor, build Build, 
 		Seq: seq, Kind: kinds[p.PredicateType()], RecordedAt: h.RecordedAt.Time(),
 		Hash: evidence.EntryHash(h.Ledger.OrgID, seq, w.head.Hash, env.Digest()), Envelope: env, Predicate: p,
 	}
-	if err := insertEntry(ctx, w.tx, w.orgID, e); err != nil {
-		return Entry{}, err
+	if w.pending = append(w.pending, e); !w.together || len(w.pending) == entriesPerStatement {
+		if err := w.flush(ctx); err != nil {
+			return Entry{}, err
+		}
 	}
 	w.head = Head{Seq: seq, Hash: e.Hash, RecordedAt: e.RecordedAt}
 	return e, nil
+}
+
+// entriesPerStatement bounds the size of one statement.
+const entriesPerStatement = 500
+
+// Together runs fn and stores the entries that it appends in as few statements as possible, which makes thousands of them
+// several times faster. They are all stored when it returns. fn must not refer to them in the database.
+func (w *Writer) Together(ctx context.Context, fn func() error) error {
+	w.together = true
+	defer func() { w.together = false }()
+	if err := fn(); err != nil {
+		return err // The transaction must be rolled back, so nobody misses what was not stored.
+	}
+	return w.flush(ctx)
+}
+
+func (w *Writer) flush(ctx context.Context) error {
+	entries := w.pending
+	w.pending = nil
+	return insertEntries(ctx, w.tx, w.orgID, entries)
 }
 
 // Genesis starts the ledger of a new organisation with its first key.

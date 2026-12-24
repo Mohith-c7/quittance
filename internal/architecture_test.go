@@ -47,7 +47,7 @@ var allowedImports = map[string][]string{
 	"web":          {},
 	"pkg/verifier": {"internal/evidence", "internal/evidence/rules"},
 	evidencetest:   {"internal/evidence", "internal/evidence/rules"},
-	// Only a test, which checks the draft contract and its examples.
+	// Only a test, which checks the contract and its examples.
 	"docs/api": {"internal/evidence", "internal/evidence/rules"},
 }
 
@@ -55,16 +55,21 @@ var allowedImports = map[string][]string{
 // stay independent of everything else. Only tests may import it.
 const evidencetest = "internal/evidence/evidencetest"
 
+// devOnly lists the packages for tests that `quittance dev` uses too.
+var devOnly = []string{"internal/testutil/localpg", "internal/testutil/devlab"}
+
 // systemTxUsers may reach the global tables.
 var systemTxUsers = []string{
 	"internal/store", "internal/auth", "internal/tenancy", "internal/vantage", "internal/checks", "internal/scheduler",
 }
 
-// pureFiles lists the files of internal/cases that read, map and judge findings. They work on what strangers
-// upload, so they get no way to store, send or log any of it: they may import only pureImports. The SQL and the
-// handlers of the package are in other files.
+// pureFiles lists the files of internal/cases that read, map and judge findings, and those that decide what happens to a
+// case. The first work on what strangers upload, so they get no way to store, send or log any of it; the second must
+// depend on nothing but their arguments. They may import only pureImports. The SQL and the handlers of the package are in
+// other files.
 var pureFiles = map[string][]string{
-	"internal/cases": {"finding.go", "target.go", "nuclei.go", "mapping.go", "fingerprint.go", "effect.go"},
+	"internal/cases": {"finding.go", "target.go", "nuclei.go", "mapping.go", "fingerprint.go", "effect.go",
+		"facts.go", "schedule.go", "conclude.go", "act.go", "view.go"},
 }
 
 var pureImports = []string{
@@ -145,8 +150,8 @@ func violations(pkg, filename string, file *ast.File) []string {
 				report("import of %s from code that is not a test", target)
 			}
 		case isTestutil(target):
-			// Only the development server and tests may contain the embedded database.
-			if !isTest && !(isDev && target == "internal/testutil/localpg" && pkg == "cmd/quittance") {
+			// Only the development server and tests may contain the embedded database and the lab.
+			if !isTest && !(isDev && slices.Contains(devOnly, target) && pkg == "cmd/quittance") {
 				report("import of %s from code that is neither a test nor behind the dev build tag", target)
 			}
 		case isException:
@@ -253,7 +258,7 @@ func TestModuleBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range []string{"cmd/quittance", "internal/store", "internal/testutil/localpg"} {
+	for _, pkg := range []string{"cmd/quittance", "internal/store", "internal/testutil/localpg", "internal/testutil/devlab"} {
 		if checked[pkg] == 0 {
 			t.Errorf("no file of %s was checked", pkg)
 		}
@@ -322,6 +327,7 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 		{"SQL row in another file", "internal/audit", "internal/audit/audit.go", `var _ = tx.QueryRow(ctx, "select")`, true},
 		{"SQL in a test", "internal/audit", "internal/audit/audit_test.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
 		{"query of a URL", "internal/audit", "internal/audit/http.go", `var _ = r.URL.Query()`, false},
+
 		{"pure file imports a recipe", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/recipes"`, false},
 		{"pure file imports store", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/store"`, true},
 		{"pure file imports pgx", "internal/cases", "internal/cases/nuclei.go", `import "github.com/jackc/pgx/v5"`, true},
@@ -330,11 +336,14 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 		{"pure file speaks HTTP", "internal/cases", "internal/cases/target.go", `import "net/http"`, true},
 		{"other file of the package imports store", "internal/cases", "internal/cases/store.go", `import ` + m + `internal/store"`, false},
 		{"file of the same name in another package", "internal/actions", "internal/actions/target.go", `import "log/slog"`, false},
+		{"decision imports the clock", "internal/cases", "internal/cases/schedule.go", `import ` + m + `internal/clock"`, true},
 		{"cases imports actions", "internal/cases", "a.go", `import ` + m + `internal/actions"`, true},
 
 		{"testutil in a test", "internal/cases", "a_test.go", `import ` + m + `internal/testutil"`, false},
 		{"testutil in shipped code", "internal/cases", "a.go", `import ` + m + `internal/testutil"`, true},
 		{"localpg behind dev", "cmd/quittance", "a.go", "//go:build dev\n\npackage p\n" + `import ` + m + `internal/testutil/localpg"`, false},
+		{"devlab behind dev", "cmd/quittance", "a.go", "//go:build dev\n\npackage p\n" + `import ` + m + `internal/testutil/devlab"`, false},
+		{"devlab without a tag", "cmd/quittance", "a.go", `import ` + m + `internal/testutil/devlab"`, true},
 		{"localpg behind !dev", "cmd/quittance", "a.go", "//go:build !dev\n\npackage p\n" + `import ` + m + `internal/testutil/localpg"`, true},
 		{"localpg behind dev or linux", "cmd/quittance", "a.go", "//go:build dev || linux\n\npackage p\n" + `import ` + m + `internal/testutil/localpg"`, true},
 		{"embedded PostgreSQL directly", "cmd/quittance", "a_test.go", `import "github.com/fergusstrange/embedded-postgres/v2"`, true},
@@ -361,7 +370,7 @@ func TestGitIgnoresNoPackage(t *testing.T) {
 	if _, err := os.Stat("../.git"); err != nil {
 		t.Skip("not a Git working tree")
 	}
-	pkgs := []string{"internal/store/migrations", "internal/testutil/localpg"}
+	pkgs := append([]string{"internal/store/migrations"}, devOnly...)
 	for _, layer := range layers {
 		pkgs = append(pkgs, layer...)
 	}
@@ -443,7 +452,7 @@ func TestDevTagChangesOnlyWhatTheGateTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := []string{
-		"../cmd/quittance/dev.go", "../cmd/quittance/dev_absent.go", "../cmd/quittance/dev_test.go", "../cmd/quittance/privileged_test.go",
+		"../cmd/quittance/dev.go", "../cmd/quittance/dev_absent.go", "../cmd/quittance/dev_lab_test.go", "../cmd/quittance/dev_test.go", "../cmd/quittance/privileged_test.go",
 	}; !slices.Equal(files, want) {
 		t.Errorf("files that depend on the dev tag = %q, want %q", files, want)
 	}

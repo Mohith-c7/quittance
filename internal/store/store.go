@@ -30,11 +30,23 @@ type Store struct {
 	pool *pgxpool.Pool
 }
 
+// defaultMaxConns is how many connections a server opens at most, if the URL does not say pool_max_conns. The default of pgx is
+// the number of processors, which can be 4. A few long transactions would then hold up everybody.
+const defaultMaxConns = 20
+
+const maxConnsParameter = "pool_max_conns"
+
 // Open connects to the database and verifies that it answers.
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, errInvalidURL
+	}
+	// pgxpool removes its own parameters from what it returns.
+	if plain, err := pgconn.ParseConfig(databaseURL); err != nil {
+		return nil, errInvalidURL
+	} else if _, chosen := plain.RuntimeParams[maxConnsParameter]; !chosen {
+		cfg.MaxConns = defaultMaxConns
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

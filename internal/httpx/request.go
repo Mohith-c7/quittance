@@ -113,6 +113,13 @@ func (v *Validator) Valid(w http.ResponseWriter, r *http.Request) bool {
 
 // ServerError logs err and writes a response that says nothing about it.
 func ServerError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	if errors.Is(err, ErrBusy) {
+		logger.LogAttrs(r.Context(), slog.LevelWarn, "request refused, because the server is busy",
+			slog.String("request_id", RequestID(r.Context())), slog.String("error", err.Error()))
+		w.Header().Set("Retry-After", "10")
+		WriteProblem(w, r, http.StatusServiceUnavailable, CodeBusy, "Too much is being changed at the same time, and nothing has been done. Try again in a moment.")
+		return
+	}
 	logger.LogAttrs(r.Context(), slog.LevelError, "request failed",
 		slog.String("request_id", RequestID(r.Context())),
 		slog.String("error", err.Error()),

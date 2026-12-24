@@ -36,7 +36,7 @@ func TestATaskThatHangsIsCutOff(t *testing.T) {
 	if !slices.Equal(done, orgs) {
 		t.Errorf("done for %v, want %v", done, orgs)
 	}
-	if log := i.Logs.String(); strings.Count(log, "scheduled work failed") != 1 || !strings.Contains(log, "hangs for one") {
+	if log := i.Logs.String(); strings.Count(log, "scheduled work failed") != 1 || strings.Count(log, "deadline exceeded") != 1 || !strings.Contains(log, "hangs for one") {
 		t.Errorf("log = %s", log)
 	}
 }

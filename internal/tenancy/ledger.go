@@ -66,11 +66,7 @@ func checkKey(ctx context.Context, tx store.Tx, l *ledger.Ledger, orgID uuid.UUI
 
 func startMissingLedger(ctx context.Context, st *store.Store, l *ledger.Ledger, logger *slog.Logger, org organization) error {
 	started := false
-	if err := st.TenantTx(ctx, org.ID, func(ctx context.Context, tx store.Tx) error {
-		w, err := l.Lock(ctx, tx, org.ID)
-		if err != nil {
-			return err
-		}
+	if err := l.Write(ctx, st, org.ID, func(ctx context.Context, tx store.Tx, w *ledger.Writer) error {
 		if w.Head().Seq != 0 { // Another server was faster. Its master key may be another one.
 			exists, err := checkKey(ctx, tx, l, org.ID)
 			if err == nil && !exists {

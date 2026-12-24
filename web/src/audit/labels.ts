@@ -29,6 +29,9 @@ export const actionLabels: Record<AuditAction, string> = {
   "vantage.token_created": "Enrolment token created",
   "vantage.enrolled": "Vantage point enrolled",
   "vantage.revoked": "Vantage point revoked",
+  "pack.created": "Evidence pack created",
+  "pack.downloaded": "Evidence pack downloaded",
+  "finding.file_uploaded": "Findings file uploaded",
 };
 
 /** The reasons that the server records, in words. Another one is shown as it is recorded. */

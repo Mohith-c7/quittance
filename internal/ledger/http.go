@@ -135,7 +135,7 @@ func (a *API) GetEntry(w http.ResponseWriter, r *http.Request) {
 		if e, err = ReadEntry(ctx, tx, orgID, seq); err != nil {
 			return err
 		}
-		key, err = keyFor(ctx, tx, orgID, seq)
+		key, err = KeyFor(ctx, tx, orgID, seq)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) && e.Seq == 0 {
@@ -198,16 +198,12 @@ func (a *API) RotateKey(w http.ResponseWriter, r *http.Request) {
 	}
 	c := a.caller(r.Context())
 	var active Key
-	err = a.st.TenantTx(r.Context(), c.OrgID, func(ctx context.Context, tx store.Tx) error {
-		writer, err := a.ledger.Lock(ctx, tx, c.OrgID)
-		if err != nil {
-			return err
-		}
+	err = a.ledger.Write(r.Context(), a.st, c.OrgID, func(ctx context.Context, tx store.Tx, writer *Writer) error {
 		e, err := writer.Rotate(ctx, c.Actor, current)
 		if err != nil {
 			return err
 		}
-		if active, err = keyFor(ctx, tx, c.OrgID, e.Seq+1); err != nil {
+		if active, err = KeyFor(ctx, tx, c.OrgID, e.Seq+1); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, c.AuditEvent(e.RecordedAt, audit.LedgerKeyRotated, map[string]string{
@@ -231,16 +227,12 @@ func (a *API) IssueCheckpoint(w http.ResponseWriter, r *http.Request) {
 	var checkpoint Checkpoint
 	var key Key
 	status := http.StatusOK
-	if err := a.st.TenantTx(r.Context(), c.OrgID, func(ctx context.Context, tx store.Tx) error {
-		writer, err := a.ledger.Lock(ctx, tx, c.OrgID)
-		if err != nil {
-			return err
-		}
+	if err := a.ledger.Write(r.Context(), a.st, c.OrgID, func(ctx context.Context, tx store.Tx, writer *Writer) (err error) {
 		var issued bool
 		if checkpoint, issued, err = writer.Checkpoint(ctx); err != nil {
 			return err
 		}
-		if key, err = keyFor(ctx, tx, c.OrgID, checkpoint.Seq+1); err != nil || !issued {
+		if key, err = KeyFor(ctx, tx, c.OrgID, checkpoint.Seq+1); err != nil || !issued {
 			return err
 		}
 		status = http.StatusCreated

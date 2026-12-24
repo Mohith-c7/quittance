@@ -376,7 +376,8 @@ func TestNothingHappensWithoutItsAuditEvent(t *testing.T) {
 				(select count(*) from api_keys where revoked_at is null), (select count(*) from memberships where disabled_at is null and role = 'admin'),
 				(select string_agg(md5(password_hash), ',' order by id) from users),
 				(select count(*) from ledger_entries), (select count(*) from signing_keys where retired_at_seq is null),
-				(select count(*) from ledger_checkpoints), (select string_agg(max_hostnames::text, ',') from policies))`)
+				(select count(*) from ledger_checkpoints), (select string_agg(max_hostnames::text, ',') from policies),
+				(select count(*) from packs))`)
 	}
 
 	before := state()
@@ -393,8 +394,17 @@ func TestNothingHappensWithoutItsAuditEvent(t *testing.T) {
 	a.signIn("second@example.com", "canary-second-password")
 	keyID, _ := admin.addKey("key", auth.Viewer)
 	fingerprint := admin.do("GET", "/api/v1/ledger/keys", nil).want(200, "").items()[0]["fingerprint"]
+	period := map[string]any{"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z"}
+	pack := admin.do("POST", "/api/v1/packs", period).want(201, "").str("id")
+	// While the checkpoint of this pack is good, the next one gets as far as being stored; after that, no further than
+	// issuing another.
 	before = state()
 	a.db.ExecAdmin(t, forbid)
+	admin.do("POST", "/api/v1/packs", period).want(500, "internal_error")
+	if got := state(); got != before {
+		t.Fatalf("a pack without its event changes\n%s to\n%s", before, got)
+	}
+	a.clk.Advance(time.Minute)
 	for _, r := range []struct {
 		method, path string
 		body         any
@@ -408,6 +418,8 @@ func TestNothingHappensWithoutItsAuditEvent(t *testing.T) {
 		{"POST", "/api/v1/ledger/keys", map[string]any{"currentFingerprint": fingerprint}},
 		{"POST", "/api/v1/ledger/checkpoints", nil},
 		{"PUT", "/api/v1/policy", changedPolicy(admin.policy(), "quotas.maxHostnames", 7)},
+		{"POST", "/api/v1/packs", period},
+		{"GET", "/api/v1/packs/" + pack + "/download", nil},
 		{"PUT", "/api/v1/account/password", map[string]any{"currentPassword": adminPassword, "newPassword": "canary-other-password"}},
 		{"DELETE", "/api/v1/session", nil},
 	} {

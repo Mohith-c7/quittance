@@ -25,7 +25,7 @@ func TestKeysMustFollowFromTheLedger(t *testing.T) {
 			_, err := ListKeys(ctx, tx, org, httpx.SeqPage{Limit: 1, Before: 4}) // A page without the changed key.
 			return err
 		},
-		"keyFor":   func(ctx context.Context, tx store.Tx) error { _, err := keyFor(ctx, tx, org, 1); return err },
+		"KeyFor":   func(ctx context.Context, tx store.Tx) error { _, err := KeyFor(ctx, tx, org, 1); return err },
 		"CheckKey": func(ctx context.Context, tx store.Tx) error { _, err := e.CheckKey(ctx, tx, org); return err },
 	}
 	// The keys of org sign the entries 1 to 3, 4 and from 5 on.

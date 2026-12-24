@@ -223,3 +223,46 @@ func TestForwardAndContacted(t *testing.T) {
 		t.Errorf("contacted %v, want %v", got, want)
 	}
 }
+
+// A machine that is too busy to connect to its own loopback within the timeout of a test must not make a target look silent.
+func TestOnlyDropRunsOutOfTime(t *testing.T) {
+	t.Parallel()
+	n := New(t)
+	door := n.Door(2)
+	dropped := n.Drop(On(3, 81))
+	g := n.Guard()
+	dial := func(ctx context.Context, addr netip.AddrPort) netguard.DialFailure {
+		conn, err := g.DialTCP(ctx, addr)
+		if err == nil {
+			_ = conn.Close()
+			return -1
+		}
+		var dialErr *netguard.DialError
+		if !errors.As(err, &dialErr) {
+			t.Fatal(err)
+		}
+		return dialErr.Failure
+	}
+	late, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	door.Open()
+	if got := dial(late, door.Addr()); got != -1 {
+		t.Errorf("an open port: %v", got)
+	}
+	if got := dial(late, dropped); got != netguard.DialTimeout {
+		t.Errorf("a dropped packet: %v", got)
+	}
+	door.Close()
+	if got := dial(late, door.Addr()); got != netguard.DialRefused {
+		t.Errorf("a closed port: %v", got)
+	}
+	door.Open() // It can be opened again.
+	if got := dial(late, door.Addr()); got != -1 {
+		t.Errorf("a port that is open again: %v", got)
+	}
+	cancelled, cancel := context.WithTimeout(t.Context(), time.Minute)
+	cancel()
+	if got := dial(cancelled, door.Addr()); got == -1 {
+		t.Error("a cancelled attempt has connected")
+	}
+}

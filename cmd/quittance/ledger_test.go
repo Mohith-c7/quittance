@@ -419,8 +419,10 @@ func (c *client) checkpoint() []byte {
 	return c.do("GET", "/api/v1/ledger/checkpoints/"+r.str("id"), nil).want(200, "").raw
 }
 
-// The whole way: a ledger written through the API, a pack from the database, and the program that a recipient runs.
-func TestLedgerFromTheAPIVerifiesOffline(t *testing.T) {
+// buildCommand builds the program that a recipient runs. quittance runs it and returns its exit code and output; file
+// stores what it is to read.
+func buildCommand(t *testing.T) (quittance func(env []string, args ...string) (int, string), file func(content []byte) string) {
+	t.Helper()
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "quittance")
 	if runtime.GOOS == "windows" {
@@ -429,30 +431,33 @@ func TestLedgerFromTheAPIVerifiesOffline(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	quittance := func(env []string, args ...string) (int, string) {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, binary, args...)
-		cmd.Env = append(cmd.Environ(), env...)
-		out, err := cmd.CombinedOutput()
-		var exit *exec.ExitError
-		if err != nil && !errors.As(err, &exit) {
-			t.Fatal(err)
-		}
-		return cmd.ProcessState.ExitCode(), string(out)
-	}
 	n := 0
-	file := func(content []byte) string {
-		t.Helper()
-		n++
-		name := filepath.Join(dir, fmt.Sprintf("%d.json", n))
-		if err := os.WriteFile(name, content, 0o600); err != nil {
-			t.Fatal(err)
+	return func(env []string, args ...string) (int, string) {
+			t.Helper()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, binary, args...)
+			cmd.Env = append(cmd.Environ(), env...)
+			out, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if err != nil && !errors.As(err, &exit) {
+				t.Fatal(err)
+			}
+			return cmd.ProcessState.ExitCode(), string(out)
+		}, func(content []byte) string {
+			t.Helper()
+			n++
+			name := filepath.Join(dir, fmt.Sprintf("%d.json", n))
+			if err := os.WriteFile(name, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return name
 		}
-		return name
-	}
+}
 
+// The whole way: a ledger written through the API, a pack from the database, and the program that a recipient runs.
+func TestLedgerFromTheAPIVerifiesOffline(t *testing.T) {
+	quittance, file := buildCommand(t)
 	a, operator := newOrgApp(t)
 	verify := func(slug string, pack []byte, trusted string, lineage int, more ...string) {
 		t.Helper()
@@ -661,6 +666,7 @@ func TestNoKeyMaterialLeavesTheServer(t *testing.T) {
 		admin.do("GET", "/api/v1/ledger/checkpoints/"+testID, nil)
 		admin.do("GET", "/api/v1/ledger/entries?limit=1", nil)
 		admin.do("GET", "/api/v1/ledger/entries/1", nil)
+		admin.do("POST", "/api/v1/packs", map[string]any{"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z"})
 		admin.changePolicy("policy.closureK", 7)
 		admin.do("POST", "/api/v1/ledger/keys", map[string]any{"currentFingerprint": current})
 	}
@@ -687,8 +693,9 @@ func TestNoKeyMaterialLeavesTheServer(t *testing.T) {
 		"ledger":      a.db.QueryAdmin(t, `select string_agg(convert_from(envelope, 'UTF8'), E'\n') from ledger_entries`),
 		"statements":  a.db.QueryAdmin(t, `select string_agg(convert_from(decode(convert_from(envelope, 'UTF8')::jsonb->>'payload', 'base64'), 'UTF8'), E'\n') from ledger_entries`),
 		"checkpoints": a.db.QueryAdmin(t, `select string_agg(convert_from(envelope, 'UTF8'), E'\n') from gone`),
+		"pack":        openPack(t, []byte(a.db.QueryAdmin(t, `select convert_from(content, 'UTF8') from packs order by created_at desc limit 1`))),
 	}
-	for where, marker := range map[string]string{"server log": "decrypt ledger key", "answers": "publicKey", "audit log": "ledger.key_rotated", "ledger": "payload", "statements": "genesis", "checkpoints": "payload"} {
+	for where, marker := range map[string]string{"server log": "decrypt ledger key", "answers": "publicKey", "audit log": "ledger.key_rotated", "ledger": "payload", "statements": "genesis", "checkpoints": "payload", "pack": "genesis"} {
 		if !strings.Contains(texts[where], marker) {
 			t.Errorf("the test looked at nothing in the %s", where)
 		}
