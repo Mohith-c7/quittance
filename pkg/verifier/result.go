@@ -47,6 +47,12 @@ type Result struct {
 	AsOf          *time.Time
 	// UnseenApprovals are actions executed in the range whose approval, if any, is not disclosed.
 	UnseenApprovals []evidence.ID
+	// UnseenReproductions are cases whose closure was attested in the range after attempts to reproduce them, where the
+	// pack leaves out entries between those attempts. One of them may be a run that decided.
+	UnseenReproductions []evidence.ID
+	// UnseenRecipes are cases with events in the range whose created entry is not disclosed, so that nothing shows whether
+	// they have a recipe. None of these events is a run, a verified closure or an attestation: those need that entry.
+	UnseenRecipes []evidence.ID
 
 	Observations int
 	// RelaxedObservations were made with address-range checks loosened for development.
@@ -78,7 +84,11 @@ type CaseSummary struct {
 	ID       evidence.ID
 	Hostname string
 	State    evidence.State
-	LastSeq  uint64
+	// Severity is the highest that the disclosed events of the case state, or empty if they state none.
+	// SeverityMayBeHigher is true when undisclosed entries may state a higher one.
+	Severity            evidence.Severity
+	SeverityMayBeHigher bool
+	LastSeq             uint64
 	// MayHaveLaterEvents is true when entries after LastSeq are undisclosed. State is then the last disclosed
 	// state, not necessarily the current one.
 	MayHaveLaterEvents bool
@@ -132,11 +142,17 @@ func (v *verification) summarise() *Result {
 		if c.eventsInRange == 0 {
 			continue
 		}
+		if !c.created {
+			r.UnseenRecipes = append(r.UnseenRecipes, id)
+		}
 		later := lastUndisclosed > c.lastSeq
 		if c.closure != nil {
 			c.closure.MayHaveEnded = later
 		}
-		r.Cases = append(r.Cases, CaseSummary{ID: id, Hostname: c.hostname, State: c.state, LastSeq: c.lastSeq, MayHaveLaterEvents: later})
+		r.Cases = append(r.Cases, CaseSummary{
+			ID: id, Hostname: c.hostname, State: c.state, Severity: c.severity, SeverityMayBeHigher: c.severityGap || later,
+			LastSeq: c.lastSeq, MayHaveLaterEvents: later,
+		})
 		if v.opts.AsOf != nil && c.closure != nil && c.closure.NextRecheckDueAt.Before(*v.opts.AsOf) {
 			r.StaleClosures = append(r.StaleClosures, *c.closure)
 		}
@@ -202,6 +218,12 @@ func (r *Result) NotEstablished() []string {
 	}
 	for _, id := range r.UnseenApprovals {
 		out = append(out, fmt.Sprintf("That action %s was approved before it was executed. Its earlier entries are before the range and not disclosed.", id))
+	}
+	for _, id := range r.UnseenReproductions {
+		out = append(out, fmt.Sprintf("That no run decided case %s between the time it last became new and the attestation of its closure. The pack leaves out entries in between.", id))
+	}
+	for _, id := range r.UnseenRecipes {
+		out = append(out, fmt.Sprintf("Whether case %s was created with a recipe, and so whether it can have been in the states that its entries name. The entry that created it is not disclosed.", id))
 	}
 	return append(out,
 		"That the holder of the ledger key did not rewrite the ledger before the checkpoint was handed over.",
@@ -280,6 +302,14 @@ func (r *Result) writeConclusions(line func(string, ...any)) {
 			state += " (exposure accepted, not fixed)"
 		}
 		line("  %s  %s  %s", c.ID, c.Hostname, state)
+		switch {
+		case c.Severity == "":
+			line("    severity: not shown by the disclosed entries")
+		case c.SeverityMayBeHigher:
+			line("    severity: at least %s, as far as disclosed", c.Severity)
+		default:
+			line("    severity: %s", c.Severity)
+		}
 		if c.MayHaveLaterEvents {
 			line("    Later events of this case may exist: the pack leaves out entries after entry %d.", c.LastSeq)
 			if c.State != "" {

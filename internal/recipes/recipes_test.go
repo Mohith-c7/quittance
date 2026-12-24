@@ -25,7 +25,7 @@ const target = "www.example.com"
 
 func lookup(t *testing.T, id string) recipes.Recipe {
 	t.Helper()
-	registry, err := recipes.NewRegistry(append(recipes.All(), recipes.TLSCertificateForTest)...)
+	registry, err := recipes.NewRegistry(append(recipes.All(), recipes.TLSCertificateForTest())...)
 	if err != nil {
 		t.Fatal(err)
 	}

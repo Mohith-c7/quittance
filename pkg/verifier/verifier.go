@@ -49,7 +49,7 @@ const (
 	RuleEarlierCheckpoint  Rule = "earlier-checkpoint"
 	RuleObservationMissing Rule = "observation-missing"
 	RuleObservationUnused  Rule = "observation-unreferenced"
-	RuleObservationContent Rule = "observation-mismatch"
+	RuleObservationContent Rule = Rule(rules.ObservationMismatch)
 	RuleObservationTime    Rule = "observation-time"
 	RuleVerdict            Rule = "verdict-mismatch"
 	RulePolicy             Rule = "policy-mismatch"
@@ -302,7 +302,7 @@ func (v *verification) checkEntries() error {
 	allowed := evidence.SelectEntries(predicates, v.pack.FromSeq, v.pack.ToSeq)
 	for _, e := range v.entries {
 		if !allowed[e.seq-1] {
-			return v.fail(e.seq, RuleEntryNotAllowed, "a case event before the range of the pack that no verification in the range needs")
+			return v.fail(e.seq, RuleEntryNotAllowed, "a case event before the range of the pack that nothing in the range needs")
 		}
 	}
 	return nil

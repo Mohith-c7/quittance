@@ -108,16 +108,15 @@ func lockKey(orgID uuid.UUID) int32 { return int32(binary.BigEndian.Uint32(orgID
 // ends. It must come before anything in tx that changes or locks a row. What is read after it is what the entry
 // can rely on.
 func (l *Ledger) Lock(ctx context.Context, tx store.Tx, orgID uuid.UUID) (*Writer, error) {
-	// PostgreSQL gives a transaction an id when it first changes or locks a row.
-	var late bool
-	if err := tx.QueryRow(ctx, `select pg_current_xact_id_if_assigned() is not null`).Scan(&late); err != nil {
-		return nil, fmt.Errorf("check lock order: %w", err)
+	late, err := hasWritten(ctx, tx)
+	if err != nil {
+		return nil, err
 	}
 	if late {
 		return nil, ErrLockOrder
 	}
-	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock($1, $2)`, lockClass, lockKey(orgID)); err != nil {
-		return nil, fmt.Errorf("lock ledger: %w", err)
+	if err := waitForLock(ctx, tx, orgID); err != nil {
+		return nil, err
 	}
 	// A new statement, so that it sees what the previous holder of the lock committed.
 	head, err := ReadHead(ctx, tx, orgID)

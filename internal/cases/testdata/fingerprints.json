@@ -1,0 +1,198 @@
+{
+ "mapped": [
+  {
+   "name": "port",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "recipe": "tcp.port_open",
+   "version": 1,
+   "params": "{\"port\":22,\"controlPorts\":[80,443]}",
+   "sha256": "05c79521920cd3b4287e03082fae8afb992d44b13bbacb5cb776d07294ba3926"
+  },
+  {
+   "name": "git config",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "recipe": "http.path_exposed",
+   "version": 1,
+   "params": "{\"scheme\":\"https\",\"port\":443,\"path\":\"/.git/config\",\"expectStatus\":[200],\"matcher\":{\"id\":\"git-config\",\"kind\":\"regex\",\"pattern\":\"\\\\[(core|credentials)\\\\]\"},\"controlPorts\":[80]}",
+   "sha256": "32ac646296b219d7d5b2f71cfe5a8238676eb38fbef8f5b5686f3acb26871fd4"
+  },
+  {
+   "name": "other organisation",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1c",
+   "hostname": "www.example.com",
+   "recipe": "tcp.port_open",
+   "version": 1,
+   "params": "{\"port\":22,\"controlPorts\":[80,443]}",
+   "sha256": "01cb9b518e7f0683c21e4f5b8d4f5ba5194874385b4d71b72187df3a67a53ce8"
+  },
+  {
+   "name": "other version",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "recipe": "tcp.port_open",
+   "version": 2,
+   "params": "{\"port\":22,\"controlPorts\":[80,443]}",
+   "sha256": "043b74d1df21cdbc35d4a87f12b8ecd836d14b2f77415838e0ced0d0018ec208"
+  },
+  {
+   "name": "boundary between host name and recipe, a",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "recipe": "tcp.port_open",
+   "version": 1,
+   "params": "{}",
+   "sha256": "5a335bbc4f49b60eb842b019b6d789d4828b0ed563301e2b1ba08dbaab4ee3d1"
+  },
+  {
+   "name": "boundary between host name and recipe, b",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.comt",
+   "recipe": "cp.port_open",
+   "version": 1,
+   "params": "{}",
+   "sha256": "98d97bd373c026a9c1f1fb0813b361a570319c202103e01cb717c279bb386313"
+  },
+  {
+   "name": "boundary between version and parameters, a",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "recipe": "tcp.port_open",
+   "version": 1,
+   "params": "1{}",
+   "sha256": "d49530652baca9627f6bfbc03e667d9aa09a85f9e3ef1f5d365dffcc2862615a"
+  },
+  {
+   "name": "boundary between version and parameters, b",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "recipe": "tcp.port_open",
+   "version": 11,
+   "params": "{}",
+   "sha256": "b44d4384fbb00d65fe882ab03aa42b397092d6b182315483350e872546215f76"
+  }
+ ],
+ "unverifiable": [
+  {
+   "name": "plain",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "ssl-issuer",
+   "title": "Detect SSL Certificate Issuer",
+   "port": 443,
+   "sha256": "5974bd4771e4ab9b60134b1046442bb9ec5f58ccf175a176a907621a71ad797e"
+  },
+  {
+   "name": "other port",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "ssl-issuer",
+   "title": "Detect SSL Certificate Issuer",
+   "port": 8443,
+   "sha256": "f69a867510c9cc4fee3a60a615e1e509629ee0504377ba2b69e8cb7a93d3dcfb"
+  },
+  {
+   "name": "no port",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "ssl-issuer",
+   "title": "Detect SSL Certificate Issuer",
+   "port": 0,
+   "sha256": "97f612ac42aa1d1d823c8c66a459a33d4179637069f71c94848bd0903bc7e508"
+  },
+  {
+   "name": "boundary between title and port, a",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "x",
+   "title": "tls 1",
+   "port": 23,
+   "sha256": "5606dbc8529219d1f19125ac940d6168d45de6d8d5990392961f89a6e2024e10"
+  },
+  {
+   "name": "boundary between title and port, b",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "x",
+   "title": "tls 12",
+   "port": 3,
+   "sha256": "a87394e5bf9f80d197b96ef87c4b0538279375b855875744993df0a38bcb3c39"
+  },
+  {
+   "name": "manual",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "manual",
+   "rule": "",
+   "title": "Open redirect on the login page",
+   "port": 0,
+   "sha256": "1ef8859cb7b9b37da0d857836b9bb135c2db98144d938fae9e847bac445a3514"
+  },
+  {
+   "name": "non-ASCII title",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "xn--bcher-kva.example",
+   "source": "nuclei",
+   "rule": "x",
+   "title": "\u00dcBER\u00a0 \u00c9tat",
+   "port": 0,
+   "sha256": "2b431b860c82a1eb58559bc5e7cb7f33b19c4f8a657613278c2e90e55003058b"
+  },
+  {
+   "name": "empty title",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "x",
+   "title": "",
+   "port": 0,
+   "sha256": "d9b266327fed605de4526831f14ac6679f2c75a4261dffd9c5019461fe4c603a"
+  },
+  {
+   "name": "boundary between rule and title, a",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "ab",
+   "title": "c",
+   "port": 0,
+   "sha256": "2eb4e562b4de9a5ebb3cdced29702127b6c7982a52bc25b416432ba40dc01beb"
+  },
+  {
+   "name": "boundary between rule and title, b",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "nuclei",
+   "rule": "a",
+   "title": "bc",
+   "port": 0,
+   "sha256": "0cc181e7f2b7a9fc279ec08ad851effa8f0f4d531d5af34673edfdfb83013bf8"
+  },
+  {
+   "name": "boundary between source and rule, a",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "api:x",
+   "rule": "y",
+   "title": "t",
+   "port": 0,
+   "sha256": "becfcb9dbd62ea8dfd3f4d642c13db79e50e5b63c99b02b8b7c45b81c99fb645"
+  },
+  {
+   "name": "boundary between source and rule, b",
+   "org": "0192f0c1-2d3e-7a4b-8c5d-6e7f80910a1b",
+   "hostname": "www.example.com",
+   "source": "api:xy",
+   "rule": "",
+   "title": "t",
+   "port": 0,
+   "sha256": "11242dd5ac9662169fa643ed3f0255e7911eba420ece10c9ee090c3cf16d5825"
+  }
+ ]
+}

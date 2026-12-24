@@ -47,7 +47,7 @@ exit "${code}"
 		journey      = "bash scripts/e2e.sh"
 	)
 	everything := []string{
-		"gofmt -l cmd internal web/embed.go", "pnpm install --frozen-lockfile", "pnpm run gen:api:check", "pnpm run build",
+		"gofmt -l cmd docs internal pkg web/embed.go", "pnpm install --frozen-lockfile", "pnpm run gen:api:check", "pnpm run build",
 		"go vet ./...", "go vet -tags dev ./...", "go build ./...", "go build -tags dev ./...",
 		commandTests, devTests, otherTests, "pnpm run typecheck", "pnpm run lint", "pnpm run test --maxWorkers=5", journey,
 	}

@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 5 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`).
+Revision 5 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`), intake of findings and attestation of cases that stay `new` (`docs/decisions/0011-findings-intake.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -175,8 +175,9 @@ States: `new`, `confirmed`, `not_reproduced`, `unverifiable`, `remediating`, `ve
 ```
 new            --reproduction verdict exposed-->                confirmed
 new            --reproduction verdict not_exposed-->            not_reproduced
-new            --no recipe mapping-->                           unverifiable
+new            --no recipe mapping-->                           unverifiable   (only a case without a recipe, after a risk acceptance ended)
 new            --reproduction inconclusive-->                   new   (reproduce_status: retrying | exhausted | blocked_no_ownership_proof | partially_observed)
+new            --closure attestation by approver/admin-->       closed_attested   (only if reproduce_status is exhausted)
 not_reproduced --a new finding with the same fingerprint-->     new
 confirmed      --action proposed or owner starts work-->        remediating
 remediating    --action rejected/failed, or work withdrawn-->   confirmed
@@ -186,10 +187,19 @@ verifying      --run verdict exposed-->                         confirmed
 verifying      --verification window elapsed without closure--> confirmed   (reason verification_stalled)
 closed_verified --regression run verdict exposed-->             confirmed   (records a regression)
 unverifiable   --closure attestation by approver/admin-->       closed_attested
-closed_attested --a new finding with the same fingerprint-->    unverifiable (records a recurrence)
+closed_attested --a new finding with the same fingerprint-->    the state it was attested from (records a recurrence):
+                                                                unverifiable, or new (reproduced again)
 confirmed|remediating|unverifiable --risk acceptance by approver/admin--> risk_accepted
 risk_accepted  --expiry or revocation-->                        new          (reproduced again)
 ```
+
+Closure attestation has the same conditions in both states: approver or admin, a session, a justification, and the
+four-eyes setting. From `new` the server also requires that automatic reproduction has ended without a result
+(`reproduce_status` is `exhausted`), and the ledger that at least one attempt since the case last became `new` was undecided and none
+saw the exposure (`docs/architecture/evidence-spec.md`, section 4.6). `closed_attested` never counts as verified, in
+no list, metric or pack. A case that has a recipe never becomes `unverifiable`, so an attestation from there cannot stand in
+for the attempts. A case that was created without one has no runs, so it never reaches `confirmed` or any state after it and can
+never be `closed_verified`.
 
 Rules: a verdict is applied only if the case is still in the state its run was created for; otherwise the
 run is recorded and ignored. A transition not in the table is rejected with 409. Every transition and its
@@ -242,7 +252,7 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
 - **Pack:** one JSON document: format version; organisation id; a contiguous `seq` range of ledger
   entries (base64 envelope bytes) selected by period; the envelope digest of every entry from 1 to the head, from
   which the chain is recomputed; outside the range, every key-event and policy-event entry and the earlier
-  entries of a case that a verification or re-check in the range rests on; every observation envelope those
+  entries of a case that a verification, a re-check or an attestation in the range rests on; every observation envelope those
   entries reference; and a head checkpoint issued at export.
 - **Verifier** (`quittance verify <pack> --trusted-key <fingerprint|file> [--checkpoint <file>] [--as-of <time>]`):
   1. requires the organisation ledger-key fingerprint obtained out of band (shown in the UI and by

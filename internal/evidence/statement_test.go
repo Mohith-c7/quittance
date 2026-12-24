@@ -136,7 +136,7 @@ func samples(t *testing.T) map[string]evidence.Predicate {
 		p.Hostname, p.EntryHeader, p.CaseID, p.Fingerprint = base.Hostname, base.EntryHeader, base.CaseID, base.Fingerprint
 		add(&p)
 	}
-	caseEvent(evidence.CaseEvent{Event: evidence.CaseFindingAdded, Source: "nuclei"})
+	caseEvent(evidence.CaseEvent{Event: evidence.CaseFindingAdded, Source: "nuclei", Severity: evidence.SeverityHigh})
 	caseEvent(evidence.CaseEvent{Event: evidence.CaseRiskAcceptanceEnded, From: evidence.StateRiskAccepted, To: evidence.StateNew, Reason: evidence.ReasonExpired})
 	caseEvent(evidence.CaseEvent{Event: evidence.CaseRecurrence, From: evidence.StateClosedAttested, To: evidence.StateUnverifiable})
 	caseEvent(evidence.CaseEvent{Event: evidence.CaseWatchSuspended, Reason: "proof_expired"})
@@ -238,6 +238,7 @@ func TestEveryMemberIsRequired(t *testing.T) {
 		"ActionEvent approved.approvalExpiresAt": true,
 		"ActionEvent succeeded.resultCode":       true,
 		"OwnershipProof failed.validUntil":       true,
+		"CaseEvent finding_added.severity":       true,
 	}
 	for name, p := range samples(t) {
 		var members []string
@@ -349,6 +350,8 @@ func TestParseStatementRejects(t *testing.T) {
 		{"CaseEvent created", "from present", set("from", "new"), "must not have the member from"},
 		{"CaseEvent created", "unknown severity", set("severity", "urgent"), "severity"},
 		{"CaseEvent created", "new without recipe", set("recipe", nil), "needs the member recipe"},
+		{"CaseEvent finding_added", "unknown severity", set("severity", "urgent"), "severity"},
+		{"CaseEvent recurrence", "carries a severity", set("severity", "high"), "must not have the member severity"},
 		{"CaseEvent finding_added", "carries a state", set("to", "closed_verified"), "must not have the member to"},
 		{"CaseEvent verification_run", "negative streak", set("cleanStreak", -1), "cleanStreak"},
 		{"CaseEvent fix_claimed", "snapshot without majority", set("policySnapshot.m", 1), "majority"},

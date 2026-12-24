@@ -60,6 +60,19 @@ var systemTxUsers = []string{
 	"internal/store", "internal/auth", "internal/tenancy", "internal/vantage", "internal/checks", "internal/scheduler",
 }
 
+// pureFiles lists the files of internal/cases that read, map and judge findings. They work on what strangers
+// upload, so they get no way to store, send or log any of it: they may import only pureImports. The SQL and the
+// handlers of the package are in other files.
+var pureFiles = map[string][]string{
+	"internal/cases": {"finding.go", "target.go", "nuclei.go", "mapping.go", "fingerprint.go", "effect.go"},
+}
+
+var pureImports = []string{
+	"bufio", "bytes", "cmp", "context", "crypto/sha256", "encoding/binary", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
+	"errors", "fmt", "io", "net", "net/netip", "slices", "strconv", "strings", "time", "unicode", "unicode/utf8",
+	module + "internal/evidence", module + "internal/evidence/rules", module + "internal/recipes", module + "internal/recipes/netguard",
+}
+
 const (
 	pgxPath      = "github.com/jackc/pgx/v5"
 	pgconnPath   = pgxPath + "/pgconn"
@@ -96,6 +109,9 @@ func violations(pkg, filename string, file *ast.File) []string {
 		if err != nil {
 			report("import %s: %v", spec.Path.Value, err)
 			continue
+		}
+		if slices.Contains(pureFiles[pkg], path.Base(filename)) && !slices.Contains(pureImports, imported) {
+			report("import of %s: this file must stay free of storage, network and logging", imported)
 		}
 		switch {
 		case imported == pgxPath, imported == pgconnPath:
@@ -142,6 +158,8 @@ func violations(pkg, filename string, file *ast.File) []string {
 			if pkg != "cmd/quittance" {
 				report("%s must not import web", pkg)
 			}
+		case target == "internal/store" && isRecipes(pkg) && !isTest:
+			report("%s must not use the database", pkg)
 		case known && target != "pkg/verifier" && layerOf(target) > layer:
 			report("%s must not import %s, which is above it", pkg, target)
 		case known && target == "pkg/verifier" && pkg != "cmd/quittance" && !isTest:
@@ -149,7 +167,8 @@ func violations(pkg, filename string, file *ast.File) []string {
 		}
 	}
 
-	mayContainSQL := mayUsePool || isTest || path.Base(filename) == "store.go"
+	// The recipes have no access to the database, see above. Their Query asks a name server.
+	mayContainSQL := mayUsePool || isTest || path.Base(filename) == "store.go" || isRecipes(pkg)
 	ast.Inspect(file, func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok && !mayContainSQL && runsSQL(call) {
 			report("%s runs SQL, which belongs in store.go of the package", path.Base(filename))
@@ -200,6 +219,7 @@ func requiresDevTag(file *ast.File) bool {
 func TestModuleBoundaries(t *testing.T) {
 	const root = ".."
 	checked := map[string]int{}
+	files := map[string]bool{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -224,6 +244,7 @@ func TestModuleBoundaries(t *testing.T) {
 			return err
 		}
 		checked[path.Dir(rel)]++
+		files[rel] = true
 		for _, v := range violations(path.Dir(rel), rel, file) {
 			t.Errorf("%s: %s", rel, v)
 		}
@@ -237,6 +258,18 @@ func TestModuleBoundaries(t *testing.T) {
 			t.Errorf("no file of %s was checked", pkg)
 		}
 	}
+	// A renamed file must not escape its rule.
+	for pkg, names := range pureFiles {
+		for _, name := range names {
+			if !files[pkg+"/"+name] {
+				t.Errorf("%s/%s is in pureFiles but does not exist", pkg, name)
+			}
+		}
+	}
+}
+
+func isRecipes(pkg string) bool {
+	return pkg == "internal/recipes" || strings.HasPrefix(pkg, "internal/recipes/")
 }
 
 func TestBoundaryRulesDetectViolations(t *testing.T) {
@@ -280,12 +313,24 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 		{"SystemTx allowed", "internal/auth", "a.go", `var _ = s.SystemTx`, false},
 		{"SystemTx denied", "internal/cases", "a.go", `var _ = s.SystemTx`, true},
 
+		{"DNS query of a recipe", "internal/recipes", "internal/recipes/a.go", `var _, _ = guard.Query(ctx, "example.com")`, false},
+		{"recipe with a database", "internal/recipes", "internal/recipes/a.go", `import _ "github.com/Mohith-c7/quittance/internal/store"`, true},
+		{"netguard with a database", "internal/recipes/netguard", "internal/recipes/netguard/a.go", `import _ "github.com/Mohith-c7/quittance/internal/store"`, true},
 		{"SQL in store.go", "internal/audit", "internal/audit/store.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
 		{"SQL in another file", "internal/audit", "internal/audit/audit.go", `var _, _ = tx.Exec(ctx, "insert")`, true},
 		{"SQL query in another file", "internal/audit", "internal/audit/audit.go", `var _, _ = tx.Query(ctx, "select", 1)`, true},
 		{"SQL row in another file", "internal/audit", "internal/audit/audit.go", `var _ = tx.QueryRow(ctx, "select")`, true},
 		{"SQL in a test", "internal/audit", "internal/audit/audit_test.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
 		{"query of a URL", "internal/audit", "internal/audit/http.go", `var _ = r.URL.Query()`, false},
+		{"pure file imports a recipe", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/recipes"`, false},
+		{"pure file imports store", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/store"`, true},
+		{"pure file imports pgx", "internal/cases", "internal/cases/nuclei.go", `import "github.com/jackc/pgx/v5"`, true},
+		{"pure file logs", "internal/cases", "internal/cases/nuclei.go", `import "log/slog"`, true},
+		{"pure file uses the file system", "internal/cases", "internal/cases/nuclei.go", `import "os"`, true},
+		{"pure file speaks HTTP", "internal/cases", "internal/cases/target.go", `import "net/http"`, true},
+		{"other file of the package imports store", "internal/cases", "internal/cases/store.go", `import ` + m + `internal/store"`, false},
+		{"file of the same name in another package", "internal/actions", "internal/actions/target.go", `import "log/slog"`, false},
+		{"cases imports actions", "internal/cases", "a.go", `import ` + m + `internal/actions"`, true},
 
 		{"testutil in a test", "internal/cases", "a_test.go", `import ` + m + `internal/testutil"`, false},
 		{"testutil in shipped code", "internal/cases", "a.go", `import ` + m + `internal/testutil"`, true},
