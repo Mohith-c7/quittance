@@ -4,6 +4,7 @@
 package localpg
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -41,6 +42,8 @@ type Options struct {
 	Password string
 	// Parameters are PostgreSQL settings.
 	Parameters map[string]string
+	// Log gets the end of the log of the server, without its password, when the server has stopped. Nil discards it.
+	Log io.Writer
 }
 
 // Server is a running PostgreSQL server that listens on a random port of 127.0.0.1.
@@ -69,7 +72,7 @@ func Start(ctx context.Context, o Options) (*Server, error) {
 		}).
 		StartParameters(o.Parameters).
 		StartTimeout(startTimeout).
-		Logger(io.Discard))
+		Logger(cmp.Or[io.Writer](o.Log, io.Discard)))
 	// The context given to the library limits the life of the server, not only its start. The caller
 	// stops the server itself, after everything that uses it, so ctx is followed only during the start.
 	life, release := context.WithCancel(context.WithoutCancel(ctx))

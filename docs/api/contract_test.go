@@ -503,9 +503,9 @@ func TestDraftCheckFindsABrokenContract(t *testing.T) {
 	}
 	for _, tt := range []struct{ name, old, new string }{
 		{"dangling reference", `"#/components/schemas/CaseList"`, `"#/components/schemas/CaseLists"`},
-		{"operation id twice", "operationId: getCase\n", "operationId: getRun\n"},
+		{"operation id twice", "operationId: getCase\n", "operationId: listCases\n"},
 		{"unknown type", "    CaseState:\n      type: string", "    CaseState:\n      type: text"},
-		{"path parameter that is not declared", "/api/v1/runs/{runId}:", "/api/v1/runs/{id}:"},
+		{"path parameter that is not declared", "/api/v1/cases/{caseId}/work:", "/api/v1/cases/{id}/work:"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			broken := bytes.Replace(data, []byte(tt.old), []byte(tt.new), 1)

@@ -16,6 +16,10 @@ type tcpPortOpenParams struct {
 func (tcpPortOpenV1) ID() string   { return "tcp.port_open" }
 func (tcpPortOpenV1) Version() int { return 1 }
 
+func (tcpPortOpenV1) Reasons() []Reason {
+	return append(addressReasons(), ReasonConnectionAccepted, ReasonVantageError)
+}
+
 func (tcpPortOpenV1) parse(data []byte) (tcpPortOpenParams, error) {
 	var raw struct {
 		Port         *int   `json:"port"`

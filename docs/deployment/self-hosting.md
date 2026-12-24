@@ -7,9 +7,9 @@ the reverse proxy, upgrades, backup and restore. For running it day to day see `
 
 Built: the server, the migrations, the health endpoints, the first-run setup, signing in, organisations, members with
 roles, API keys, the audit log, and the web application for these; and, in the API only, the signed ledger of each
-organisation with its keys and policy. **Not yet built:** domains, findings, cases, checks, vantage points, connectors,
-evidence packs, and signing in through another system (SSO). The server sends no email. An installation is useful now only to
-prepare and test a deployment. `PROJECT_STATUS.md` says what works.
+organisation with its keys and policy, domains with their proofs, and vantage points. **Not yet built:** findings, cases,
+connectors, evidence packs, and signing in through another system (SSO). The server sends no email. An installation can
+prove domains now, and no more. `PROJECT_STATUS.md` says what works.
 
 No release, binary or container image is published. Every installation is built from the source.
 
@@ -25,6 +25,10 @@ No release, binary or container image is published. Every installation is built 
 | Setup with the token from the log, signing in, the token chosen in `QUITTANCE_SETUP_TOKEN`, `QUITTANCE_TRUSTED_PROXIES`, session timeouts, `quittance reset-password` | Go tests against the server and PostgreSQL 16.15 on Windows, without containers, among them `TestStackJourney` with the script that the workflow runs | Passed 2026-12-24 |
 | The same in the compose stack: setup, signing in, data after a restart and after `docker compose down`, the address of a proxy on the host, resetting a password, accounts after a restore | New steps of `.github/workflows/container.yml` | **Not verified when this was written.** Look at the latest run of that workflow |
 | Installation on a Linux host without containers, the systemd unit, the nginx and Caddy examples, a real TLS certificate | — | **Not verified** |
+| `quittance vantage` enrols, works, survives a stop, a kill and a restart of the server, and ends when it is revoked | `TestVantageProcesses` in `cmd/quittance`: a server and three vantage points as processes on one Windows machine, with fake name servers | Passed 2026-12-24 |
+| `deploy/compose.vantage.yaml` is valid, needs the address of the server, and gets no secret of it | `scripts/lint-deploy.sh` | Passed 2026-12-24 |
+| A vantage point in a container can write its state to the volume, and is the same after a restart | `.github/workflows/container.yml` | **Not verified when this was written**, for want of a Docker engine. Look at the latest run |
+| A vantage point on another machine, through a reverse proxy and TLS | — | **Not verified** |
 | Upgrade from one version to a later one | — | **Not verified**: there is only one version |
 | Memory, CPU and disk needs | — | **Not measured** |
 
@@ -33,6 +37,9 @@ No release, binary or container image is published. Every installation is built 
 - A 64-bit Linux host. CI tests x86-64 only.
 - PostgreSQL 16, one server instance (cluster) for each installation. `docs/deployment/database.md` explains
   why two installations must not share one. The compose file brings its own.
+- Outgoing connections from the server to the internet: DNS (port 53, UDP and TCP) to the resolvers and to the name servers of any checked domain, and TCP to
+  any port that is to be checked. The vantage point inside the server needs them.
+- A synchronised clock on the server and on every vantage point. A vantage point that is off by more than 2 seconds gets no work.
 - A domain name, a TLS certificate and a reverse proxy. Signing in needs HTTPS.
 - With containers: Docker Engine 28.0.0 or later with BuildKit and the Compose plugin, and internet access while
   building. **Do not use an older engine:** it lets other hosts on the same network segment reach ports that are
@@ -97,9 +104,14 @@ The server image contains the binary and CA certificates, and no shell or other 
 5. Copy the master key to a safe place that is not on this machine and not with the database backups. Nobody can recover
    it, and without it no ledger can continue. See "The master key" in `docs/operations/runbook.md`.
 
-6. Put a reverse proxy in front and set `QUITTANCE_TRUSTED_PROXIES` ("Reverse proxy and TLS" below).
+6. Decide which DNS resolvers the checks use. The default, `1.1.1.1,8.8.8.8`, sends the names that are checked to Cloudflare and Google.
+   `QUITTANCE_DNS_RESOLVERS` in `.env` replaces them. Do not use a resolver that knows internal names, filters or rewrites answers.
 
-7. Set the installation up ("First sign-in" below).
+7. Put a reverse proxy in front and set `QUITTANCE_TRUSTED_PROXIES` ("Reverse proxy and TLS" below).
+
+8. Set the installation up ("First sign-in" below).
+
+9. Add vantage points on other machines (below). The default policy wants 2 of 3 to agree, and the server has only one.
 
 The server logs one warning at start, `the connection to the database can be unencrypted`. That is expected
 here: the connection stays on the internal network of this one machine. If you move the database to another
@@ -158,6 +170,7 @@ passwords.) The network `quittance_web` and the volume
    QUITTANCE_LISTEN_ADDR=127.0.0.1:8080
    QUITTANCE_DATABASE_URL="postgres://quittance_app:PASSWORD@localhost:5432/quittance?sslmode=disable"
    QUITTANCE_MASTER_KEY=KEY
+   QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8
    ```
 
    Replace `KEY` with the output of `openssl rand -base64 32`, once and for good, and keep a copy apart from this machine
@@ -258,6 +271,53 @@ sudo sh -c 'set -a; . /etc/quittance/server.env; set +a; exec /usr/local/bin/qui
 The command prints a temporary password, which must be replaced at the next sign-in, and ends all sessions of the person.
 `docs/deployment/database.md` has more, and how to lock somebody out of the installation.
 
+## A second vantage point
+
+A vantage point looks at your hosts from outside. The server runs one itself, named `core`. With the default policy every verdict is `inconclusive` until at least two
+report, and three are needed so that one may fail. Put the others on machines in **other networks**: three on one machine agree about everything, the mistakes of that
+network included.
+
+What it needs: the binary or the image, outgoing connections as listed under "Requirements" and HTTPS to the server, and a clock that is right. Nothing connects to it. It
+gets neither the database nor the master key. Whoever controls the machine can lie in its results but cannot decide a verdict alone.
+
+1. In a session as an operator, make a token. It works once, within an hour:
+
+   ```
+   POST /api/v1/vantage-enrolment-tokens   {"name": "vp-frankfurt"}
+   ```
+
+2. With containers, on the other machine: get the source, write `deploy/.env.vantage`, and start.
+
+   ```sh
+   cd quittance/deploy
+   umask 077
+   cat > .env.vantage <<'EOF'
+   QUITTANCE_VANTAGE_SERVER_URL=https://quittance.example.com
+   QUITTANCE_VANTAGE_ENROLMENT_TOKEN=qtv_...
+   QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8
+   EOF
+   docker compose --env-file .env.vantage --file compose.vantage.yaml up --detach --build
+   docker compose --env-file .env.vantage --file compose.vantage.yaml logs
+   ```
+
+   Without containers: put the same variables and `QUITTANCE_VANTAGE_STATE_FILE=/var/lib/quittance/vantage.json` into `/etc/quittance/vantage.env`, and use the systemd unit above
+   with `ExecStart=/usr/local/bin/quittance vantage`, `EnvironmentFile=/etc/quittance/vantage.env` and `StateDirectory=quittance`, which makes the directory. (This unit has not been tried.)
+
+3. The log says `enrolled` and `vantage point started`. `GET /api/v1/vantages` shows the state, the clock and the address families, and `quorum.available` how many can take part.
+
+4. Remove the token from the settings. It is used up.
+
+**The state file** has the private key and the credential. Treat it as a password. Do not copy it to a second machine: both would be the same vantage point. If it is lost, revoke the vantage point and
+enrol a new one; a backup is not needed.
+
+**IPv6.** A host name with IPv6 addresses can be verified as closed only by vantage points that have IPv6. Containers often have none, although the machine has: `network_mode: host` gives the vantage point the network of
+the machine. The list shows which families each one has.
+
+**The control endpoint.** `QUITTANCE_VANTAGE_CONTROL_ADDR` names a `host:port` on the internet that always accepts connections, for example a web server of yours elsewhere. Only with it can a host that silently drops every
+packet be verified as closed. Set it for each vantage point, the server included.
+
+A server with a private certificate authority: on Linux the variable `SSL_CERT_FILE` names a file with its certificate. It is used instead of the system's file, for the checks of certificates too, so it must contain those certificates as well.
+
 ## Configuration
 
 Environment variables are the only configuration. `.env.example` in the root of the repository documents every
@@ -275,6 +335,8 @@ server. To pass another one, add it under `environment` of the `server` service.
 | `QUITTANCE_SESSION_ABSOLUTE_TIMEOUT` | `12h` | A session ends after this time even if it is in use. At most `720h` |
 | `QUITTANCE_SETUP_TOKEN` | random, in the log | See "First sign-in" |
 | `QUITTANCE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `QUITTANCE_DNS_RESOLVERS` | `1.1.1.1,8.8.8.8` in the compose file, otherwise required | The resolvers of the vantage point inside the server. Their operators learn which names are checked |
+| `QUITTANCE_VANTAGE_CONTROL_ADDR` | none | See "The control endpoint" under "A second vantage point" |
 
 A new idle timeout applies at once, also to sessions that exist. A new absolute timeout applies to sessions that begin
 afterwards.
@@ -282,9 +344,6 @@ afterwards.
 The compose file passes the master key as `QUITTANCE_MASTER_KEY`. To give it as a file instead, mount the file into the
 `server` service, set `QUITTANCE_MASTER_KEY_FILE` to its path there and remove `QUITTANCE_MASTER_KEY`: the server accepts exactly
 one of the two. User 65532 must be able to read the file.
-
-The specification names more variables, among them `QUITTANCE_DNS_RESOLVERS`. They belong to features that are not yet
-built and have no effect today.
 
 ## Reverse proxy and TLS
 
@@ -307,6 +366,7 @@ What the proxy must do:
 - Serve Quittance at the root of its own host name, not below a path.
 - Keep the security headers that the server sets.
 - Append the address of the client to `X-Forwarded-For`, or replace the header with it. See "The address of the client".
+- Let `/vantage/v1/` through, if vantage points run elsewhere. If you restrict who can reach the rest, that path has to be open to them. It has its own credentials.
 - Consider blocking `/readyz` from outside. It reveals which check failed, though not why.
 
 The server accepts bodies up to 1 MiB and ends requests that take longer than 30 seconds to arrive or 60
@@ -394,6 +454,7 @@ With containers, in `deploy`:
    ```
 
 5. Check `/readyz` and the version at `/api/v1/meta`.
+6. Then upgrade the vantage points. The server comes first: it refuses results that have more in them than it knows, and an older vantage point gives back jobs for a recipe that it does not have.
 
 Without containers: back up, build the new binary, keep the old one under another name, stop the server, replace
 the binary, run `quittance migrate` with the new one, start the server, check `/readyz`.

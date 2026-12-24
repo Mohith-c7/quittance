@@ -31,6 +31,10 @@ type ownershipDNSTXTParams struct {
 func (ownershipDNSTXTv1) ID() string   { return "ownership.dns_txt" }
 func (ownershipDNSTXTv1) Version() int { return 1 }
 
+func (ownershipDNSTXTv1) Reasons() []Reason {
+	return []Reason{ReasonValuePublished, ReasonValueAbsent, ReasonAuthoritativeDisagreement, ReasonResolverFailure}
+}
+
 func (ownershipDNSTXTv1) parse(data []byte) (ownershipDNSTXTParams, error) {
 	var p ownershipDNSTXTParams
 	if err := decodeStrict(data, &p); err != nil {

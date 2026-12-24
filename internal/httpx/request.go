@@ -35,20 +35,8 @@ const (
 // Insisting on the content type also means that another site's HTML form cannot produce an acceptable
 // request, because a form cannot send this type.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != contentTypeJSON {
-		WriteProblem(w, r, http.StatusUnsupportedMediaType, CodeUnsupportedMediaType, "The request body must have the content type application/json.")
-		return false
-	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			w.Header().Set("Connection", "close")
-			WriteProblem(w, r, http.StatusRequestEntityTooLarge, CodeBodyTooLarge,
-				fmt.Sprintf("The request body must not exceed %d bytes.", tooLarge.Limit))
-			return false
-		}
-		WriteProblem(w, r, http.StatusBadRequest, CodeInvalidJSON, "The request body could not be read.")
+	body, ok := ReadJSON(w, r)
+	if !ok {
 		return false
 	}
 	if err := json.Unmarshal(body, dst, json.RejectUnknownMembers(true)); err != nil || containsNull(body) {
@@ -58,6 +46,28 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+// ReadJSON returns the exact bytes of a body of type application/json, for a caller that keeps them. It does not look at
+// what they say. If it returns false it has already written the response.
+func ReadJSON(w http.ResponseWriter, r *http.Request) (body []byte, ok bool) {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != contentTypeJSON {
+		WriteProblem(w, r, http.StatusUnsupportedMediaType, CodeUnsupportedMediaType, "The request body must have the content type application/json.")
+		return nil, false
+	}
+	body, err = io.ReadAll(r.Body)
+	if err != nil {
+		if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			w.Header().Set("Connection", "close")
+			WriteProblem(w, r, http.StatusRequestEntityTooLarge, CodeBodyTooLarge,
+				fmt.Sprintf("The request body must not exceed %d bytes.", tooLarge.Limit))
+			return nil, false
+		}
+		WriteProblem(w, r, http.StatusBadRequest, CodeInvalidJSON, "The request body could not be read.")
+		return nil, false
+	}
+	return body, true
 }
 
 // containsNull reports whether null is anywhere in a valid JSON text.
@@ -205,6 +215,24 @@ func ParseSeqPage(v *Validator, q url.Values, filters ...string) SeqPage {
 	return page
 }
 
+// KeyPage is the part that a request asks for of a list that is ordered by a text, such as a name.
+type KeyPage struct {
+	Limit int
+	// After is the key of the last item of the previous page, or empty for the first page.
+	After string
+}
+
+// ParseKeyPage is ParsePage for such a list. What a key may look like only the list knows, so it has to check After.
+func ParseKeyPage(v *Validator, q url.Values, filters ...string) KeyPage {
+	page := KeyPage{Limit: parseLimit(v, q, filters)}
+	if q.Has("cursor") {
+		b, err := base64.RawURLEncoding.DecodeString(q.Get("cursor"))
+		page.After = string(b)
+		v.Check(err == nil && page.After != "" && utf8.ValidString(page.After) && !strings.ContainsFunc(page.After, unicode.IsControl), "cursor", cursorMessage)
+	}
+	return page
+}
+
 // List is the body of a list response.
 type List[T any] struct {
 	Items      []T    `json:"items"`
@@ -222,6 +250,11 @@ func NewSeqList[T any](rows []T, limit int, seq func(T) uint64) List[T] {
 	return newList(rows, limit, func(last T) string {
 		return base64.RawURLEncoding.EncodeToString(strconv.AppendUint(nil, seq(last), 10))
 	})
+}
+
+// NewKeyList is NewList for a list that is ordered by a text.
+func NewKeyList[T any](rows []T, limit int, key func(T) string) List[T] {
+	return newList(rows, limit, func(last T) string { return base64.RawURLEncoding.EncodeToString([]byte(key(last))) })
 }
 
 func newList[T any](rows []T, limit int, cursor func(T) string) List[T] {

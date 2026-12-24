@@ -100,3 +100,15 @@ func OrganizationBySlug(ctx context.Context, st *store.Store, slug string) (id u
 	})
 	return id, name, err
 }
+
+// OrganizationIDs returns all organisations, the oldest first, for work that is done for each of them.
+func OrganizationIDs(ctx context.Context, st *store.Store) (ids []uuid.UUID, err error) {
+	err = st.SystemTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		orgs, err := allOrganizations(ctx, tx)
+		for _, org := range orgs {
+			ids = append(ids, org.ID)
+		}
+		return err
+	})
+	return ids, err
+}

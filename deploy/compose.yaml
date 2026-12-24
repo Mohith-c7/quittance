@@ -1,4 +1,5 @@
-# Quittance and its database on one machine. See docs/deployment/self-hosting.md.
+# Quittance and its database on one machine. See docs/deployment/self-hosting.md. compose.vantage.yaml is for a vantage
+# point on another machine.
 #
 # Start order: database -> bootstrap (roles, as superuser) -> migrate (schema, as owner) -> server (as the
 # restricted runtime role). The two middle steps run at every `up`, which is safe, and exit. If one fails, the
@@ -94,6 +95,9 @@ services:
       QUITTANCE_LOG_LEVEL: "${QUITTANCE_LOG_LEVEL:-info}"
       QUITTANCE_DATABASE_URL: "postgres://quittance_app:${QUITTANCE_DB_APP_PASSWORD:?set it in deploy/.env, see deploy/.env.example}@database:5432/quittance?sslmode=disable"
       QUITTANCE_MASTER_KEY: "${QUITTANCE_MASTER_KEY:?set it in deploy/.env, see deploy/.env.example}"
+      # For the vantage point inside the server. deploy/.env.example says what to use.
+      QUITTANCE_DNS_RESOLVERS: "${QUITTANCE_DNS_RESOLVERS:-1.1.1.1,8.8.8.8}"
+      QUITTANCE_VANTAGE_CONTROL_ADDR: "${QUITTANCE_VANTAGE_CONTROL_ADDR:-}"
       # Empty means the default of the server. deploy/.env.example explains them.
       QUITTANCE_SETUP_TOKEN: "${QUITTANCE_SETUP_TOKEN:-}"
       QUITTANCE_TRUSTED_PROXIES: "${QUITTANCE_TRUSTED_PROXIES:-}"

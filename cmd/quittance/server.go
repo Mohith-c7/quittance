@@ -8,17 +8,26 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
+	"uuid"
 
+	"github.com/Mohith-c7/quittance/internal/assets"
 	"github.com/Mohith-c7/quittance/internal/audit"
 	"github.com/Mohith-c7/quittance/internal/auth"
+	"github.com/Mohith-c7/quittance/internal/checks"
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
+	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/httpx"
 	"github.com/Mohith-c7/quittance/internal/ledger"
 	"github.com/Mohith-c7/quittance/internal/policy"
+	"github.com/Mohith-c7/quittance/internal/recipes"
+	"github.com/Mohith-c7/quittance/internal/scheduler"
+	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/store"
 	"github.com/Mohith-c7/quittance/internal/tenancy"
+	"github.com/Mohith-c7/quittance/internal/vantage"
 	"github.com/Mohith-c7/quittance/web"
 )
 
@@ -47,10 +56,10 @@ func serverCommand(ctx context.Context, getenv config.Getenv, stdout io.Writer) 
 
 // runServer serves until ctx is cancelled and then lets requests in progress finish.
 func runServer(ctx context.Context, cfg config.Server, logger *slog.Logger, allowPrivileged bool) error {
-	return runServerWithin(ctx, startLimits{database: startupTimeout, ledgers: ledgerCheckTimeout}, cfg, logger, allowPrivileged)
+	return runServerWithin(ctx, startLimits{database: startupTimeout, ledgers: ledgerCheckTimeout}, cfg, logger, allowPrivileged, realSurroundings)
 }
 
-func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server, logger *slog.Logger, allowPrivileged bool) error {
+func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server, logger *slog.Logger, allowPrivileged bool, around surroundings) error {
 	warnAboutTransport(logger, cfg.Common, cfg.DatabaseURL)
 	startCtx, cancel := context.WithTimeout(ctx, limits.database)
 	defer cancel()
@@ -98,8 +107,16 @@ func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server,
 	if err != nil {
 		return fmt.Errorf("find out whether the installation has been set up: %w", err)
 	}
+	checking, err := newChecking(cfg.Checks, around)
+	if err != nil {
+		return err
+	}
+	work, err := newWork(st, clock.Real{}, ledgers, cfg.MasterKey, logger)
+	if err != nil {
+		return err
+	}
 	router := newRoutes(services{
-		store: st, clock: clock.Real{}, logger: logger, cfg: cfg,
+		store: st, clock: clock.Real{}, logger: logger, cfg: cfg, work: work,
 		hasher: auth.NewHasher(auth.ProductionHashParams), ledger: ledgers, setupToken: setupToken,
 		ready: []httpx.ReadinessCheck{
 			{Name: "database", Check: st.Ping},
@@ -123,7 +140,12 @@ func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server,
 		logger.Warn("development mode is reachable from other machines; its session cookies are sent without encryption")
 	}
 	logger.Info("server started", "addr", ln.Addr().String(), "environment", string(cfg.Environment), "version", buildInfo().Version)
+	var background sync.WaitGroup
+	background.Go(func() { work.scheduler.Run(serveCtx, scheduler.Interval, prepared.ensure) })
+	background.Go(func() { runBuiltInVantage(serveCtx, work, checking, prepared.ensure, logger) })
 	err = serve(serveCtx, ln, handler, logger)
+	stop()
+	background.Wait() // Before the database is closed.
 	if fatal := prepared.fatalError(); fatal != nil {
 		return errors.Join(fmt.Errorf("refusing to go on: %w", fatal), err)
 	}
@@ -168,6 +190,33 @@ func prepareSetup(ctx context.Context, st *store.Store, chosen string, logger *s
 	return token, nil
 }
 
+// work is what goes on without a request: domains, runs and the scheduler that drives them.
+type work struct {
+	checks    *checks.Service
+	vantages  *vantage.Service
+	assets    *assets.Service
+	scheduler *scheduler.Scheduler
+}
+
+// newWork connects the packages that know of each other only through interfaces.
+func newWork(st *store.Store, clk clock.Clock, ledgers *ledger.Ledger, master *secrets.MasterKey, logger *slog.Logger) (work, error) {
+	registry, err := recipes.NewRegistry(recipes.All()...)
+	if err != nil {
+		return work{}, err
+	}
+	runs := checks.New(checks.Options{Store: st, Clock: clk, Ledger: ledgers, Recipes: registry, Logger: logger})
+	domains := assets.New(assets.Options{Store: st, Clock: clk, Ledger: ledgers, Checks: runs, Logger: logger})
+	runs.SetAuthority(domains)
+	runs.Handle(evidence.PurposeOwnership, domains)
+	vantages := vantage.New(vantage.Options{Store: st, Clock: clk, Ledger: ledgers, Checks: runs, Master: master, Logger: logger})
+	return work{checks: runs, vantages: vantages, assets: domains, scheduler: scheduler.New(st, logger,
+		// First, because a run can count only on the vantage points that are on the ledger.
+		scheduler.Task{Name: "keys of vantage points", Do: vantages.Sync},
+		scheduler.Task{Name: "runs", Do: runs.Sweep},
+		scheduler.Task{Name: "ownership proofs", Do: domains.Sweep},
+	)}, nil
+}
+
 // services is what the handlers need.
 type services struct {
 	store      *store.Store
@@ -176,6 +225,7 @@ type services struct {
 	cfg        config.Server
 	hasher     *auth.Hasher
 	ledger     *ledger.Ledger
+	work       work
 	setupToken string
 	ready      []httpx.ReadinessCheck
 }
@@ -186,6 +236,13 @@ func newRoutes(s services) *auth.Routes {
 		Store: s.store, Clock: s.clock, Logger: s.logger, Hasher: s.hasher,
 		IdleTimeout: s.cfg.SessionIdleTimeout, AbsoluteTimeout: s.cfg.SessionAbsoluteTimeout,
 		InsecureCookies: s.cfg.Environment == config.Development,
+		VantageOf: func(ctx context.Context, credential string) (uuid.UUID, bool, error) {
+			id, err := s.work.checks.Authenticate(ctx, credential)
+			if errors.Is(err, checks.ErrUnknownVantage) {
+				return id, false, nil
+			}
+			return id, err == nil, err
+		},
 	})
 	rt := access.NewRoutes()
 	rt.Handle("GET /healthz", auth.Public(), httpx.Healthz())
@@ -194,6 +251,7 @@ func newRoutes(s services) *auth.Routes {
 	access.Register(rt)
 	tenancy.New(tenancy.Options{
 		Store: s.store, Clock: s.clock, Logger: s.logger, Hasher: s.hasher, Ledger: s.ledger, SetupToken: s.setupToken,
+		Installation: s.work.vantages.RecordAll,
 	}).Register(rt)
 	rt.Handle("GET /api/v1/audit-events", auth.Require(auth.AuditRead), audit.ListHandler(s.store, s.logger, auth.OrgFrom))
 
@@ -208,6 +266,22 @@ func newRoutes(s services) *auth.Routes {
 	policies := policy.NewAPI(s.store, s.ledger, s.logger, ledgerCaller)
 	rt.Handle("GET /api/v1/policy", auth.Require(auth.PolicyRead), http.HandlerFunc(policies.Get))
 	rt.Handle("PUT /api/v1/policy", auth.Require(auth.PolicyManage), http.HandlerFunc(policies.Put))
+
+	domains := assets.NewAPI(s.work.assets, ledgerCaller)
+	rt.Handle("GET /api/v1/domains", auth.Require(auth.DomainRead), http.HandlerFunc(domains.ListDomains))
+	rt.Handle("POST /api/v1/domains", auth.Require(auth.DomainManage), http.HandlerFunc(domains.AddDomain))
+	rt.Handle("GET /api/v1/domains/{domainId}", auth.Require(auth.DomainRead), http.HandlerFunc(domains.GetDomain))
+	rt.Handle("DELETE /api/v1/domains/{domainId}", auth.Require(auth.DomainRemove), http.HandlerFunc(domains.RemoveDomain))
+	rt.Handle("POST /api/v1/domains/{domainId}/checks", auth.Require(auth.DomainManage), http.HandlerFunc(domains.CheckDomain))
+	rt.Handle("GET /api/v1/domains/{domainId}/hostnames", auth.Require(auth.DomainRead), http.HandlerFunc(domains.ListHostnames))
+	rt.Handle("POST /api/v1/domains/{domainId}/hostnames", auth.Require(auth.DomainManage), http.HandlerFunc(domains.AddHostname))
+	rt.Handle("DELETE /api/v1/domains/{domainId}/hostnames/{hostnameId}", auth.Require(auth.DomainManage), http.HandlerFunc(domains.RemoveHostname))
+
+	runs := checks.NewAPI(s.store, s.logger, auth.OrgFrom)
+	rt.Handle("GET /api/v1/runs/{runId}", auth.Require(auth.RunRead), http.HandlerFunc(runs.GetRun))
+	rt.Handle("GET /api/v1/observations/{observationId}/envelope", auth.Require(auth.RunRead), http.HandlerFunc(runs.DownloadObservation))
+
+	vantage.NewAPI(s.work.vantages, s.clock).Register(rt)
 	return rt
 }
 

@@ -84,6 +84,36 @@ const (
 	ReasonServiceUnreachable   Reason = "service_unreachable"
 )
 
+// outcomes says which outcome each reason stands for. It is the same in all tables of recipes.md.
+var outcomes = map[Reason]Outcome{
+	ReasonNonPublicAddress: NotExposed, ReasonNameNotFound: NotExposed, ReasonNoAddress: NotExposed,
+	ReasonResolverFailure: Inconclusive, ReasonTooManyAddresses: Inconclusive,
+
+	ReasonConnectionAccepted: Exposed, ReasonConnectionRefused: NotExposed, ReasonFiltered: NotExposed,
+	ReasonHostUnreachable: Inconclusive, ReasonAddressFamilyUnavailable: Inconclusive, ReasonVantageError: Inconclusive,
+
+	ReasonValuePublished: Exposed, ReasonValueAbsent: NotExposed, ReasonAuthoritativeDisagreement: Inconclusive,
+
+	ReasonContentMatched: Exposed, ReasonMarkerAbsent: NotExposed, ReasonAccessDenied: NotExposed, ReasonNotFound: NotExposed,
+	ReasonRedirect: NotExposed, ReasonStatusMismatch: NotExposed, ReasonRateLimited: Inconclusive, ReasonServerError: Inconclusive,
+	ReasonTLSError: Inconclusive, ReasonProtocolError: Inconclusive,
+
+	ReasonCertificateExpired: Exposed, ReasonCertificateNameMismatch: Exposed, ReasonCertificateNotYetValid: Exposed,
+	ReasonCertificateUntrusted: Exposed, ReasonCertificateValid: NotExposed, ReasonWatchedDefectAbsent: NotExposed,
+	ReasonValidityBoundary: Inconclusive,
+
+	ReasonNoAlias: NotExposed, ReasonAliasTargetExists: Inconclusive, ReasonAliasTargetNotFound: Exposed,
+	ReasonAliasDomainNotFound: Exposed, ReasonAliasWithinDomain: NotExposed, ReasonServiceNameNotFound: Exposed,
+	ReasonServiceSaysUnclaimed: Exposed, ReasonServiceNameInUse: Inconclusive, ReasonServiceAnswerUnclear: Inconclusive,
+	ReasonServiceUnreachable: Inconclusive,
+}
+
+// OutcomeOf returns the outcome that a reason stands for, and false for a code that is in no table.
+func OutcomeOf(r Reason) (Outcome, bool) {
+	o, ok := outcomes[r]
+	return o, ok
+}
+
 // Recipe is one version of one check.
 type Recipe interface {
 	ID() string
@@ -91,9 +121,19 @@ type Recipe interface {
 	// CanonicalParams validates parameters strictly and returns them in the one form that stands for them:
 	// defaults filled in, members in a fixed order, lists sorted. Its error is a *ParamError.
 	CanonicalParams(params []byte) ([]byte, error)
+	// Reasons returns the reasons in the outcome table of this recipe, for the target and for each of its addresses.
+	Reasons() []Reason
 	// Run observes the target. Whatever goes wrong on the network is an outcome; the error is a *ParamError
 	// and means that nothing was sent.
 	Run(ctx context.Context, env *Env, target string, params []byte) (Result, error)
+}
+
+// ClockDependent is a recipe whose outcome depends on the clock of the vantage point. Observations of it are worth
+// nothing if that clock is wrong by more than the tolerance, so the server refuses those that start longer than that
+// before the lease of their job, or finish longer than that after their receipt (recipes.md, section 5.3).
+type ClockDependent interface {
+	Recipe
+	ClockTolerance() time.Duration
 }
 
 // ParamError says why parameters or a target were rejected.
@@ -332,20 +372,10 @@ func NewRegistry(recipes ...Recipe) (*Registry, error) {
 }
 
 // All returns every version of every recipe for which jobs may be created. A new version is added here; old ones
-// stay.
-//
-// tls.certificate is not among them yet, and whoever builds internal/checks has to add it. The recipe cannot notice
-// a clock that is wrong by more than 5 minutes, so the server must first refuse an observation of it whose startedAt
-// is more than 5 minutes before the job was leased, or whose finishedAt is more than 5 minutes after the result was
-// received (recipes.md, section 5.3, point 3). The change that brings that rule and its test to internal/checks adds
-// the recipe here and reverses TestCertificateRecipeIsNotOfferedForJobs.
+// stay. One whose outcome depends on the clock must be a ClockDependent.
 func All() []Recipe {
-	return []Recipe{ownershipDNSTXTv1{}, tcpPortOpenV1{}, httpPathExposedV1{}, dnsDanglingCNAMEv1{}}
+	return []Recipe{ownershipDNSTXTv1{}, tcpPortOpenV1{}, httpPathExposedV1{}, tlsCertificateV1{}, dnsDanglingCNAMEv1{}}
 }
-
-// TLSCertificateForTest returns the recipe that All does not offer yet. Like all functions with this suffix it is for
-// tests only, and TestSourceWalk in package netguard fails if other code uses it.
-func TLSCertificateForTest() Recipe { return tlsCertificateV1{} }
 
 // Lookup returns exactly the version asked for.
 func (r *Registry) Lookup(id string, version int) (Recipe, bool) {

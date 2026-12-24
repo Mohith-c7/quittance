@@ -178,6 +178,40 @@ jobs:
           grep --quiet --fixed-strings 'this is not the master key' <<< "${output}"
           docker compose run --rm --no-deps -T server key example | tee /dev/stderr | grep 'ed25519:'
 
+      # On the network of the host, where the server has a loopback address: a vantage point accepts plain HTTP for nothing else.
+      - name: A second vantage point enrols, reports and is still itself after a restart
+        run: |
+          umask 077
+          api() { curl --fail --silent --show-error --max-time 30 --header 'Content-Type: application/json' "$@"; }
+          # The session of the operator that stack-journey.sh has kept.
+          { read -r _ && read -r cookie && read -r csrf; } < "${STATE_DIR}/credentials"
+          for secret in "${cookie}" "${csrf}"; do echo "::add-mask::${secret}"; done
+          token="$(api --header "Cookie: ${cookie}" --header "X-CSRF-Token: ${csrf}" --data '{"name":"vp-ci"}' "${BASE_URL}/api/v1/vantage-enrolment-tokens" | jq --raw-output .token)"
+          echo "::add-mask::${token}"
+          printf 'services: {vantage: {network_mode: host}}\n' > "${RUNNER_TEMP}/host.yaml"
+          printf 'QUITTANCE_VANTAGE_SERVER_URL=%s\n' "${BASE_URL}" > .env.vantage
+          vantage() { docker compose --env-file .env.vantage --file compose.vantage.yaml --file "${RUNNER_TEMP}/host.yaml" "$@"; }
+          reports() {
+            for _ in $(seq 30); do
+              api --header "Cookie: ${cookie}" "${BASE_URL}/api/v1/vantages" |
+                jq --exit-status --arg since "$1" '.items | any(.name == "vp-ci" and .state == "reporting" and .lastReportAt > $since)' && return 0
+              sleep 1
+            done
+            vantage logs --no-color >&2
+            return 1
+          }
+          QUITTANCE_VANTAGE_ENROLMENT_TOKEN="${token}" vantage up --detach --no-build
+          reports ""
+          vantage down
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          vantage up --detach --no-build
+          reports "${since}"
+          container="$(vantage ps --quiet vantage)"
+          vantage stop
+          docker logs "${container}" 2>&1 | tail -n 1 | grep '"msg":"vantage point stopped"'
+          [ "$(docker inspect --format '{{.State.ExitCode}}' "${container}")" -eq 0 ]
+          vantage down --volumes
+
       # Before the setting, the server must see the gateway of the network, as docs/deployment/self-hosting.md says, and
       # ignore the header. Afterwards the address that the proxy reports counts.
       - name: The server believes X-Forwarded-For from the configured proxy only
@@ -241,4 +275,5 @@ jobs:
         if: always()
         run: |
           if [ -f .env ]; then docker compose down --volumes --remove-orphans; fi
-          rm -rf .env "${RUNNER_TEMP}/quittance.dump" "${STATE_DIR}"
+          if [ -f .env.vantage ]; then docker compose --env-file .env.vantage --file compose.vantage.yaml down --volumes; fi
+          rm -rf .env .env.vantage "${RUNNER_TEMP}/quittance.dump" "${STATE_DIR}"

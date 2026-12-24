@@ -43,6 +43,19 @@ for missing in "${secrets[@]}"; do
     fail "without ${missing} the message is: ${output}"
 done
 
+echo "=== compose.vantage.yaml: needs the address of the server and no secret of it ==="
+vantage_config() {
+  docker compose --env-file "${env_file}" --file deploy/compose.vantage.yaml config --quiet
+}
+unset QUITTANCE_VANTAGE_SERVER_URL
+echo "QUITTANCE_VANTAGE_SERVER_URL=https://quittance.example.com" > "${env_file}"
+vantage_config
+: > "${env_file}"
+if output="$(vantage_config 2>&1)"; then
+  fail "compose.vantage.yaml is accepted without the address of the server"
+fi
+grep -q "required variable QUITTANCE_VANTAGE_SERVER_URL is missing a value" <<< "${output}" || fail "the message is: ${output}"
+
 # Default passwords, unpinned images and actions, published ports, credentials and restrictions of each service.
 echo "=== rules for the deployment files (internal/deploy_test.go) ==="
 go test -count=1 ./internal

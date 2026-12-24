@@ -221,6 +221,10 @@ func TestEveryStateChangeNeedsTheCSRFToken(t *testing.T) {
 		if method == http.MethodGet || route.Access == auth.Public() {
 			continue
 		}
+		if route.Access == auth.VantagePoint() { // A session is nothing there, so nobody can make a browser use it.
+			admin.do(method, path, map[string]any{}).want(401, "unauthenticated")
+			continue
+		}
 		n++
 		path = strings.NewReplacer("{userId}", testID, "{keyId}", testID, "{checkpointId}", testID).Replace(path)
 		admin.with("X-CSRF-Token", "").do(method, path, map[string]any{}).want(403, "csrf_token_invalid")

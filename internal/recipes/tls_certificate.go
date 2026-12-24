@@ -54,6 +54,14 @@ type tlsCertificateParams struct {
 func (tlsCertificateV1) ID() string   { return "tls.certificate" }
 func (tlsCertificateV1) Version() int { return 1 }
 
+func (tlsCertificateV1) Reasons() []Reason {
+	return append(addressReasons(), ReasonCertificateExpired, ReasonCertificateNameMismatch, ReasonCertificateNotYetValid,
+		ReasonCertificateUntrusted, ReasonValidityBoundary, ReasonCertificateValid, ReasonWatchedDefectAbsent, ReasonTLSError, ReasonVantageError)
+}
+
+// ClockTolerance makes the recipe a ClockDependent.
+func (tlsCertificateV1) ClockTolerance() time.Duration { return clockTolerance }
+
 func (tlsCertificateV1) parse(data []byte) (tlsCertificateParams, error) {
 	var raw struct {
 		Port         *int                `json:"port"`

@@ -364,6 +364,10 @@ func TestTemporaryPasswordMustBeReplaced(t *testing.T) {
 		if route.Access == auth.Public() || route.Access == auth.SignedInWithAnyPassword() {
 			continue
 		}
+		if route.Access == auth.VantagePoint() { // A session is nothing there.
+			c.do(method, path, nil).want(401, "unauthenticated")
+			continue
+		}
 		c.do(method, strings.NewReplacer("{userId}", testID, "{keyId}", testID).Replace(path), nil).want(403, "password_change_required")
 	}
 	c.adopt(c.do("PUT", "/api/v1/account/password", map[string]any{

@@ -142,6 +142,26 @@ func TestCursorRoundTrip(t *testing.T) {
 	}
 }
 
+func TestKeyCursor(t *testing.T) {
+	list := NewKeyList([]string{"shop.example.com", "www.example.com"}, 1, func(s string) string { return s })
+	if len(list.Items) != 1 || list.NextCursor != "c2hvcC5leGFtcGxlLmNvbQ" {
+		t.Fatalf("list = %+v", list)
+	}
+	var v Validator
+	if page := ParseKeyPage(&v, url.Values{"cursor": {list.NextCursor}, "limit": {"7"}}); len(v.errors) != 0 || page != (KeyPage{7, "shop.example.com"}) {
+		t.Errorf("page = %+v, errors %v", page, v.errors)
+	}
+	for _, cursor := range []string{"", "*", "AA", "_w", list.NextCursor + "="} { // Nothing, no base64, U+0000, no UTF-8, padding.
+		var v Validator
+		if ParseKeyPage(&v, url.Values{"cursor": {cursor}}); len(v.errors) != 1 || v.errors[0].Field != "cursor" {
+			t.Errorf("cursor %q: errors %v", cursor, v.errors)
+		}
+	}
+	if list := NewKeyList[string](nil, 1, nil); list.Items == nil {
+		t.Error("an empty list is null")
+	}
+}
+
 func TestStandardStackLogsTheClientAddress(t *testing.T) {
 	var logs strings.Builder
 	h := Standard(text("ok"), Options{

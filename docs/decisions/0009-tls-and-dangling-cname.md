@@ -105,7 +105,7 @@ The specification was changed in the same change as the code. Each point has a t
   was, so a broken alias in the AAAA answer went unnoticed. If one query for the target failed, nothing is
   `not_exposed`.
 - **The request goes only to addresses behind the alias to the service**, and to none if the alias has changed.
-- **`tls.certificate` is not in `recipes.All()`** until `checks` refuses observations with impossible times.
+- **`tls.certificate` is not in `recipes.All()`** until `checks` refuses observations with impossible times. (Done in phase 3B: ADR 0013.)
 - `control.resolver` names the resolver that showed the deciding chain. NXDOMAIN behind an alias of the registrable
   domain no longer makes that domain "missing". `www.ck` has a registrable domain. `watched_defect_absent` at one address is the reason of
   the run. `NoSuchWebsiteConfiguration` decides nothing, for lack of a source: it is not in the provider's list of

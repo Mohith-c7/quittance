@@ -9,7 +9,6 @@
       "proof": {
         "state": "failing",
         "checksAllowed": false,
-        "validUntil": "2027-03-21T05:01:40Z",
         "misses": {
           "count": 3,
           "limit": 3

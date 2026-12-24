@@ -22,7 +22,7 @@ func runWith(t *testing.T, env map[string]string, args ...string) (code int, std
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var out, errOut bytes.Buffer
-	code = run(ctx, args, func(name string) string { return env[name] }, &out, &errOut)
+	code = run(ctx, args, withResolver(env), &out, &errOut)
 	if ctx.Err() != nil {
 		t.Errorf("%q did not end by itself", args)
 	}

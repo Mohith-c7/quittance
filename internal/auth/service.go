@@ -26,6 +26,8 @@ type Options struct {
 	IdleTimeout, AbsoluteTimeout time.Duration
 	// InsecureCookies makes sessions work over plain HTTP. For development only.
 	InsecureCookies bool
+	// VantageOf finds the vantage point that has a credential. Only VantagePoint routes need it.
+	VantageOf func(ctx context.Context, credential string) (id uuid.UUID, known bool, err error)
 }
 
 // Service authenticates callers and manages sessions and API keys.
@@ -39,6 +41,7 @@ type Service struct {
 	crossOrigin     *http.CrossOriginProtection
 	perAddress      *Limiter
 	perAccount      *Limiter
+	vantageOf       func(context.Context, string) (uuid.UUID, bool, error)
 }
 
 // New returns a service.
@@ -49,6 +52,7 @@ func New(o Options) *Service {
 		crossOrigin: http.NewCrossOriginProtection(),
 		perAddress:  NewLimiter(o.Clock, 20, 6*time.Second),
 		perAccount:  NewLimiter(o.Clock, 10, 30*time.Second),
+		vantageOf:   o.VantageOf,
 	}
 }
 
