@@ -1,0 +1,191 @@
+name: Container
+
+# Builds the image and runs the compose stack with throwaway passwords. Nothing is published.
+
+on:
+  pull_request:
+    paths: &paths
+      - Dockerfile
+      - .dockerignore
+      - deploy/**
+      - scripts/lint-deploy.sh
+      - scripts/env.sh
+      - cmd/**
+      - internal/**
+      - pkg/**
+      - web/**
+      - go.mod
+      - go.sum
+      # All of them: the lint script checks every workflow and compares the Dockerfile with ci.yml.
+      - .github/workflows/**
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: deploy
+
+jobs:
+  stack:
+    name: Image and compose stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      IMAGE: quittance:local
+      BASE_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Lint the deployment files
+        run: bash ../scripts/lint-deploy.sh
+
+      - name: Check the Dockerfile with BuildKit
+        run: docker build --check ..
+
+      - name: The stack does not start without passwords
+        run: |
+          if output="$(docker compose up --detach 2>&1)"; then
+            echo "It started without deploy/.env." >&2
+            exit 1
+          fi
+          # Which of the three it names first depends on the version of Compose, and in some versions on chance.
+          grep -E "required variable QUITTANCE_DB_(SUPERUSER|OWNER|APP)_PASSWORD is missing a value" <<< "${output}"
+
+      - name: Generate throwaway passwords
+        run: |
+          umask 077
+          for role in SUPERUSER OWNER APP; do
+            password="$(openssl rand -hex 32)"
+            echo "::add-mask::${password}"
+            echo "QUITTANCE_DB_${role}_PASSWORD=${password}" >> .env
+          done
+          echo "QUITTANCE_VERSION=ci-${GITHUB_SHA}" >> .env
+
+      - name: Build the image
+        run: docker compose build
+
+      - name: The image runs as a non-root user and has no shell
+        run: |
+          docker image ls "${IMAGE}"
+          docker run --rm "${IMAGE}" version | tee /dev/stderr | grep --fixed-strings "quittance ci-${GITHUB_SHA}"
+          user="$(docker image inspect --format '{{.Config.User}}' "${IMAGE}")"
+          echo "user: ${user}"
+          [[ "${user}" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]]
+          if docker run --rm --entrypoint /bin/sh "${IMAGE}" -c true; then
+            echo "The image has a shell." >&2
+            exit 1
+          fi
+
+      - name: The image contains only the production binary and CA certificates
+        run: |
+          image="${RUNNER_TEMP}/image.tar"
+          container="$(docker create "${IMAGE}")"
+          docker export --output "${image}" "${container}"
+          docker rm "${container}"
+          # The files left out here are the ones that Docker adds to every container.
+          files="$(tar -tf "${image}" | grep -v '/$' |
+            grep -Evx '\.dockerenv|dev/console|etc/(hostname|hosts|mtab|resolv\.conf)' | sort)"
+          echo "${files}"
+          [ "${files}" = $'etc/ssl/certs/ca-certificates.crt\nquittance' ]
+          echo "CA certificates:"
+          tar -xOf "${image}" etc/ssl/certs/ca-certificates.crt | grep --count -e '-----BEGIN CERTIFICATE-----'
+          rm "${image}"
+          # Only a binary built with the dev tag knows this command. Others answer with the usage and code 2.
+          code=0
+          timeout 60 docker run --rm "${IMAGE}" dev || code=$?
+          [ "${code}" -eq 2 ]
+
+      - name: Start the stack
+        run: docker compose up --detach
+
+      - name: Health, readiness, version and web application
+        run: |
+          get() { curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}$1"; echo; }
+          get /healthz | tee /dev/stderr | jq --exit-status '.status == "ok"'
+          get /readyz | tee /dev/stderr | jq --exit-status '.status == "ready"'
+          get /api/v1/meta | tee /dev/stderr | jq --exit-status --arg version "ci-${GITHUB_SHA}" '.version == $version'
+          get / | grep --ignore-case '<!doctype html>'
+
+      - name: The health check reports the server as healthy
+        run: |
+          container="$(docker compose ps --quiet server-health)"
+          for _ in $(seq 30); do
+            health="$(docker inspect --format '{{.State.Health.Status}}' "${container}")"
+            [ "${health}" = healthy ] && exit 0
+            sleep 2
+          done
+          docker inspect --format '{{json .State.Health}}' "${container}" >&2
+          exit 1
+
+      - name: The running containers are restricted
+        run: |
+          server="$(docker compose ps --quiet server)"
+          docker inspect "${server}" | jq --exit-status '.[0].HostConfig
+            | .ReadonlyRootfs and .CapDrop == ["ALL"] and (.SecurityOpt | any(startswith("no-new-privileges")))
+              and .RestartPolicy.Name == "unless-stopped" and .Privileged == false'
+          docker top "${server}" -eo pid,uid,comm | tee /dev/stderr |
+            awk 'NR > 1 { n++; if ($2 == 0) root = 1 } END { exit root || n == 0 }'
+          docker inspect "$(docker compose ps --quiet database)" |
+            jq --exit-status '.[0].HostConfig.PortBindings // {} | length == 0'
+
+      - name: The server refuses to start as the owner role
+        run: |
+          . ./.env
+          url="postgres://quittance_owner:${QUITTANCE_DB_OWNER_PASSWORD}@database:5432/quittance?sslmode=disable"
+          code=0
+          output="$(timeout 60 docker compose run --rm --no-deps -T --env QUITTANCE_DATABASE_URL="${url}" server 2>&1)" || code=$?
+          echo "exit code ${code}: ${output}"
+          [ "${code}" -eq 1 ]
+          grep --quiet --fixed-strings 'refusing to start: database role "quittance_owner"' <<< "${output}"
+
+      - name: Bootstrap and migrations can run again
+        run: |
+          docker compose run --rm -T bootstrap
+          docker compose run --rm -T migrate
+
+      # The commands of docs/deployment/self-hosting.md. The extra table shows that content comes back: if the
+      # restore did nothing, `up` would create the tables of Quittance again and the server would be ready.
+      - name: Back up and restore
+        run: |
+          docker compose exec -T database psql --username=postgres --dbname=quittance --command="create table public.restore_check as select 'kept' as value"
+          docker compose exec -T database pg_dump --username=postgres --format=custom quittance > "${RUNNER_TEMP}/quittance.dump"
+          docker compose stop server
+          docker compose exec -T database psql --username=postgres --command='alter database quittance rename to quittance_before_restore'
+          docker compose run --rm -T bootstrap
+          docker compose exec -T database pg_restore --username=postgres --exit-on-error --single-transaction --dbname=quittance < "${RUNNER_TEMP}/quittance.dump"
+          restored="$(docker compose exec -T database psql --username=postgres --dbname=quittance --tuples-only --no-align --command='select value from public.restore_check')"
+          [ "${restored}" = kept ]
+          docker compose up --detach
+          curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"
+
+      - name: The server stops cleanly
+        run: |
+          server="$(docker compose ps --quiet server)"
+          docker compose stop server
+          docker logs "${server}" 2>&1 | tail -n 2 | tee /dev/stderr | grep '"msg":"server stopped"'
+          [ "$(docker inspect --format '{{.State.ExitCode}}' "${server}")" -eq 0 ]
+
+      - name: Show the logs
+        if: failure()
+        run: if [ -f .env ]; then docker compose ps --all; docker compose logs --no-color; fi
+
+      - name: Tear down
+        if: always()
+        run: |
+          if [ -f .env ]; then docker compose down --volumes --remove-orphans; fi
+          rm -f .env "${RUNNER_TEMP}/quittance.dump"

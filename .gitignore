@@ -31,6 +31,9 @@ web/test-results/
 /tmp/
 *.log
 
+# Database backups contain the data of every organisation.
+*.dump
+
 # Editors and operating systems
 .vscode/
 .idea/
