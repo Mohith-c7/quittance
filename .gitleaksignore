@@ -1,0 +1,5 @@
+# Findings of the secret scan that were read and are not secrets. One fingerprint for each, with the reason.
+# A fingerprint covers one line of one file in one commit, so nothing else is exempt.
+
+# `type keyT = ed25519.PrivateKey`: the name of a type, in a test. No key material.
+ea4f178aed561c7c44edf2171759c28db7fa73b8:pkg/verifier/mutation_test.go:generic-api-key:17
