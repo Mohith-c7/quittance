@@ -84,6 +84,14 @@ Scripts are in `D:\exposure-platform\.cache\`. If a usage limit cuts a run off, 
 - CI on Linux passed (Go, web, secret scan).
 - Not yet verified: race detector (CGO disabled locally), 375/768 px layout.
 
+### Interface foundation (branch `phase/ui-design-system`): open point
+
+- A link to an audit event finds it among the newest 1,000 events and says so if it is not there. An endpoint for one
+  event would remove the limit. Not decided yet.
+
+The CTO has decided the other points: see "Decisions after the first screens" in ADR 0007, and the interface track and phase 5
+in `IMPLEMENTATION_PLAN.md`.
+
 ## Next steps
 
 0. After every merge, check the CI run of `main` itself, not only that of the pull request.

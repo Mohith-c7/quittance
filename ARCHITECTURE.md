@@ -45,7 +45,7 @@ tag, so the production binary does not contain the embedded-database code.
 | Password hashing | Argon2id, `golang.org/x/crypto/argon2` (BSD-3-Clause) | Current OWASP recommendation |
 | Signatures | Ed25519 (stdlib); DSSE and in-toto Statement implemented in-repo against the published specs | Tiny, stable formats |
 | API contract | OpenAPI in `docs/api/openapi.yaml`, validated in tests with `github.com/getkin/kin-openapi` (MIT). Written as 3.1; if the validator's 3.1 support misbehaves, declare `3.0.3` (nothing here needs 3.1) | Contract-first |
-| Web | React + TypeScript + Vite, TanStack Query, React Router, Tailwind CSS, Radix primitives (all MIT) | Mainstream, small runtime |
+| Web | React + TypeScript + Vite, TanStack Query, React Router, Tailwind CSS (all MIT except TypeScript, which is Apache-2.0); own components on `<dialog>`, `<details>` and popover | Mainstream, small runtime; no component library, because those add styles that the Content-Security-Policy blocks (ADR 0007) |
 | Web API types | Generated from the OpenAPI file with `openapi-typescript` | One source of truth |
 | Web tests | Vitest + Testing Library; Playwright for the end-to-end journey | |
 | CI | GitHub Actions with a `postgres:16` service container | |

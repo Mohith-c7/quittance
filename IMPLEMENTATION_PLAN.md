@@ -27,6 +27,24 @@ it from vantage points, claim a fix, verify closure, catch a regression, export 
 offline. Phases 5 and 6 ship only if their gates pass; phase 7 (hardening and release) always runs last on
 whatever has merged. If time or usage limits run out, the order of sacrifice is: phase 6, then phase 5.
 
+## Interface track (runs beside phases 1 to 6)
+
+Entry condition: `docs/design/DESIGN.md` accepted (ADR 0007).
+Scope: the foundation that all screens share: tokens for the light and the dark theme, components on the elements of the
+browser, navigation, command palette, keys, all conditions of a view (DESIGN.md sections 2 to 6), and the component gallery.
+Then the screens of each phase as DESIGN.md section 7 describes them: 7.1 with phase 1, 7.2 with phase 2, 7.3 with
+phase 3, 7.4 with phase 4, 7.5 with phase 5 and 7.6 with phase 6. A screen shows only what the API delivers. The server
+computes the next step, times and counts of a case, and the browser never guesses them (ADR 0007).
+Acceptance, for the screens of each phase before its gate passes:
+- An independent reviewer has applied DESIGN.md section 10 to the built product, served by the Go binary with fixture data, with
+  screenshots at 1440 by 900, 768 by 1024 and 375 by 812 px in both themes. Every line that concerns these screens is a
+  pass. Lines about screens of a later phase are named as not applicable, with the phase that brings them.
+- Every screen has all conditions of section 6.13, a page title and one `h1`.
+- In the browser tests, every route works under the Content-Security-Policy of the server without a violation or an error in the
+  console, axe reports nothing in either theme, and nothing scrolls sideways from 320 px.
+- The token contrast test passes, and the production build contains nothing of the gallery or the tests.
+- What the server cannot deliver yet is left out of the screen, and named here with the phase that brings it.
+
 ## Phases
 
 ### Phase 0 — Foundation
@@ -84,8 +102,18 @@ ledger entry; illegal transitions return 409; the canary test passes for ledger,
 ### Phase 5 — Breadth (rest of E4, E5, E8)
 Scope: `tls.certificate` and `dns.dangling_cname` recipes with outcome tables; generic ingestion API;
 teams, owner rules, unowned queue; SLA due dates; risk acceptance and closure attestation with four-eyes;
-metrics queries and dashboard.
-Acceptance: E4.1 for the two recipes, E5.1 (API path), E5.5–E5.7, E8.2, E8.3.
+metrics queries and dashboard. Also the rest of DESIGN.md section 7.1, server first and then the screens: the list of a
+person's own sessions, last sign-in and operator flag in the list of people, and removing a person from an organisation.
+Acceptance: E4.1 for the two recipes, E5.1 (API path), E5.5–E5.7, E8.2, E8.3, and for the rest of section 7.1:
+- "Your account" lists the person's sessions that have not ended, with start and last use, and marks the current one. "End session"
+  ends exactly that session: its next request gets 401, the others continue, and the audit log has the event. Nobody can
+  list or end a session of another person this way (404), and no answer contains a session token.
+- The list of people has the time of the last sign-in, or says "Never", and whether the person is an operator. A sign-in to
+  another organisation is not disclosed: a test with two organisations proves it.
+- An admin can remove a person. The membership and the person's sessions in this organisation end; the account and other
+  organisations stay. The last active admin cannot be removed (409 `last_admin`). The confirmation names the person and
+  says how many of their API keys keep working. Earlier audit events and ledger entries stay unchanged and readable.
+- Each new endpoint is in `docs/api/openapi.yaml`, the permission table, the authorisation matrix and the tenancy tests.
 
 ### Phase 6 — Actions and approvals (E6)
 Scope: connectors with encrypted secrets and config versions; webhook connector; action lifecycle with

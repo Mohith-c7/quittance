@@ -59,11 +59,19 @@ so.
 
 To work on the web application with live reload, keep `quittance dev` running and start Vite in a second
 shell. It passes API requests to port 8080. The Content-Security-Policy applies only to pages from the Go
-server, so check the built application too. The policy blocks `<style>` elements that a library adds, among
-them those of the Radix `Dialog.Overlay` and of modal menus; `web/src/ui` does without both.
+server, so check the built application too. The policy blocks `<style>` elements that a library adds, so
+`web/src/ui` builds on the elements of the browser. It needs Chrome or Edge 114, Safari 17 or Firefox 128.
 
 ```sh
 (cd web && pnpm dev)
+```
+
+`docs/design/DESIGN.md` is binding for the interface. The gallery shows every component in its states, with invented
+data. It is an application of its own for tests and reviews and is not a part of the product:
+
+```sh
+(cd web && pnpm gallery)       # to look at it
+(cd web && pnpm test:gallery)  # to test it in Chromium
 ```
 
 After changing `docs/api/openapi.yaml`, regenerate the API types:
@@ -78,6 +86,9 @@ tests, and stops and removes everything it started. It downloads the browser the
 ```sh
 bash scripts/e2e.sh
 ```
+
+The same run opens every screen in every condition, such as loading, empty and failed, with invented answers. To keep a
+picture of each view at three sizes in both themes, set `QUITTANCE_E2E_PICTURES` to a directory.
 
 After a failure `web/test-results` contains a trace of it. CI runs the same journey with the production binary and a
 PostgreSQL server; the head of the script says how to do that locally.

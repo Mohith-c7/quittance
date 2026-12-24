@@ -1,11 +1,17 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { vi } from "vitest";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
+import { expect, vi } from "vitest";
 
 import type { Member, Meta, Permission, Readiness, Session } from "../api/client";
 import { createQueryClient } from "../app/queryClient";
 import { routes as appRoutes } from "../app/routes";
+// The application loads these when it needs them. Here they are ready before a test begins, or the first one of a file
+// waits for them to be compiled, which takes longer than findBy… waits when the machine is busy.
+import "../account/ForcedPasswordPage";
+import "../app/Pages";
+import "../setup/SetupPage";
 
 export type Answer = (request: Request) => Response | Promise<Response>;
 
@@ -84,6 +90,21 @@ export const member: Member = {
 export const meta: Meta = { version: "v1.2.3", goVersion: "go1.27.5", commit: "0123abc", modified: false };
 export const ready: Readiness = { status: "ready", checks: { database: "ok", migrations: "ok", role: "ok" } };
 
+/** Checks that a button says that it is busy, and that pressing it does nothing. */
+export async function expectBusy(button: HTMLElement, sent: SentRequest[]): Promise<void> {
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  const before = sent.length;
+  await userEvent.click(button);
+  expect(sent).toHaveLength(before);
+}
+
+/** Chooses an item of the account menu. */
+export async function chooseInAccountMenu(name: string): Promise<void> {
+  await userEvent.click(await screen.findByRole("button", { name: "Account of Ada" }));
+  await userEvent.click(await screen.findByRole(/^(System|Light|Dark)$/.test(name) ? "menuitemradio" : "menuitem", { name }));
+}
+
 export interface SentRequest {
   route: string;
   url: URL;
@@ -111,6 +132,34 @@ export function serve(routes: Routes): SentRequest[] {
   return sent;
 }
 
+/** Everything that is left where something could find a secret later: the page, its address, storage and caches. */
+export function leftBehind(client?: QueryClient): string {
+  const stores = [localStorage, sessionStorage].flatMap((store) =>
+    Array.from({ length: store.length }, (_, i) => store.getItem(store.key(i) ?? "")),
+  );
+  return JSON.stringify([
+    document.documentElement.outerHTML,
+    location.href,
+    history.state,
+    document.cookie,
+    stores,
+    client?.getQueryCache().getAll().map(({ queryKey, state }) => [queryKey, state]),
+    client?.getMutationCache().getAll().map(({ state }) => state),
+  ]);
+}
+
+/** The application, and what the browser would show in its address bar after the path. */
+function WithAddress() {
+  return (
+    <>
+      <Outlet />
+      <output role="none" data-testid="address">
+        {useLocation().search}
+      </output>
+    </>
+  );
+}
+
 /** Runs the whole application at a path. Without other routes someone is signed in as an admin. */
 export function renderApp(path: string, routes: Routes = {}) {
   const all: Routes = {
@@ -118,11 +167,12 @@ export function renderApp(path: string, routes: Routes = {}) {
     "GET /api/v1/setup/status": json({ setupNeeded: false }),
     "GET /api/v1/meta": json(meta),
     "GET /readyz": json(ready),
+    "GET /api/v1/members": json({ items: [] }),
     ...routes,
   };
   const sent = serve(all);
   const client = createQueryClient();
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+  const router = createMemoryRouter([{ element: <WithAddress />, children: appRoutes }], { initialEntries: [path] });
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />

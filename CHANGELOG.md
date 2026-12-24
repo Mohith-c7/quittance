@@ -18,3 +18,11 @@ All notable changes are recorded here. The format follows Keep a Changelog; vers
   A change of role or disabling a member ends the sessions that are active in that organisation only.
 - `deploy/compose.yaml` passes the setup token, trusted proxies and session timeouts to the server.
 - Threat model and binding specifications for the evidence format, the network guard and check recipes.
+- Interface foundation after `docs/design/DESIGN.md`: light and dark theme, own components on the elements of the browser
+  instead of Radix, one bar with a command palette and keyboard shortcuts, and a component gallery for tests and reviews.
+- The screens of phase 1 after section 7.1 of that document: a start page, signing in directly after setup, what each role
+  may do beside the choice, filters that apply at once, a panel for each audit event, and lists whose filters, pages and
+  selection are in the address. Signing in no longer loads the whole application. The list of API keys and the audit log show
+  how a key begins, so that a leaked one can be found. Some parts of section 7.1 follow in phase 5, because the API has no
+  data for them: the sessions of an account with "End session", the last sign-in and the operator in the list of people,
+  and removing a person.

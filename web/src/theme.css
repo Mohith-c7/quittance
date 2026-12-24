@@ -1,0 +1,159 @@
+/*
+ * The tokens of docs/design/DESIGN.md, section 2. Nothing else defines a colour, a size of text, a radius or a
+ * shadow: Tailwind's own theme is not imported, so its palette does not exist here.
+ * src/theme.test.ts reads this file, compares it with the document and computes the contrast of the pairs.
+ */
+
+@layer theme {
+  @theme static {
+    --color-surface: #ffffff;
+    --color-sunken: #f5f8f6;
+    --color-ground: #eef2f0;
+    --color-line: #d5ddd9;
+    --color-line-strong: #7a8882;
+    --color-ink: #12201b;
+    --color-ink-2: #43534d;
+    --color-ink-3: #5a6963;
+    --color-inverse: #ffffff;
+    --color-accent: #1f4db3;
+    --color-accent-strong: #173c8f;
+    --color-accent-soft: #e6edfb;
+    --color-on-accent: #ffffff;
+    --color-exposed: #b02a12;
+    --color-exposed-soft: #fbeae5;
+    --color-clear: #0a5f6d;
+    --color-clear-soft: #e0f0f3;
+    --color-unsure: #7d4f00;
+    --color-unsure-soft: #faf0da;
+    --color-proven: #0e6b45;
+    --color-proven-soft: #e2f3ea;
+
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --font-weight-normal: 400;
+    --font-weight-medium: 550;
+    --font-weight-bold: 650;
+
+    /* Sizes are in rem, so that they follow the size of text that a person has set in the browser. */
+    --text-title: 1.375rem;
+    --text-title--line-height: 1.75rem;
+    --text-count: 1.625rem;
+    --text-count--line-height: 1.875rem;
+    --text-section: 1rem;
+    --text-section--line-height: 1.5rem;
+    --text-body: 0.875rem;
+    --text-body--line-height: 1.25rem;
+    --text-small: 0.8125rem;
+    --text-small--line-height: 1.125rem;
+    --text-data: 0.78125rem;
+    --text-data--line-height: 1.125rem;
+    --text-key: 0.75rem;
+    --text-key--line-height: 1rem;
+    /* Only for the time under a run in the witness table of a phone. */
+    --text-tiny: 0.71875rem;
+    --text-tiny--line-height: 1rem;
+
+    /* One step is 4 px. The steps in use are 1, 2, 3, 4, 5, 6, 8 and 10. */
+    --spacing: 0.25rem;
+    /* The heights and the gutter of a phone. From 768 px they get their other values below. */
+    --spacing-gutter: 1rem;
+    --spacing-control: 2.75rem;
+    --spacing-bar: 3.5rem;
+    --spacing-row: 2.375rem;
+
+    --radius-label: 3px;
+    --radius-control: 5px;
+    --radius-frame: 6px;
+    --radius-dialog: 8px;
+
+    --shadow-float: 0 8px 24px rgb(0 0 0 / 0.16);
+    --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.28);
+    --shadow-panel: -10px 0 30px rgb(0 0 0 / 0.16);
+
+    --container-prose: 76ch;
+    --container-form: 40rem;
+    --container-guest: 25rem;
+    /* The same column with the gutters of the page at its sides. */
+    --container-guest-page: calc(var(--container-guest) + 2 * var(--spacing-gutter));
+    --container-dialog: 37.5rem;
+
+    --breakpoint-md: 48rem;
+    --breakpoint-lg: 64rem;
+    --breakpoint-xl: 75rem;
+    --breakpoint-2xl: 87.5rem;
+
+    --default-font-family: var(--font-sans);
+    --default-mono-font-family: var(--font-mono);
+    --default-transition-duration: 120ms;
+    --default-transition-timing-function: linear;
+  }
+
+  :root {
+    color-scheme: light;
+  }
+
+  /* public/theme.js always sets the attribute, from the choice of the person or of the system. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-surface: #141b19;
+    --color-sunken: #1a2321;
+    --color-ground: #0d1211;
+    --color-line: #2b3734;
+    --color-line-strong: #71817b;
+    --color-ink: #e8eeeb;
+    --color-ink-2: #b3c0bb;
+    --color-ink-3: #96a59f;
+    --color-inverse: #0d1211;
+    --color-accent: #92b4ff;
+    --color-accent-strong: #b3caff;
+    --color-accent-soft: #1b2947;
+    --color-on-accent: #0b1733;
+    --color-exposed: #ff9a83;
+    --color-exposed-soft: #361c16;
+    --color-clear: #70cddb;
+    --color-clear-soft: #10302f;
+    --color-unsure: #e6b45c;
+    --color-unsure-soft: #30260f;
+    --color-proven: #6ccf9f;
+    --color-proven-soft: #132e23;
+  }
+
+  @media (width >= 48rem) {
+    :root {
+      --spacing-gutter: 1.25rem;
+      --spacing-control: 2rem;
+      --spacing-bar: 3rem;
+    }
+  }
+
+  /*
+   * The browser replaces the colours of text and boxes by those of the person, but not the colours inside our
+   * drawings. So the tokens become the system's colours, and shape and words carry the meaning, as they do anyway.
+   */
+  @media (forced-colors: active) {
+    :root,
+    :root[data-theme="dark"] {
+      --color-surface: Canvas;
+      --color-sunken: Canvas;
+      --color-ground: Canvas;
+      --color-line: CanvasText;
+      --color-line-strong: CanvasText;
+      --color-ink: CanvasText;
+      --color-ink-2: CanvasText;
+      --color-ink-3: CanvasText;
+      --color-inverse: Canvas;
+      --color-accent: LinkText;
+      --color-accent-strong: LinkText;
+      --color-accent-soft: Canvas;
+      --color-on-accent: Canvas;
+      --color-exposed: CanvasText;
+      --color-exposed-soft: Canvas;
+      --color-clear: CanvasText;
+      --color-clear-soft: Canvas;
+      --color-unsure: CanvasText;
+      --color-unsure-soft: Canvas;
+      --color-proven: CanvasText;
+      --color-proven-soft: Canvas;
+    }
+  }
+}

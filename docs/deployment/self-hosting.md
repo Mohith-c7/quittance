@@ -242,7 +242,7 @@ also the operator of the installation: the person who may create further organis
 2. Open the address of the installation, `https://quittance.example.com`. It asks for the token, a name and a
    short name for the organisation, and your name, email address and password (12 to 256 characters).
 
-3. Sign in with that address and password. Under "Members" add the others: each gets a temporary password, which is shown
+3. The setup signs you in. Under "People" add the others: each gets a temporary password, which is shown
    once, which you must pass on yourself, and which they replace when they first sign in.
 
 The setup works once. Afterwards the server logs no token, and an old one has no effect.

@@ -1,14 +1,21 @@
-const format = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
+import { formatClock, formatDay } from "./clock";
 
-/** The user's time zone, in which Time shows everything. */
-export const timeZone = format.resolvedOptions().timeZone;
+interface TimeProps {
+  value: string;
+  /** Shows seconds, which only evidence does. */
+  seconds?: boolean;
+}
 
-/** A point in time from the server, in the user's time zone. */
-export function Time({ value }: { value: string }) {
+/**
+ * A point in time from the server, in UTC. The tooltip has the full value. It breaks after the day where there is no room
+ * for it on one line; in a table that is the last resort, see Table.tsx.
+ */
+export function Time({ value, seconds = false }: TimeProps) {
   const date = new Date(value);
+  const day = formatDay(date, new Date());
   return (
-    <time dateTime={value} title={value} className="tabular-nums">
-      {Number.isNaN(date.getTime()) ? value : format.format(date)}
+    <time dateTime={value} title={value} data-long={day.length > 6 ? "" : undefined}>
+      {Number.isNaN(date.getTime()) ? value : `${day}, ${formatClock(date, seconds)}`}
     </time>
   );
 }

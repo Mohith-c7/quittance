@@ -132,6 +132,8 @@ jobs:
       # Into the directory that scripts/env.sh sets, where scripts/e2e.sh looks for it.
       - name: Install Chromium
         run: . scripts/env.sh && cd web && pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Component gallery
+        run: . scripts/env.sh && cd web && pnpm run test:gallery
       # The production binary, with the roles made as docs/deployment/database.md describes.
       - name: Journey
         run: bash scripts/e2e.sh

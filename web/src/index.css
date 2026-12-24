@@ -1,28 +1,148 @@
-@import "tailwindcss";
+@layer theme, base, components, utilities;
 
-@theme {
-  /* The one accent colour. 700 on white and white on 700 have a contrast of more than 7:1. */
-  --color-accent-50: #eef7f8;
-  --color-accent-100: #d6eaed;
-  --color-accent-600: #13667a;
-  --color-accent-700: #0f5263;
-  --color-accent-800: #0c4250;
-}
+/* Not "tailwindcss" as a whole: that would bring its default theme with it. */
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@import "./theme.css";
+@import "./ui/chain.css" layer(components);
+@import "./ui/witness.css" layer(components);
+
+@source not "./**/*.test.tsx";
+@source not "./test";
 
 @layer base {
-  :root {
-    color-scheme: light;
+  html {
+    /* Also the colour of the place that is kept for the scroll bar. */
+    background: var(--color-surface);
+    /* Keeps a focused element clear of the sticky bar and of the sticky head of a table. */
+    scroll-padding: calc(var(--spacing-bar) + 2.75rem) 0 1rem;
   }
 
-  /* The server's policy blocks the <style> elements with which Radix would lock scrolling. */
-  body:has([data-modal]) {
+  /*
+   * Else the page moves aside when a dialog takes the scroll bar away. Not where the panel of a row covers the whole
+   * screen: it could not cover that place.
+   */
+  @media (width >= 48rem) {
+    html {
+      scrollbar-gutter: stable;
+    }
+  }
+
+  body {
+    min-height: 100dvh;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The page behind a modal dialog does not scroll. */
+  html:has(dialog[data-modal][open]) {
     overflow: hidden;
+    /* The backdrop does not reach the place of the scroll bar. */
+    background: color-mix(in srgb, var(--color-surface) 58%, black);
+  }
+
+  h1 {
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  h2 {
+    font-size: var(--text-section);
+    line-height: var(--text-section--line-height);
+    font-weight: var(--font-weight-bold);
+  }
+
+  h3 {
+    font-weight: var(--font-weight-bold);
+  }
+
+  b,
+  strong {
+    font-weight: var(--font-weight-bold);
+  }
+
+  code,
+  kbd,
+  pre {
+    font-size: var(--text-data);
+    font-variant-ligatures: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-accent);
+  }
+
+  button:not(:disabled):not([aria-disabled="true"]),
+  summary,
+  label:has(input[type="checkbox"], input[type="radio"]) {
+    cursor: pointer;
+  }
+
+  summary {
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  dialog::backdrop {
+    background: rgb(8 14 12 / 0.42);
   }
 }
 
-@utility focus-ring {
-  &:focus-visible {
-    outline: 2px solid var(--color-accent-700);
-    outline-offset: 2px;
+/* Monospace, for what a person copies or compares. */
+@utility data {
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  line-height: var(--text-data--line-height);
+  font-variant-ligatures: none;
+}
+
+@utility link {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: var(--color-accent-strong);
+  }
+}
+
+/*
+ * The hover of buttons and of links in bars; the only transition besides the panel. It belongs to the hover alone, or
+ * every button would fade when the theme changes.
+ */
+@utility hover-motion {
+  &:hover {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background-color var(--default-transition-duration) var(--default-transition-timing-function);
+    }
+  }
+}
+
+@utility panel-motion {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: panel-in 160ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
   }
 }

@@ -63,7 +63,9 @@ func TestEmbeddedWebApp(t *testing.T) {
 		t.Error("the page has no script")
 	}
 	for _, s := range scripts {
-		if !strings.Contains(s[1], `src="/assets/`) || strings.TrimSpace(s[2]) != "" {
+		// The build bundles every script except the small one that sets the theme before the first paint.
+		own := strings.Contains(s[1], `src="/assets/`) || strings.Contains(s[1], `src="/theme.js"`)
+		if !own || strings.TrimSpace(s[2]) != "" {
 			t.Errorf("inline or foreign script: %s", s[0])
 		}
 	}

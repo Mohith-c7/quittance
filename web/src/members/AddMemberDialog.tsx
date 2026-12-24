@@ -4,13 +4,12 @@ import { useBeforeUnload, useBlocker } from "react-router";
 
 import { createMember, type CreateMemberRequest, type Member, type Role } from "../api/client";
 import { hasCode, isOutcomeUnknown } from "../api/errors";
-import { roleOptions } from "../session/roles";
+import { roleOptions, roleRights } from "../session/roles";
 import { useOrganizationKey, usePermission } from "../session/session";
 import { Button } from "../ui/Button";
-import { Dialog, DialogActions } from "../ui/Dialog";
-import { Form, SelectField, TextField } from "../ui/Form";
-import { Notice } from "../ui/Notice";
-import { Secret } from "../ui/Secret";
+import { CancelButton, ClosingQuestion, Dialog } from "../ui/Dialog";
+import { Actions, ChoiceField, Form, SelectField, TextField } from "../ui/Form";
+import { OneTimeSecret, SecretValue } from "../ui/OneTimeSecret";
 import { newTemporaryPassword } from "./temporaryPassword";
 
 const kinds = [
@@ -34,28 +33,45 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
   // Temporary passwords of attempts that the server may have carried out without the answer arriving, by address.
   // Nobody else knows them, so they stay visible, and another attempt for the same address uses the same one.
   const [unanswered, setUnanswered] = useState<Readonly<Record<string, string>>>({});
+  // The passwords are only in the state of this dialog. The request that the cache of mutations keeps has none.
+  const [created, setCreated] = useState<{ name: string; email: string; temporaryPassword?: string } | null>(null);
   const add = useMutation({
-    mutationFn: async (request: CreateMemberRequest) => ({
-      member: await createMember(request),
-      email: request.email,
-      temporaryPassword: request.temporaryPassword,
-    }),
-    onSuccess: async ({ member }) => {
-      onAdded(member);
-      await client.invalidateQueries({ queryKey: listKey });
+    mutationFn: async (request: Omit<CreateMemberRequest, "temporaryPassword">) => {
+      const { email } = request;
+      if (request.displayName === undefined) {
+        const member = await createMember(request);
+        // Passwords of other attempts are still needed, so the dialog does not close.
+        if (Object.keys(unanswered).length > 0) setCreated({ name: member.displayName, email });
+        return member;
+      }
+      const temporaryPassword = unanswered[email] ?? newTemporaryPassword();
+      try {
+        const member = await createMember({ ...request, temporaryPassword });
+        setCreated({ name: member.displayName, email, temporaryPassword });
+        return member;
+      } catch (error) {
+        // What a request throws is an Error or a DOMException, which not every environment calls an Error.
+        if (isOutcomeUnknown(error as Error)) {
+          setUnanswered((before) => ({ ...before, [email]: temporaryPassword }));
+        }
+        throw error;
+      }
     },
-    onError: async (error, { email, temporaryPassword }) => {
-      if (temporaryPassword === undefined || !isOutcomeUnknown(error)) return;
-      setUnanswered((before) => ({ ...before, [email]: temporaryPassword }));
-      await client.invalidateQueries({ queryKey: listKey });
+    // Neither waits for the list: the dialog has to show the outcome at once, however long the list takes.
+    onSuccess: (member) => {
+      onAdded(member);
+      void client.invalidateQueries({ queryKey: listKey });
+    },
+    onError: (error) => {
+      if (isOutcomeUnknown(error)) void client.invalidateQueries({ queryKey: listKey });
     },
   });
   // The operator has read where this account comes from, so sending the form again for the same address confirms it.
   const unconfirmed = hasCode(add.error, "account_unconfirmed") ? add.variables?.email : undefined;
   const confirms = (email: string) => !isNew && email === unconfirmed;
 
-  // Once a member has been added, the password of that attempt is known to be right and is shown by itself.
-  const known = add.data?.temporaryPassword === undefined ? undefined : add.data.email;
+  // Once a person has been added, the password of that attempt is known to be right and is shown by itself.
+  const known = created?.temporaryPassword === undefined ? undefined : created.email;
   const uncertain = Object.entries(unanswered).filter(([email]) => email !== known);
   // Every way to close the dialog leads through here, so none loses such a password without a second decision.
   const [closing, setClosing] = useState(false);
@@ -66,7 +82,7 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
   // Leaving the page would close the dialog too. Going back in the history is like Escape: it leads to the same second
   // decision, or does nothing while the request is running or the only way out is "Done". For a reload and for closing
   // the tab, the browser asks.
-  const sending = add.isPending && add.variables.temporaryPassword !== undefined;
+  const sending = add.isPending && add.variables.displayName !== undefined;
   const holdsPassword = sending || known !== undefined || uncertain.length > 0;
   useBlocker(() => {
     if (!add.isPending && uncertain.length > 0) setClosing(true);
@@ -75,47 +91,66 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
   useBeforeUnload((event) => {
     if (holdsPassword) event.preventDefault();
   });
-  const confirmClosing = (
-    <ConfirmClosing
-      emails={uncertain.map(([email]) => email)}
-      onKeepOpen={() => {
+  // Takes the place of the buttons until the person has decided.
+  const question = closing ? (
+    <ClosingQuestion
+      keep="Keep it open"
+      onKeep={() => {
         setClosing(false);
       }}
-      onClose={onClose}
-    />
-  );
+      lose="Close and lose the password"
+      onLose={onClose}
+      takesFocus
+    >
+      The temporary password for {uncertain.map(([email]) => email).join(" and ")} cannot be shown again. If the account
+      was created, nobody can sign in to it without this password.
+    </ClosingQuestion>
+  ) : undefined;
 
-  if (add.data !== undefined && (known !== undefined || uncertain.length > 0)) {
-    const { member, temporaryPassword } = add.data;
+  if (created !== null && created.temporaryPassword === undefined) {
     return (
       <Dialog
         key="created"
         persistent
-        title={`${member.displayName} has been added`}
-        description={
-          temporaryPassword === undefined
-            ? "They keep their password."
-            : "Give this temporary password to them in a safe way. It is shown only now. They must replace it when they first sign in."
-        }
+        title={`${created.name} has been added`}
+        description="They keep their password."
         onClose={requestClose}
       >
-        {temporaryPassword !== undefined && <Secret label="Temporary password" value={temporaryPassword} />}
-        <UncertainPasswords passwords={uncertain} />
-        {closing ? (
-          confirmClosing
-        ) : (
-          <DialogActions>
-            <Button variant="primary" onClick={requestClose}>
-              Done
-            </Button>
-          </DialogActions>
-        )}
+        <div className="grid gap-3">
+          <UncertainPasswords passwords={uncertain} />
+          {question ?? (
+            <Actions>
+              <Button onClick={requestClose}>Done</Button>
+            </Actions>
+          )}
+        </div>
       </Dialog>
+    );
+  }
+  if (created?.temporaryPassword !== undefined) {
+    return (
+      <OneTimeSecret
+        title={`${created.name} has been added`}
+        description="Give this temporary password to them in person or by phone, not by email. It is shown only now. They must replace it when they first sign in."
+        label="Temporary password"
+        value={created.temporaryPassword}
+        confirmation="I have stored the password or passed it on"
+        question={question}
+        onDone={requestClose}
+      >
+        <UncertainPasswords passwords={uncertain} />
+      </OneTimeSecret>
     );
   }
 
   return (
-    <Dialog key="form" title="Add a member" persistent={add.isPending} onClose={requestClose}>
+    <Dialog
+      key="form"
+      title="Add a person"
+      persistent={add.isPending}
+      asksItself={uncertain.length > 0}
+      onClose={requestClose}
+    >
       <Form
         fields={["kind", "displayName", "email", "role"]}
         error={add.error}
@@ -138,7 +173,7 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
             {
               email,
               role: role as Role, // The options of the select are roles.
-              ...(isNew && { displayName, temporaryPassword: unanswered[email] ?? newTemporaryPassword() }),
+              ...(isNew && { displayName }),
               ...(confirms(email) && { confirmAccount: true }),
             },
             {
@@ -169,7 +204,7 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
         {isNew && <TextField name="displayName" label="Name" autoComplete="off" required />}
         <TextField
           name="email"
-          label="Email address"
+          label="Email"
           type="email"
           autoComplete="off"
           required
@@ -177,19 +212,16 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
             setTypedEmail(event.currentTarget.value);
           }}
         />
-        <SelectField name="role" label="Role" options={roleOptions} />
-        {closing ? (
-          confirmClosing
-        ) : (
-          <DialogActions>
-            {/* Closing while the member is being added would lose the temporary password. */}
-            <Button disabled={add.isPending} onClick={requestClose}>
-              Cancel
+        <ChoiceField name="role" label="Role" options={roleOptions(roleRights)} defaultValue="viewer" />
+        {question ?? (
+          <Actions>
+            <Button type="submit" variant="primary" pending={add.isPending} pendingLabel="Adding…">
+              {confirms(typedEmail) ? "The account is theirs, add it" : "Add the person"}
             </Button>
-            <Button type="submit" variant="primary" pending={add.isPending}>
-              {add.isPending ? "Adding…" : confirms(typedEmail) ? "The account is theirs, add it" : "Add member"}
-            </Button>
-          </DialogActions>
+            <CancelButton
+              unavailable={add.isPending ? "Wait for the answer. Closing now would lose the temporary password." : undefined}
+            />
+          </Actions>
         )}
       </Form>
     </Dialog>
@@ -199,38 +231,11 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
 function UncertainPasswords({ passwords }: { passwords: readonly (readonly [email: string, password: string])[] }) {
   return passwords.map(([email, password]) => (
     <div key={email} className="grid gap-2">
-      <p className="text-sm text-slate-900">
-        It is not known whether {email} was added. If the address is in the list of members, or has an account now, this
-        is the temporary password. It is shown only here.
+      <p>
+        It is not known whether {email} was added. If the address is in the list of people, or has an account now, this is
+        the temporary password. It is shown only here.
       </p>
-      <Secret label={`Temporary password for ${email}`} value={password} />
+      <SecretValue label={`Temporary password for ${email}`} value={password} />
     </div>
   ));
-}
-
-interface ConfirmClosingProps {
-  emails: readonly string[];
-  onKeepOpen: () => void;
-  onClose: () => void;
-}
-
-/** Takes the place of the other actions until the user has decided. */
-function ConfirmClosing({ emails, onKeepOpen, onClose }: ConfirmClosingProps) {
-  return (
-    <>
-      <Notice tone="error">
-        The temporary password for {emails.join(" and ")} cannot be shown again. If the account was created, nobody can
-        sign in to it without this password.
-      </Notice>
-      <DialogActions>
-        {/* The button that had the focus is gone. This one is the safe place for it. */}
-        <Button autoFocus onClick={onKeepOpen}>
-          Keep it open
-        </Button>
-        <Button variant="danger" onClick={onClose}>
-          Close and lose the password
-        </Button>
-      </DialogActions>
-    </>
-  );
 }

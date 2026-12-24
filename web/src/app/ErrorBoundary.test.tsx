@@ -13,7 +13,7 @@ test("a page that fails is replaced by the application's own message, not by tha
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   renderApp("/");
   await screen.findByRole("heading", { name: "Something went wrong" });
-  expect(screen.getByRole("link", { name: "Go to the home page" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Go to the start page" })).toBeTruthy();
   expect(screen.queryByText(/a fault in a page/)).toBeNull();
   log.mockRestore();
 });

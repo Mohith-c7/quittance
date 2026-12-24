@@ -4,61 +4,167 @@ import {
   type QueryKey,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
 
 import type { Cursor, Page } from "../api/client";
+import { describeError } from "../api/errors";
 import { Button } from "./Button";
-import { ErrorState, Loading } from "./States";
-import { Table, type Column } from "./Table";
+import { formatCount } from "./clock";
+import { AlertIcon } from "./icons";
+import { ErrorState, useDelay } from "./States";
+import { Table, type TableProps } from "./Table";
 
-/** Loads a list of the server page by page. */
-export function useList<T>(queryKey: QueryKey, load: (cursor: Cursor, signal: AbortSignal) => Promise<Page<T>>) {
-  return useInfiniteQuery({
+/** The name in the address of how many pages of the list are shown. */
+export const pagesParam = "pages";
+
+/**
+ * How many pages are loaded without a press, 100 entries each, whatever the address says. The browser asks for them
+ * one after another and again when the person comes back to the window, so a link must not make it load a whole log.
+ */
+const mostPages = 10;
+
+/** What one entry is called and what several are, in lower case, such as ["person", "people"]. */
+export type Nouns = readonly [one: string, several: string];
+
+export interface ListQuery<T> {
+  rows: readonly T[];
+  query: UseInfiniteQueryResult<InfiniteData<Page<T>>>;
+  /** Whether pages are still being loaded to find the entry that the address names. */
+  seeking: boolean;
+  showMore: () => void;
+}
+
+/**
+ * Loads a list of the server page by page. How many pages are shown is in the address, so that a reload, Back and a
+ * shared link show as many. `sought` tells the entry that the address names: newer ones push it off the first page, so
+ * further pages are loaded until it is there.
+ */
+export function useList<T>(
+  queryKey: QueryKey,
+  load: (cursor: Cursor, signal: AbortSignal) => Promise<Page<T>>,
+  sought?: (row: T) => boolean,
+): ListQuery<T> {
+  const [params, setParams] = useSearchParams();
+  const asked = Number(params.get(pagesParam) ?? 1);
+  const wanted = Number.isInteger(asked) ? Math.min(asked, mostPages) : 1;
+  const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     initialPageParam: undefined as Cursor,
     getNextPageParam: (page) => page.nextCursor,
   });
+  const { data, hasNextPage, isFetching, isError, fetchNextPage } = query;
+  const loaded = data?.pages.length ?? 0;
+  const rows = data?.pages.flatMap((page) => page.items) ?? [];
+  const goesOn = loaded > 0 && hasNextPage && !isError;
+  const seeking = goesOn && loaded < mostPages && sought !== undefined && !rows.some(sought);
+  const missing = !isFetching && (seeking || (goesOn && loaded < wanted));
+  useEffect(() => {
+    if (missing) void fetchNextPage({ cancelRefetch: false });
+    // `loaded` too: a fast answer can arrive before React has shown that one was on its way.
+  }, [missing, loaded, fetchNextPage]);
+  return {
+    rows,
+    query,
+    seeking,
+    showMore: () => {
+      // Not left to the effect, which stops at any failure so that it does not ask again and again. A press may.
+      void fetchNextPage();
+      setParams(
+        (before) => {
+          before.set(pagesParam, String(loaded + 1));
+          return before;
+        },
+        { replace: true },
+      );
+    },
+  };
 }
 
-interface ListProps<T> {
-  /** What the list contains, in the plural and in lower case. */
-  noun: string;
-  query: UseInfiniteQueryResult<InfiniteData<Page<T>>>;
-  columns: readonly Column<T>[];
-  rowKey: (row: T) => string;
-  /** Shown when there is nothing. */
+interface ListProps<T> extends Pick<TableProps<T>, "columns" | "rowKey" | "selection"> {
+  nouns: Nouns;
+  list: ListQuery<T>;
+  /** Takes the place of the rows when there are none. */
   empty: ReactNode;
+  /** Takes the place of the rows when the server refuses the question, for example because of a filter. */
+  refused?: ReactNode;
 }
 
-/** A table of everything loaded so far, or the reason why there is none. */
-export function List<T>({ noun, query, columns, rowKey, empty }: ListProps<T>) {
-  if (query.isPending) return <Loading label={`Loading ${noun}…`} />;
-  const error = query.error !== null && (
-    <ErrorState
-      title={query.data === undefined ? `The ${noun} could not be loaded.` : `The ${noun} below may be out of date.`}
-      error={query.error}
-      retrying={query.isFetching}
-      onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
-    />
-  );
-  if (query.data === undefined) return error;
-  const rows = query.data.pages.flatMap((page) => page.items);
+/** A table of everything loaded so far. Its head stays when there are no rows, and the reason takes their place. */
+export function List<T>({ nouns, list, empty, refused, ...rest }: ListProps<T>) {
+  const { rows, query, showMore } = list;
+  const [one, several] = nouns;
+  const retry = () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
+  const table = { label: capitalize(several), rows, ...rest };
+  if (refused !== undefined) return <Table {...table} rows={[]} instead={refused} />;
+  if (query.isPending) {
+    return (
+      <>
+        <p role="status" className="sr-only">
+          Loading {several}…
+        </p>
+        <LoadingTable {...table} />
+      </>
+    );
+  }
+  if (query.data === undefined) {
+    return (
+      <Table
+        {...table}
+        instead={
+          <ErrorState
+            title={`The ${several} could not be loaded`}
+            error={query.error}
+            retrying={query.isFetching}
+            onRetry={retry}
+          />
+        }
+      />
+    );
+  }
   return (
-    <div className="grid gap-3">
-      {error}
-      {rows.length === 0 ? empty : <Table label={capitalize(noun)} columns={columns} rows={rows} rowKey={rowKey} />}
-      {query.hasNextPage && !query.isFetchNextPageError && (
-        <Button
-          className="justify-self-center"
-          pending={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          {query.isFetchingNextPage ? "Loading…" : `Load more ${noun}`}
-        </Button>
+    <div className="grid min-w-0 gap-3">
+      {query.error !== null && (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control bg-ground px-3 py-2 text-small">
+          <AlertIcon />
+          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">
+            <b>
+              {query.isFetchNextPageError
+                ? `More ${several} could not be loaded.`
+                : `The ${several} below may be out of date.`}
+            </b>{" "}
+            {describeError(query.error)}
+          </p>
+          <Button pending={query.isFetching} pendingLabel="Trying…" onClick={retry}>
+            Try again
+          </Button>
+        </div>
       )}
+      <Table {...table} instead={rows.length === 0 ? empty : undefined} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
+        {query.hasNextPage && !query.isFetchNextPageError && (
+          <Button pending={query.isFetchingNextPage} pendingLabel="Loading…" onClick={showMore}>
+            Show more {several}
+          </Button>
+        )}
+        <p role="status">
+          {rows.length > 0 && (
+            <>
+              {query.hasNextPage && "The first "}
+              {formatCount(rows.length)} {rows.length === 1 ? one : several}.
+            </>
+          )}
+        </p>
+        {rows.length > 0 && <p>All times are UTC.</p>}
+      </div>
     </div>
   );
+}
+
+/** The head, and still rows after a moment. Rendered only while a list loads, so that every load has its own moment. */
+function LoadingTable<T>(props: TableProps<T>) {
+  return <Table {...props} loading={useDelay()} />;
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

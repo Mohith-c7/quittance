@@ -44,12 +44,14 @@ exit "${code}"
 		commandTests = "go test -timeout 25m ./cmd/quittance"
 		devTests     = "go test -timeout 25m -tags dev ./cmd/quittance -run ^(TestOnlyWithTheTag|TestReadinessFollowsTheDatabase|TestRunCommandLine|TestServerStartFailures)$"
 		otherTests   = "go test -p 1 -timeout 25m example/internal example/internal/store"
+		gallery      = "pnpm run test:gallery"
 		journey      = "bash scripts/e2e.sh"
 	)
 	everything := []string{
 		"gofmt -l cmd docs internal pkg web/embed.go", "pnpm install --frozen-lockfile", "pnpm run gen:api:check", "pnpm run build",
 		"go vet ./...", "go vet -tags dev ./...", "go build ./...", "go build -tags dev ./...",
-		commandTests, devTests, otherTests, "pnpm run typecheck", "pnpm run lint", "pnpm run test --maxWorkers=5", journey,
+		commandTests, devTests, otherTests, "pnpm run typecheck", "pnpm run lint", "pnpm run test --maxWorkers=5",
+		"pnpm exec playwright install --only-shell chromium", gallery, journey,
 	}
 	for _, tt := range []struct {
 		name  string
@@ -63,6 +65,7 @@ exit "${code}"
 		{name: "command", env: []string{"FAILS=" + commandTests}, stage: "Go: tests of the command, with the new web build", not: []string{devTests}},
 		{name: "renamed test", env: []string{"RENAMED=yes"}, stage: "Go: tests of the command with the dev tag", not: []string{devTests}},
 		{name: "other packages", env: []string{"FAILS=" + otherTests}, stage: "Go: tests of the other packages"},
+		{name: "gallery", env: []string{"FAILS=" + gallery}, stage: "Web: component gallery in a browser", not: []string{journey}},
 		{name: "journey", env: []string{"FAILS=" + journey}, stage: "End to end: the journey in a browser"},
 		{name: "first lane in sequence", env: []string{"CHECK_SEQUENTIAL=1", "FAILS=" + commandTests},
 			stage: "Go: tests of the command, with the new web build", not: []string{otherTests, "pnpm run typecheck", journey}},

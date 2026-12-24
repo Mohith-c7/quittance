@@ -24,5 +24,5 @@ test.each<[string, number, unknown]>([
     </QueryClientProvider>,
   );
   await screen.findByText("v1.2.3");
-  expect(within(screen.getByRole("region", { name: "Readiness" })).getByRole("alert")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Server" })).getByRole("alert")).toBeTruthy();
 });

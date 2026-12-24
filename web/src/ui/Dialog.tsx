@@ -1,63 +1,230 @@
-import * as Primitive from "@radix-ui/react-dialog";
-import { useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+
+import { Button, pressMainButton } from "./Button";
+import { returnFocus, tabStops } from "./modal";
+
+/** Closes the dialog, after a question if something would be lost, or not at all while it is persistent. */
+const RequestClose = createContext<() => void>(() => undefined);
 
 interface DialogProps {
   title: string;
   description?: ReactNode;
   onClose: () => void;
-  /** Escape and a click outside do not close it, because the content cannot be shown again. */
+  /**
+   * Nothing here closes it or offers to: what it shows, or the answer it waits for, would be lost. Only whoever renders
+   * it can, by a button of its own.
+   */
   persistent?: boolean;
+  /**
+   * Every way out, Escape and a click outside too, leads to `onClose` at once, unless the dialog is persistent: whoever
+   * renders it asks a question of its own before it closes it.
+   */
+  asksItself?: boolean;
+  /** Replaces the frame of a form: the command palette has its own. */
+  bare?: boolean;
   children: ReactNode;
 }
 
+const typed = ["text", "email", "password", "search", "url", "tel", "number"];
+
 /**
- * A modal dialog that is open as long as it is rendered. Radix keeps the focus inside.
- *
- * It does not use Primitive.Overlay: that locks scrolling with a <style> element, which the server's
- * Content-Security-Policy blocks. index.css locks it instead.
+ * A modal dialog that is open as long as it is rendered. The browser keeps everything behind it inert, and gives
+ * the focus back when it closes.
  */
-export function Dialog({ title, description, onClose, persistent = false, children }: DialogProps) {
-  // A dialog is opened by a button or from a menu that is gone by then, so remember where the focus was.
-  const opener = useRef<Element | null>(null);
-  const keepOpen = (event: Event) => {
-    if (persistent) event.preventDefault();
+export function Dialog({ title, description, onClose, persistent = false, asksItself = false, bare = false, children }: DialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId();
+  const text = useId();
+  const dirty = useRef(false);
+  const pressedOutside = useRef(false);
+  const [asking, setAsking] = useState(false);
+  // A form can be sent while the question is open. Its buttons would then close what must stay, and it must not come
+  // back after the answer either.
+  if (persistent && asking) setAsking(false);
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (element === null) return;
+    const opener = document.activeElement;
+    element.showModal();
+    // The first field. Without fields the dialog itself, and not the button that acts: the key that opened the
+    // dialog must not confirm it as well.
+    const field = element.querySelector<HTMLElement>(
+      "input:not([type=checkbox], [type=radio]), input[type=radio]:checked, select, textarea:not([readonly])",
+    );
+    (field ?? element).focus();
+    return () => {
+      element.close();
+      returnFocus(opener);
+    };
+  }, []);
+
+  // The question has gone, and the focus with it if it was there. Without it the dialog would not hear Escape and Tab.
+  useLayoutEffect(() => {
+    if (persistent && document.activeElement === document.body) dialog.current?.focus();
+  }, [persistent]);
+
+  const requestClose = () => {
+    if (persistent) return;
+    if (!asksItself && dirty.current) setAsking(true);
+    else onClose();
   };
+
+  // The key that opened the dialog can still be held down, and must not send the form that it finds here.
+  const onKeyDownCapture = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key === "Enter" && event.repeat && !(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key === "Escape") {
+      // Decided here and not in the browser, which closes the dialog at the second press whatever we say. A menu
+      // that is open inside has used the key already.
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (asking) setAsking(false);
+      else requestClose();
+    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      pressMainButton(event.currentTarget);
+    } else if (event.key === "Tab") {
+      // The page behind is inert, but the browser would still move the focus to its own controls.
+      const stops = tabStops(event.currentTarget);
+      const first = stops[0];
+      const last = stops.at(-1);
+      const at = document.activeElement;
+      if (event.shiftKey ? at === first || at === event.currentTarget : at === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  };
+
   return (
-    <Primitive.Root
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+    <dialog
+      ref={dialog}
+      data-modal=""
+      aria-labelledby={heading}
+      aria-describedby={description === undefined ? undefined : text}
+      tabIndex={-1}
+      onKeyDownCapture={onKeyDownCapture}
+      onKeyDown={onKeyDown}
+      onInput={({ target }) => {
+        if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && typed.includes(target.type))) {
+          dirty.current = !bare;
+        }
       }}
+      // The dialog has no padding, so only its backdrop is the dialog itself. Both the press and the release must
+      // be there: text can be selected from a field to the outside.
+      onPointerDown={(event: PointerEvent) => {
+        pressedOutside.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && pressedOutside.current) requestClose();
+      }}
+      onClose={(event) => {
+        // The browser has closed it by itself, for example at the back gesture of a phone.
+        if (event.target !== event.currentTarget || event.currentTarget.open) return;
+        if (persistent || asksItself || dirty.current) {
+          event.currentTarget.showModal();
+          requestClose();
+        } else {
+          onClose();
+        }
+      }}
+      className={`m-auto w-[min(var(--container-dialog),100%-1.5rem)] max-w-none overflow-y-auto rounded-dialog border border-line-strong bg-surface text-ink shadow-dialog outline-none max-md:w-[calc(100%-1rem)] ${
+        // Its height changes with what is typed, so its top has a fixed place.
+        bare ? "mt-[12vh] max-h-[76dvh]" : "max-h-[calc(100dvh-2rem)]"
+      }`}
     >
-      <Primitive.Portal>
-        <div className="fixed inset-0 z-40 bg-slate-900/50" />
-        <Primitive.Content
-          data-modal=""
-          {...(description === undefined && { "aria-describedby": undefined })}
-          onOpenAutoFocus={() => {
-            opener.current = document.activeElement;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            // The button can be gone too, for example after its row has changed.
-            const target = opener.current?.isConnected === true ? opener.current : document.querySelector("main");
-            if (target instanceof HTMLElement) target.focus();
-          }}
-          onEscapeKeyDown={keepOpen}
-          onInteractOutside={keepOpen}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-md border border-slate-300 bg-white p-5 shadow-xl focus:outline-none"
-        >
-          <Primitive.Title className="text-base font-semibold text-slate-900">{title}</Primitive.Title>
-          {description !== undefined && (
-            <Primitive.Description className="mt-1 text-sm text-slate-700">{description}</Primitive.Description>
-          )}
-          <div className="mt-4">{children}</div>
-        </Primitive.Content>
-      </Primitive.Portal>
-    </Primitive.Root>
+      <RequestClose value={requestClose}>
+        {bare ? (
+          <>
+            <h2 id={heading} className="sr-only">
+              {title}
+            </h2>
+            {children}
+          </>
+        ) : (
+          <div className="p-5 max-md:p-4">
+            <h2 id={heading} className="wrap-anywhere">
+              {title}
+            </h2>
+            {description !== undefined && (
+              <p id={text} className="mt-1 text-ink-2 wrap-anywhere">
+                {description}
+              </p>
+            )}
+            <div className="mt-4">{children}</div>
+            {asking && (
+              <div className="mt-4">
+                <ClosingQuestion
+                  keep="Keep editing"
+                  onKeep={() => {
+                    setAsking(false);
+                  }}
+                  lose="Discard"
+                  onLose={onClose}
+                >
+                  <b>Close without saving?</b> What you typed is lost.
+                </ClosingQuestion>
+              </div>
+            )}
+          </div>
+        )}
+      </RequestClose>
+    </dialog>
   );
 }
 
-export function DialogActions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap justify-end gap-2 pt-2">{children}</div>;
+interface ClosingQuestionProps {
+  /** What is lost. */
+  children: ReactNode;
+  keep: string;
+  onKeep: () => void;
+  lose: string;
+  onLose: () => void;
+  /** Takes the focus to the button that loses nothing, because the one that had it is gone. */
+  takesFocus?: boolean;
+}
+
+/** Asks before a dialog closes and something is lost. */
+export function ClosingQuestion({ children, keep, onKeep, lose, onLose, takesFocus = false }: ClosingQuestionProps) {
+  return (
+    <div role="alert" className="rounded-control bg-ground px-3 py-2">
+      <p className="wrap-anywhere">{children}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          autoFocus={takesFocus}
+          onClick={(event) => {
+            // This button disappears. Without the focus the dialog would not hear Escape and Tab any more.
+            event.currentTarget.closest("dialog")?.focus();
+            onKeep();
+          }}
+        >
+          {keep}
+        </Button>
+        <Button onClick={onLose}>{lose}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** The way out of a dialog. */
+export function CancelButton({ unavailable, children = "Cancel" }: { unavailable?: string | undefined; children?: string }) {
+  const requestClose = useContext(RequestClose);
+  return (
+    <Button unavailable={unavailable} onClick={requestClose}>
+      {children}
+    </Button>
+  );
 }

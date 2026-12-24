@@ -6,12 +6,14 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { createQueryClient, refreshOnFocus } from "./app/queryClient";
 import { routes } from "./app/routes";
+import { followTheme } from "./theme";
 import "./index.css";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element");
 
 refreshOnFocus();
+followTheme();
 
 createRoot(root).render(
   <StrictMode>

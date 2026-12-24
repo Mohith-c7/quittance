@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The end-to-end journey in a real browser (Chromium) against a real server with an empty database. Builds
-# what it tests, and stops and removes everything it started, also after a failure:
+# The end-to-end journey in a real browser (Chromium) against a real server with an empty database, and every
+# screen in every condition, for which the page comes from that server and the answers are invented. Builds what
+# it tests, and stops and removes everything it started, also after a failure:
 #
 #   bash scripts/e2e.sh
 #

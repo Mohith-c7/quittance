@@ -1,0 +1,55 @@
+import { useEffect, useState } from "react";
+
+const minute = 60_000;
+const hour = 60 * minute;
+const day = 24 * hour;
+
+// Not Intl: British English there writes "Sept", and the list of months is the whole of the format.
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const twoDigits = (n: number) => String(n).padStart(2, "0");
+
+/** "24 Dec", in UTC; the year is added when it is not the current one. */
+export function formatDay(date: Date, now: Date): string {
+  const text = `${String(date.getUTCDate())} ${months[date.getUTCMonth()] ?? ""}`;
+  return date.getUTCFullYear() === now.getUTCFullYear() ? text : `${text} ${String(date.getUTCFullYear())}`;
+}
+
+/** "05:31", in UTC. Seconds are for evidence only. */
+export function formatClock(date: Date, seconds = false): string {
+  const text = `${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())}`;
+  return seconds ? `${text}:${twoDigits(date.getUTCSeconds())}` : text;
+}
+
+/** "46 h 40 m", also for more than a day: for an interval that a policy sets in hours. */
+export function formatHours(ms: number): string {
+  const minutes = Math.floor(ms / minute);
+  const parts = [
+    ...(minutes >= 60 ? [`${String(Math.floor(minutes / 60))} h`] : []),
+    ...(minutes % 60 > 0 || minutes < 60 ? [`${String(minutes % 60)} m`] : []),
+  ];
+  return parts.join(" ");
+}
+
+/** Below 24 hours, hours and minutes; from there on whole days, rounded down. */
+export function formatDuration(ms: number): string {
+  return ms < day ? formatHours(ms) : `${String(Math.floor(ms / day))} d`;
+}
+
+/** Exact, with a comma for thousands. */
+export function formatCount(n: number): string {
+  return n.toLocaleString("en-GB");
+}
+
+/** The current time, renewed once a minute. */
+export function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, minute);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return now;
+}

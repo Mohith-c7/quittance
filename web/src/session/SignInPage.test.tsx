@@ -2,13 +2,13 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
-import { adminSession, json, never, problem, renderApp, unauthenticated, type Answer } from "../test/server";
+import { adminSession, expectBusy, json, never, problem, renderApp, unauthenticated, type Answer } from "../test/server";
 
 const start = (answer: Answer) =>
   renderApp("/sign-in", { "GET /api/v1/session": unauthenticated, "POST /api/v1/session": answer });
 
 async function signIn() {
-  await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
+  await userEvent.type(await screen.findByLabelText("Email"), "ada@example.com");
   // Enter submits: the form works without a mouse.
   await userEvent.type(screen.getByLabelText("Password"), "correct horse battery{Enter}");
 }
@@ -16,7 +16,7 @@ async function signIn() {
 test("signs in", async () => {
   const { sent } = start(json(adminSession));
   await signIn();
-  await screen.findByRole("heading", { name: "Home" });
+  await screen.findByRole("heading", { level: 1, name: "Acme" });
   expect(sent.find((r) => r.route === "POST /api/v1/session")?.body).toEqual({
     email: "ada@example.com",
     password: "correct horse battery",
@@ -24,9 +24,11 @@ test("signs in", async () => {
 });
 
 test("shows that it is signing in, and cannot be submitted twice", async () => {
-  start(never);
+  const { sent } = start(never);
   await signIn();
-  expect(await screen.findByRole("button", { name: "Signing in…" })).toHaveProperty("disabled", true);
+  await expectBusy(await screen.findByRole("button", { name: "Signing in…" }), sent);
+  await userEvent.type(screen.getByLabelText("Password"), "{Enter}");
+  expect(sent.filter((r) => r.route === "POST /api/v1/session")).toHaveLength(1);
 });
 
 test("asks for missing values without a request", async () => {
@@ -37,10 +39,10 @@ test("asks for missing values without a request", async () => {
 });
 
 test("shows wrong credentials without calling it an ended session", async () => {
-  start(problem(401, "invalid_credentials", "The email address or the password is wrong."));
+  start(problem(401, "invalid_credentials", "The account is disabled."));
   await signIn();
-  expect((await screen.findByRole("alert")).textContent).toBe("The email address or the password is wrong.");
-  expect(screen.queryByText("Your session has ended. Sign in again.")).toBeNull();
+  expect((await screen.findByRole("alert")).textContent).toBe("The email or password is not right.");
+  expect(screen.queryByText(/Your session ended/)).toBeNull();
 });
 
 test("shows a rejected value at its field", async () => {
@@ -51,7 +53,7 @@ test("shows a rejected value at its field", async () => {
   );
   await signIn();
   await screen.findByText("Must be an email address.");
-  expect(document.activeElement).toBe(screen.getByLabelText("Email address"));
+  expect(document.activeElement).toBe(screen.getByLabelText("Email"));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 

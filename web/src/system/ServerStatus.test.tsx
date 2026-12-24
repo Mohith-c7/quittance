@@ -47,21 +47,21 @@ test("shows a loading state until the server answers", async () => {
     meta: json(meta),
     readiness: () => new Promise((resolve) => (pending.resolve = resolve)),
   });
-  expect(panel("Readiness").getByRole("status").textContent).toBe("Checking whether the server is ready…");
+  expect(panel("Server").getByRole("status").textContent).toBe("Checking whether the server is ready…");
   expect(panel("Version").getByRole("status").textContent).toBe("Loading the server version…");
-  expect(screen.getByRole("button", { name: "Checking…" })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: "Checking…" }).getAttribute("aria-disabled")).toBe("true");
 
   // One answer does not wait for the other.
   await panel("Version").findByText("v1.2.3");
-  expect(panel("Readiness").queryByText("Ready")).toBeNull();
+  expect(panel("Server").queryByText("Ready")).toBeNull();
   pending.resolve?.(Response.json(ready));
-  await panel("Readiness").findByText("Ready");
+  await panel("Server").findByText("Ready");
 });
 
 test("shows the version and readiness reported by the server", async () => {
   renderApp({ meta: json(meta), readiness: json(ready) });
-  await panel("Readiness").findByText("Ready");
-  expect(panel("Readiness").getAllByText("OK")).toHaveLength(3);
+  await panel("Server").findByText("Ready");
+  expect(panel("Server").getByText("Reachable")).toBeTruthy();
   await panel("Version").findByText("v1.2.3");
   expect(panel("Version").getByText("go1.27.5")).toBeTruthy();
   expect(panel("Version").getByText("0123abc")).toBeTruthy();
@@ -71,10 +71,10 @@ test("shows the version and readiness reported by the server", async () => {
 
 test("treats a 503 from /readyz as the answer that the server is not ready", async () => {
   renderApp({ meta: json({ ...meta, modified: true }), readiness: json(notReady, 503) });
-  await panel("Readiness").findByText("Not ready");
-  expect(panel("Readiness").getByText("Database schema up to date").nextSibling?.textContent).toBe("Failed");
-  expect(panel("Readiness").getByText("Database role restricted").nextSibling?.textContent).toBe("Not checked");
-  expect(panel("Readiness").queryByRole("alert")).toBeNull();
+  await panel("Server").findByText("Not ready");
+  expect(panel("Server").getByText("Schema").nextSibling?.textContent).toBe("Not up to date");
+  expect(panel("Server").getByText("Database role").nextSibling?.textContent).toBe("Not checked");
+  expect(panel("Server").queryByRole("alert")).toBeNull();
   await panel("Version").findByText("Built with uncommitted changes");
 });
 
@@ -90,9 +90,9 @@ test("shows the problem reported by the server, with its request id", async () =
   renderApp({ meta: json(problem, 500, "application/problem+json"), readiness: json(ready) });
   const alert = await panel("Version").findByRole("alert");
   expect(alert.textContent).toBe(
-    "The server answered with status 500. An unexpected error occurred. Request id: req-1",
+    "The server answered with status 500. Request id: req-1",
   );
-  await panel("Readiness").findByText("Ready");
+  await panel("Server").findByText("Ready");
 });
 
 test.each<[string, Answer, string]>([
@@ -127,7 +127,7 @@ test.each<[string, Answer, string]>([
   ],
 ])("reports %s", async (_, readiness, message) => {
   renderApp({ meta: json(meta), readiness });
-  const alert = await panel("Readiness").findByRole("alert");
+  const alert = await panel("Server").findByRole("alert");
   expect(alert.textContent).toBe(message);
 });
 
@@ -141,23 +141,23 @@ test.each<[string, unknown]>([
   expect(alert.textContent).toBe(
     "The server answered with status 200. The answer is not in the expected format.",
   );
-  await panel("Readiness").findByText("Ready");
+  await panel("Server").findByText("Ready");
 });
 
 test("checks again on request and drops an answer that is no longer true", async () => {
   let readiness = json(ready);
   renderApp({ meta: json(meta), readiness: () => readiness() });
-  await panel("Readiness").findByText("Ready");
+  await panel("Server").findByText("Ready");
 
   readiness = () => {
     throw new TypeError("Failed to fetch");
   };
   fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
-  await panel("Readiness").findByRole("alert");
-  expect(panel("Readiness").queryByText("Ready")).toBeNull();
+  await panel("Server").findByRole("alert");
+  expect(panel("Server").queryByText("Ready")).toBeNull();
 
   readiness = json(ready);
   fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
-  await panel("Readiness").findByText("Ready");
+  await panel("Server").findByText("Ready");
   expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -94,7 +94,7 @@ restart policy tries again until the database answers.
 |---|---|
 | Set up a new installation | "First sign-in" in `docs/deployment/self-hosting.md` |
 | Somebody lost their password, also the only admin | `docker compose exec server /quittance reset-password person@example.com`, or the command without containers in "Lost password" of `docs/deployment/self-hosting.md`. It ends all their sessions |
-| Somebody leaves one organisation | An admin disables them under "Members". Their sessions in that organisation end; those in others continue. API keys that they created keep working until an admin revokes them |
+| Somebody leaves one organisation | An admin disables them under "People". Their sessions in that organisation end; those in others continue. API keys that they created keep working until an admin revokes them |
 | An account is no longer trusted, or somebody leaves altogether | Lock them out of the installation: `docs/deployment/database.md`, "Tasks that have no endpoint" |
 | Sign everybody out | As superuser `delete from sessions;`. Nobody loses more than their session |
 | See who did what | The audit log in the web application. Events that belong to no organisation, such as sign-ins with unknown addresses, only in the database: `docs/deployment/database.md` |

@@ -2,12 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { createOrganization, listOrganizations, type Organization } from "../api/client";
+import { useRequestedForm } from "../app/requestedForm";
 import { sessionKey, usePermission } from "../session/session";
 import { Button } from "../ui/Button";
-import { Dialog, DialogActions } from "../ui/Dialog";
-import { Form, TextField } from "../ui/Form";
+import { CancelButton, Dialog } from "../ui/Dialog";
+import { Actions, Form, TextField } from "../ui/Form";
 import { List, useList } from "../ui/List";
-import { Notice } from "../ui/Notice";
+import { useMessages } from "../ui/Messages";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState } from "../ui/States";
 import type { Column } from "../ui/Table";
@@ -17,49 +18,55 @@ import { slugFrom, slugHint } from "./slug";
 const listKey = ["data", "installation", "organizations"];
 
 const columns: Column<Organization>[] = [
-  { header: "Name", cell: (o) => <span className="font-medium">{o.name}</span> },
-  { header: "Short name", cell: (o) => <code className="text-xs">{o.slug}</code> },
-  { header: "Created", cell: (o) => <Time value={o.createdAt} /> },
+  { header: "Name", wide: true, record: "title", cell: (o) => <span className="font-medium">{o.name}</span> },
+  { header: "Short name", wide: true, record: "line", cell: (o) => <code>{o.slug}</code> },
+  { header: "Created", record: "labelled", cell: (o) => <Time value={o.createdAt} /> },
 ];
 
 export function OrganizationsPage() {
-  const query = useList(listKey, listOrganizations);
+  const list = useList(listKey, listOrganizations);
   const canCreate = usePermission("organization.create");
   const [creating, setCreating] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const messages = useMessages();
+  const startCreating = () => {
+    setCreating(true);
+  };
+  useRequestedForm(() => {
+    if (canCreate) startCreating();
+  });
   return (
     <>
       <PageHeader
         title="Organisations"
-        description="All organisations of this installation. Being an operator gives no access to their data."
+        description="Every organisation of this installation. As an operator you can list and create them, but you see the data only of those you are a member of."
         actions={
           canCreate && (
-            <Button
-              variant="primary"
-              onClick={() => {
-                setMessage(null);
-                setCreating(true);
-              }}
-            >
-              Create organisation
+            <Button variant="primary" onClick={startCreating}>
+              Create an organisation
             </Button>
           )
         }
       />
-      <div className="grid gap-3">
-        {message !== null && <Notice tone="success">{message}</Notice>}
+      <div>
         <List
-          noun="organisations"
-          query={query}
+          nouns={["organisation", "organisations"]}
+          list={list}
           columns={columns}
           rowKey={(o) => o.id}
-          empty={<EmptyState title="There are no organisations." />}
+          empty={
+            <EmptyState title="There are no organisations">
+              Each organisation has its own people, keys and audit log, which no other can see.
+            </EmptyState>
+          }
         />
       </div>
       {creating && (
         <CreateDialog
           onCreated={(o) => {
-            setMessage(`${o.name} has been created. You are its admin and can switch to it.`);
+            messages.success({
+              title: `${o.name} has been created`,
+              detail: "You are its admin. Switch to it in the bar at the top.",
+            });
           }}
           onClose={() => {
             setCreating(false);
@@ -116,12 +123,12 @@ function CreateDialog({ onCreated, onClose }: { onCreated: (o: Organization) => 
             setSlug({ value: event.currentTarget.value, edited: true });
           }}
         />
-        <DialogActions>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" pending={create.isPending}>
-            {create.isPending ? "Creating…" : "Create"}
+        <Actions>
+          <Button type="submit" variant="primary" pending={create.isPending} pendingLabel="Creating…">
+            Create the organisation
           </Button>
-        </DialogActions>
+          <CancelButton />
+        </Actions>
       </Form>
     </Dialog>
   );

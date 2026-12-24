@@ -113,6 +113,12 @@ test_dev_tag() {
   go test -timeout 25m -tags dev ./cmd/quittance -run "^(${pattern})\$"
 }
 
+test_gallery() {
+  # Does nothing if this version of the browser is there already.
+  in_web exec playwright install --only-shell chromium
+  in_web run test:gallery
+}
+
 # --- Lanes -------------------------------------------------------------------------------------------------
 
 lane_command() {
@@ -128,8 +134,11 @@ lane_packages() {
 lane_web() {
   stage "Web: typecheck" in_web run typecheck
   stage "Web: lint" in_web run lint
-  # More workers make it no faster and take memory from the other lanes.
+  # One of them makes the production build and looks into it. It writes no files, so it does not disturb the compiler in
+  # the other lanes. More workers make it no faster and take memory from the other lanes.
   stage "Web: unit tests" in_web run test --maxWorkers=5
+  # Its build goes to .cache/gallery, which no other lane reads.
+  stage "Web: component gallery in a browser" test_gallery
   # The web application has been built, and another build would disturb the compiler in the other lanes.
   QUITTANCE_E2E_WEB_BUILT=1 stage "End to end: the journey in a browser" bash scripts/e2e.sh
 }
