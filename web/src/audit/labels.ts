@@ -22,6 +22,16 @@ export const actionLabels: Record<AuditAction, string> = {
   "ledger.key_rotated": "Ledger key replaced",
   "ledger.checkpoint_issued": "Ledger checkpoint issued",
   "policy.changed": "Policy changed",
+  "domain.added": "Domain added",
+  "domain.removed": "Domain removed",
+  "hostname.added": "Host name added",
+  "hostname.removed": "Host name removed",
+  "vantage.token_created": "Enrolment token created",
+  "vantage.enrolled": "Vantage point enrolled",
+  "vantage.revoked": "Vantage point revoked",
+  "finding.file_uploaded": "Findings imported",
+  "pack.created": "Evidence pack created",
+  "pack.downloaded": "Evidence pack downloaded",
 };
 
 /** The reasons that the server records, in words. Another one is shown as it is recorded. */

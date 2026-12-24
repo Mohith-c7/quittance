@@ -271,6 +271,8 @@ test("a menu works with the keyboard, closes at a click outside, and gives the f
   // What an item opens gives the focus back to the button of the menu, because the item is gone.
   await opener.focus();
   await page.keyboard.press("Enter");
+  // The menu takes the focus once it is open. A key before that would press its button again.
+  await expect(role).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Add a team" })).toBeVisible();
   await page.keyboard.press("Escape");

@@ -278,9 +278,9 @@ describe("the witness table", () => {
 
   test("marks who disagrees with the verdict, but not who could not tell", () => {
     const witnesses: Witness[] = [
-      { name: "core", operatorClass: "built in", results: { r1: { outcome: "exposed", reason: "content_matched" } } },
-      { name: "vp-a", operatorClass: "operator", results: { r1: { outcome: "not_exposed", reason: "access_denied" } } },
-      { name: "vp-b", operatorClass: "operator", results: { r1: { outcome: "inconclusive", reason: "rate_limited" } } },
+      { id: "core", name: "core", operatorClass: "built in", results: { r1: { outcome: "exposed", reason: "content_matched" } } },
+      { id: "vp-a", name: "vp-a", operatorClass: "operator", results: { r1: { outcome: "not_exposed", reason: "access_denied" } } },
+      { id: "vp-b", name: "vp-b", operatorClass: "operator", results: { r1: { outcome: "inconclusive", reason: "rate_limited" } } },
     ];
     render(
       <WitnessTable runs={[run(1, "Reproduction", "exposed"), run(2, "Reproduction")]} witnesses={witnesses} chosen="r1" onChoose={vi.fn()} />,

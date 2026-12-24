@@ -4,7 +4,7 @@ import { Slots } from "./Chain";
 import { formatDuration, formatHours, useNow } from "./clock";
 import { NotExposedIcon, PlannedIcon } from "./icons";
 import { Note } from "./Notice";
-import { SingleVantagePoint } from "./Outcome";
+import { RelaxedNetworkRules, SingleVantagePoint } from "./Outcome";
 import { Time } from "./Time";
 
 interface CleanRun {
@@ -16,15 +16,24 @@ interface CleanRun {
 interface ClosureProgressProps {
   /** How many clean runs the policy of this attempt asks for. */
   needed: number;
+  /** The clean runs that are known here, the oldest first. */
   clean: readonly CleanRun[];
+  /** How many there are, if that is more. */
+  count?: number;
+  /** When the first of them ended, if it is not known here. */
+  since?: string | undefined;
   /** When the next run is planned, if it is. */
   next: string | undefined;
+  /** The next run is under way. */
+  running?: boolean;
   /** The shortest time between the first and the last clean run. */
   minimumMs: number;
   attempt: { start: string; end: string };
   /** After the count went back to 0: a sentence that names who still saw it. */
   reset?: ReactNode;
   single?: boolean;
+  /** Some of the clean runs were made with relaxed network rules. */
+  relaxed?: boolean;
 }
 
 /** More slots than this do not fit beside each other in the side column. */
@@ -32,29 +41,31 @@ const mostSlots = 5;
 
 /** How close a case is to a verified closure. The text carries the values, the bars only repeat them. */
 export function ClosureProgress(props: ClosureProgressProps) {
-  const { needed, clean, next, minimumMs, attempt, reset, single = false } = props;
+  const { needed, clean, count = clean.length, next, running = false, minimumMs, attempt, reset, single = false, relaxed = false } = props;
   const now = useNow().getTime();
   const at = (time: string) => new Date(time).getTime();
-  const first = clean[0];
-  const since = first === undefined ? 0 : Math.max(0, now - at(first.time));
+  const first = props.since ?? clean[0]?.time;
+  const since = first === undefined ? 0 : Math.max(0, now - at(first));
   const left = at(attempt.end) - now;
-  const planned = next !== undefined && clean.length < needed;
+  const planned = next !== undefined && count < needed;
   return (
     <div className="grid gap-3">
       {reset !== undefined && <Note tone="exposed">{reset}</Note>}
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {clean.length} of {needed} clean runs
+      {/* The slots show the same number. */}
+      <p className={single || relaxed || count > needed || needed > mostSlots ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "sr-only"}>
+        {count > needed ? `${String(count)} clean runs, ${String(needed)} needed` : `${String(count)} of ${String(needed)} clean runs`}
         {single && <SingleVantagePoint />}
+        {relaxed && <RelaxedNetworkRules />}
       </p>
       {needed <= mostSlots ? (
         <Slots
           slots={Array.from({ length: needed }, (_, i) => {
-            const run = clean[i];
-            if (run !== undefined) {
+            const run = clean[clean.length - count + i];
+            if (i < count) {
               return {
                 ring: "clear",
                 content: <NotExposedIcon className="size-4.5" />,
-                children: (
+                children: run !== undefined && (
                   <>
                     <Time value={run.time} />
                     <div>{run.entry}</div>
@@ -62,7 +73,10 @@ export function ClosureProgress(props: ClosureProgressProps) {
                 ),
               };
             }
-            const isNext = planned && i === clean.length;
+            if (running && i === count) {
+              return { ring: "todo", content: <PlannedIcon className="size-4.5" />, children: "Under way" };
+            }
+            const isNext = planned && i === count;
             return {
               ring: "todo",
               content: isNext && <PlannedIcon className="size-4.5" />,
@@ -94,6 +108,11 @@ export function ClosureProgress(props: ClosureProgressProps) {
             </li>
           )}
         </ol>
+      )}
+      {next !== undefined && !planned && (
+        <p className="text-small">
+          Next run <Time value={next} />
+        </p>
       )}
       <Gauge
         label="Since the first clean run"

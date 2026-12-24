@@ -57,7 +57,7 @@ export function AuditPage() {
   const list = useList(
     useOrganizationKey("audit", filter),
     (cursor, signal) => listAuditEvents(filter, cursor, signal),
-    id === null ? undefined : (event) => event.id === id,
+    { sought: id === null ? undefined : (event) => event.id === id },
   );
   const { rows, query } = list;
   const refusal =

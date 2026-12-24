@@ -38,19 +38,21 @@ function useCopy(text: string, onFailure?: () => void): { result: Result; copy: 
 interface CopyButtonProps {
   /** What is copied, in lower case. It completes the name of the button. */
   what: string;
+  /** Replaces "Copy" where the button stands alone and has to say more. */
+  label?: string;
   value: string;
   /** Where the browser offers no clipboard, for example to select the text instead. */
   onFailure?: () => void;
 }
 
-export function CopyButton({ what, value, onFailure }: CopyButtonProps) {
+export function CopyButton({ what, label = "Copy", value, onFailure }: CopyButtonProps) {
   const { result, copy } = useCopy(value, onFailure);
   return (
     <>
       <Button onClick={copy}>
         <CopyIcon />
         <span>
-          {result === "copied" ? "Copied" : "Copy"} <span className="sr-only">{what}</span>
+          {result === "copied" ? "Copied" : label} <span className="sr-only">{what}</span>
         </span>
       </Button>
       <span role="status" className="sr-only">
@@ -80,7 +82,7 @@ export function Digest({ label, value }: DigestProps) {
         type="button"
         title={value}
         onClick={copy}
-        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex min-h-11 items-center gap-1.5 rounded-control px-1.5 text-ink-2 hover:bg-sunken hover:text-ink md:min-h-6"
+        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex min-h-11 items-center text-left gap-1.5 rounded-control px-1.5 text-ink-2 hover:bg-sunken hover:text-ink md:min-h-6"
       >
         {shorten(value)}
         {result === "copied" ? <span className="font-sans">Copied</span> : <CopyIcon className="size-3.5" />}

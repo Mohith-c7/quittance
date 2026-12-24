@@ -44,16 +44,19 @@ const unreachable = { outcome: "inconclusive", reason: "host_unreachable" } as c
 
 export const witnesses: Witness[] = [
   {
+    id: "core",
     name: "core",
     operatorClass: "built in",
     results: { r1: found, r2: found, r3: found, r4: gone, r5: gone, r6: { outcome: "inconclusive", reason: "server_error" } },
   },
   {
+    id: "vp-frankfurt",
     name: "vp-frankfurt",
     operatorClass: "operator",
     results: { r1: unreachable, r2: found, r3: found, r4: gone, r5: gone, r6: gone },
   },
   {
+    id: "vp-mumbai",
     name: "vp-mumbai",
     operatorClass: "operator",
     results: {

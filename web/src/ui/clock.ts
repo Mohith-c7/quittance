@@ -40,6 +40,11 @@ export function formatCount(n: number): string {
   return n.toLocaleString("en-GB");
 }
 
+const words = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/** A number at the beginning of a sentence: "Two", and "11" where words end. */
+export const countWord = (n: number, none = "No"): string => (n === 0 ? none : (words[n - 1] ?? String(n)));
+
 /** The current time, renewed once a minute. */
 export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());

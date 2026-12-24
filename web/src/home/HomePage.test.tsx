@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
@@ -13,7 +13,8 @@ const tasks = () =>
 test("shows who is signed in, the organisation, what an operator can do, and the server", async () => {
   renderApp("/");
   await screen.findByRole("heading", { level: 1, name: "Acme" });
-  expect(document.title).toBe("Acme · Quittance");
+  // The title follows the heading in an effect of its own, which can come a moment later.
+  await waitFor(() => { expect(document.title).toBe("Acme · Quittance"); });
   const you = region("Signed in");
   expect(you.getByText("ada@example.com")).toBeTruthy();
   expect(you.getByText("Role").nextSibling?.textContent).toContain("Admin");

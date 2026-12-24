@@ -123,7 +123,8 @@ export function serve(routes: Routes): SentRequest[] {
       route,
       url,
       csrf: request.headers.get("X-CSRF-Token"),
-      body: text === "" ? undefined : (JSON.parse(text) as unknown),
+      // Everything is JSON except an uploaded file.
+      body: text === "" ? undefined : request.headers.get("Content-Type") === "application/json" ? (JSON.parse(text) as unknown) : text,
     });
     const answer = routes[route];
     if (answer === undefined) throw new Error(`unexpected request: ${route}`);

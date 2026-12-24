@@ -15,8 +15,11 @@
     "test": "vitest run",
     "gallery": "vite --config gallery/vite.config.ts",
     "test:gallery": "vite build --config gallery/vite.config.ts && playwright test --config gallery",
+    "test:closure": "vite build --outDir ../.cache/closure --emptyOutDir && playwright test --config e2e/closure",
+    "measure:cases": "vite build --outDir ../.cache/speed --emptyOutDir && playwright test --config e2e/speed",
     "gen:api": "openapi-typescript ../docs/api/openapi.yaml --output src/api/schema.gen.ts",
-    "gen:api:check": "openapi-typescript ../docs/api/openapi.yaml --output src/api/schema.gen.ts --check"
+    "gen:api:draft": "openapi-typescript ../docs/api/draft-phases-3-4.yaml --output src/api/draft.gen.ts",
+    "gen:api:check": "openapi-typescript ../docs/api/openapi.yaml --output src/api/schema.gen.ts --check && openapi-typescript ../docs/api/draft-phases-3-4.yaml --output src/api/draft.gen.ts --check"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.9",

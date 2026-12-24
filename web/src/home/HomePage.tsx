@@ -35,6 +35,10 @@ const tasks: Readonly<Record<string, Task>> = {
     about: "See who signed in, and who changed people, keys, organisations and the policy.",
     open: "Open the audit log",
   },
+  "/policy": {
+    about: "Read the rules by which Quittance decides.",
+    open: "Open the policy",
+  },
   "/organizations": {
     about: "See every organisation of this installation, or start another.",
     open: "Open the organisations",

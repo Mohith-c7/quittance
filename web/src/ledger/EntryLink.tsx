@@ -1,0 +1,33 @@
+import { Link } from "react-router";
+
+import { usePermission } from "../session/session";
+
+/** The name in the address of the entry whose panel is open. */
+export const entryParam = "entry";
+
+export const entryAddress = (seq: number) => `/evidence/ledger?${entryParam}=${String(seq)}`;
+
+/** The number of a ledger entry, which leads to the entry for those who may read the ledger. */
+export function EntryLink({ entry }: { entry: number }) {
+  const canRead = usePermission("ledger.read");
+  const text = `#${String(entry)}`;
+  if (!canRead) return <span className="data font-medium text-ink-2">{text}</span>;
+  return (
+    <Link
+      to={entryAddress(entry)}
+      className="data font-medium text-accent hover:underline max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
+    >
+      {text}
+    </Link>
+  );
+}
+
+/** Below a message that repeats what the server has recorded. */
+export function SeeEntry({ entry }: { entry: number }) {
+  if (!usePermission("ledger.read")) return null;
+  return (
+    <Link to={entryAddress(entry)} className="link text-small max-md:inline-flex max-md:min-h-11 max-md:items-center">
+      See entry #{entry}
+    </Link>
+  );
+}

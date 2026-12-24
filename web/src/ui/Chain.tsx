@@ -1,4 +1,4 @@
-import type { ComponentType, CSSProperties, ReactNode } from "react";
+import { Fragment, type ComponentType, type CSSProperties, type ReactNode } from "react";
 
 /** How far one link of the chain has come. */
 export type LinkState =
@@ -17,8 +17,11 @@ export const linkNames = ["Claim", "Ownership", "Reproduction", "Action", "Verif
 /** The six links, in the order of `linkNames`. */
 export type Chain = readonly [LinkState, LinkState, LinkState, LinkState, LinkState, LinkState];
 
-/** A link holds unless it has not been reached, could not be told or is blocked. A bar joins two that hold. */
-function holds(state: LinkState | undefined): boolean {
+/**
+ * Where the server has not said it, a link holds unless it has not been reached, could not be told or is blocked. A bar
+ * joins two that hold.
+ */
+function holdsByState(state: LinkState | undefined): boolean {
   return state !== undefined && state !== "todo" && state !== "unsure" && state !== "blocked";
 }
 
@@ -49,8 +52,16 @@ const Pips = ({ x, y, clean, needed, step, r }: Record<"x" | "y" | "clean" | "ne
     />
   ));
 
+interface ChainRowProps {
+  chain: Chain;
+  /** Which links hold, if the server says so. */
+  holding?: readonly boolean[];
+  large?: boolean;
+}
+
 /** The chain of a case in a row: one drawing with one name. */
-export function ChainRow({ chain, large = false }: { chain: Chain; large?: boolean }) {
+export function ChainRow({ chain, holding, large = false }: ChainRowProps) {
+  const holds = (i: number) => holding?.[i] ?? holdsByState(chain[i]);
   const name = chain.map((state, i) => `${linkNames[i] ?? ""}: ${describe(state)}`).join("; ");
   const left = (i: number) => 1 + i * 20.4;
   return (
@@ -65,7 +76,7 @@ export function ChainRow({ chain, large = false }: { chain: Chain; large?: boole
         const x = left(i);
         const ring = typeof state === "object" || state === "recorded" || state === "in_progress";
         return (
-          <g key={linkNames[i]}>
+          <Fragment key={linkNames[i]}>
             <rect
               className={ring ? "ring" : state === "blocked" ? "unsure" : state}
               x={x}
@@ -81,13 +92,13 @@ export function ChainRow({ chain, large = false }: { chain: Chain; large?: boole
               ) : (
                 <Pips x={x + 7} y={7} step={Math.min(3.4, 9.6 / state.needed)} r={state.needed > 3 ? 0.85 : 1.1} {...state} />
               ))}
-          </g>
+          </Fragment>
         );
       })}
       {chain.map(
-        (state, i) =>
-          holds(state) &&
-          holds(chain[i + 1]) && (
+        (_, i) =>
+          holds(i) &&
+          holds(i + 1) && (
             <path key={linkNames[i]} className="bar" d={`M${String(left(i) + 11)} 7h12.4`} />
           ),
       )}
@@ -98,6 +109,8 @@ export function ChainRow({ chain, large = false }: { chain: Chain; large?: boole
 export interface ChainLink {
   title: string;
   state: LinkState;
+  /** Whether it holds, if the server says so. */
+  holds?: boolean;
   /** The icon in the ring. A link with clean runs shows those instead. */
   Icon: ComponentType<{ className?: string }>;
   /** The ledger entry, usually a link to it. */
@@ -142,9 +155,10 @@ export function ChainBand({ label, links }: { label: string; links: readonly Cha
   return (
     <div className="border-y border-line bg-sunken px-gutter py-4">
       <ol className="chain" aria-label={label} style={columns(links.length)}>
-        {links.map(({ title, state, Icon, entry, fact, detail }, i) => {
+        {links.map(({ title, state, holds, Icon, entry, fact, detail }, i) => {
           const last = i === links.length - 1;
-          const joined = holds(state) && holds(links[i + 1]?.state);
+          const next = links[i + 1];
+          const joined = (holds ?? holdsByState(state)) && (next?.holds ?? holdsByState(next?.state));
           return (
             <li key={title}>
               <LinkDrawing ring={ring(state)} joined={joined} open={!last && !joined}>
@@ -165,7 +179,7 @@ export function ChainBand({ label, links }: { label: string; links: readonly Cha
                 </h3>
                 <span className="sr-only">{describe(state)}. </span>
                 <div className="text-small">{fact}</div>
-                {detail !== undefined && <div className="text-small text-ink-2">{detail}</div>}
+                {detail !== undefined && detail !== false && <div className="text-small text-ink-2">{detail}</div>}
               </div>
             </li>
           );

@@ -3,9 +3,10 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { Dialog } from "../ui/Dialog";
 
 export interface Command {
+  /** Labels can be equal: two organisations may have the same name. */
   id: string;
   /** Shown at the right, so that a page and an action cannot be confused. */
-  kind: "Page" | "Action";
+  kind: "Page" | "Action" | "Case";
   label: string;
   run: () => void;
 }
@@ -13,16 +14,25 @@ export interface Command {
 interface CommandPaletteProps {
   /** Only what the person may do, in the order in which it is listed. */
   commands: readonly Command[];
+  /** What the server found for the text. It comes after the rest. */
+  found?: readonly Command[];
+  /** Whether cases are searched too. */
+  withCases?: boolean;
+  onText?: (text: string) => void;
   onClose: () => void;
 }
 
 /** Goes to a page or starts an action by its name. An action that writes opens its form; it never writes here. */
-export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
+export function CommandPalette({ commands, found: fromServer = [], withCases = false, onText, onClose }: CommandPaletteProps) {
+  const field = withCases ? "Type a page, a case or an action" : "Type a page or an action";
   const id = useId();
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
-  const found = commands.filter(({ label }) => words.every((word) => label.toLowerCase().includes(word)));
+  const found = [
+    ...commands.filter(({ label }) => words.every((word) => label.toLowerCase().includes(word))),
+    ...(words.length > 0 ? fromServer : []),
+  ];
   const current = Math.min(at, found.length - 1);
 
   const run = (command: Command) => {
@@ -45,12 +55,12 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
   };
 
   return (
-    <Dialog bare title="Go to a page or start an action" onClose={onClose}>
+    <Dialog bare title={withCases ? "Go to a page or a case, or start an action" : "Go to a page or start an action"} onClose={onClose}>
       <input
         type="text"
         role="combobox"
-        aria-label="Type a page or an action"
-        placeholder="Type a page or an action"
+        aria-label={field}
+        placeholder={field}
         aria-expanded="true"
         aria-controls={id}
         aria-autocomplete="list"
@@ -61,6 +71,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
         onChange={(event) => {
           setQuery(event.currentTarget.value);
           setAt(0);
+          onText?.(event.currentTarget.value);
         }}
         onKeyDown={onKeyDown}
         className="h-12 w-full border-b border-line bg-transparent px-4 text-section -outline-offset-2 placeholder:text-ink-3 placeholder:opacity-100"
@@ -89,7 +100,9 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
       <p role="status" className={found.length > 0 ? "sr-only" : "px-4 py-3.5 text-ink-2"}>
         {found.length > 0
           ? `${String(found.length)} ${found.length === 1 ? "result" : "results"}`
-          : "Nothing matches. Try the name of a page."}
+          : withCases
+            ? "Nothing matches. Try a host name or a page."
+            : "Nothing matches. Try the name of a page."}
       </p>
     </Dialog>
   );

@@ -6,6 +6,7 @@
 @import "./theme.css";
 @import "./ui/chain.css" layer(components);
 @import "./ui/witness.css" layer(components);
+@import "./cases/cases.css" layer(components);
 
 @source not "./**/*.test.tsx";
 @source not "./test";

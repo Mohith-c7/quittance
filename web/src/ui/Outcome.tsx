@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 
+import type { OutcomeReason } from "../api/cases";
 import { CouldNotTellIcon, ExposedIcon, NotExposedIcon, NotPublishedIcon, PublishedIcon } from "./icons";
 
 /** What one vantage point saw, or the verdict of a run. */
@@ -21,13 +22,14 @@ export const outcomes: Record<Outcome, Mark> = {
  * Finding the DNS record that proves control of a domain is no exposure, so `ownership.dns_txt` has its own
  * words and no colour for the two answers.
  */
-const proofOutcomes: Record<Outcome, Mark> = {
+export const proofOutcomes: Record<Outcome, Mark> = {
   exposed: { label: "Published", Icon: PublishedIcon, color: "text-ink" },
   not_exposed: { label: "Not published", Icon: NotPublishedIcon, color: "text-ink" },
   inconclusive: outcomes.inconclusive,
 };
 
-const reasons: Readonly<Record<string, string>> = {
+/** DESIGN.md, 5.3, has the words up to `protocol_error`. A reason that the contract adds does not compile without words. */
+const reasons: Readonly<Record<OutcomeReason, string>> = {
   content_matched: "Content found",
   marker_absent: "Content absent",
   access_denied: "Access denied",
@@ -47,11 +49,36 @@ const reasons: Readonly<Record<string, string>> = {
   no_address: "No address",
   non_public_address: "Private address",
   protocol_error: "Bad response",
+  address_family_unavailable: "No route to this address",
+  too_many_addresses: "Too many addresses",
+  value_published: "All servers agree",
+  value_absent: "No server has it",
+  authoritative_disagreement: "The name servers disagree",
+  certificate_expired: "Certificate expired",
+  certificate_name_mismatch: "Certificate for another name",
+  certificate_not_yet_valid: "Certificate not valid yet",
+  certificate_untrusted: "Certificate not trusted",
+  certificate_valid: "Certificate valid",
+  watched_defect_absent: "Watched defect absent",
+  validity_boundary: "Too close to its dates",
+  no_alias: "No alias",
+  alias_target_exists: "Alias target exists",
+  alias_target_not_found: "Alias target missing",
+  alias_domain_not_found: "Domain of the alias missing",
+  alias_within_domain: "Alias inside the domain",
+  service_name_not_found: "Name missing at the service",
+  service_says_unclaimed: "Service says unclaimed",
+  service_name_in_use: "Name in use at the service",
+  service_answer_unclear: "Service answer unclear",
+  service_unreachable: "Service unreachable",
 };
+
+/** Why there is no outcome: still at work, given up, or revoked before the verdict. None of them is an outcome. */
+export const missingText = { waiting: "At work", no_answer: "No result", revoked: "Revoked" };
 
 /** The short text for an `outcomeReason`. One that this version does not know is shown as it is. */
 export function reasonText(code: string): string {
-  return reasons[code] ?? code;
+  return (reasons as Readonly<Record<string, string>>)[code] ?? code;
 }
 
 interface Count {
@@ -106,14 +133,16 @@ interface VerdictProps {
   total: number;
   /** How many the policy asks for. With one, every verdict says so. */
   policyTotal: number;
+  /** The verdict says whether a proof of ownership is published. */
+  proof?: boolean;
 }
 
 /** The verdict of a run. It always carries its count. */
-export function Verdict({ outcome, agreeing, total, policyTotal }: VerdictProps) {
+export function Verdict({ outcome, agreeing, total, policyTotal, proof = false }: VerdictProps) {
   const points = total === 1 ? "vantage point" : "vantage points";
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <OutcomeMark outcome={outcome}>
+      <OutcomeMark outcome={outcome} proof={proof}>
         {outcome === "inconclusive"
           ? `, ${String(agreeing)} of ${String(total)} ${points} saw it`
           : `, ${String(agreeing)} of ${String(total)} ${points}`}
@@ -123,11 +152,31 @@ export function Verdict({ outcome, agreeing, total, policyTotal }: VerdictProps)
   );
 }
 
+/** Stands beside a verdict whose observations were made with the address rules loosened for development. */
+export function RelaxedNetworkRules() {
+  return (
+    <span className="verdict-mark inline-block rounded-control border border-dashed border-ink-2 px-2 text-small font-medium">
+      Relaxed network rules
+    </span>
+  );
+}
+
 /** Stands beside every verdict, clean run and closure of a policy with one vantage point. It cannot be hidden. */
 export function SingleVantagePoint() {
   return (
-    <span className="inline-block rounded-control border border-dashed border-ink-2 px-2 text-small font-medium">
+    <span className="verdict-mark inline-block rounded-control border border-dashed border-ink-2 px-2 text-small font-medium">
       Single vantage point
+    </span>
+  );
+}
+
+/** What has to stand beside a verdict, a clean run or a closure, wherever one is shown. Nothing if neither applies. */
+export function VerdictMarks({ single, relaxed }: { single: boolean; relaxed: boolean }) {
+  if (!single && !relaxed) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {single && <SingleVantagePoint />}
+      {relaxed && <RelaxedNetworkRules />}
     </span>
   );
 }
