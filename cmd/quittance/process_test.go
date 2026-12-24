@@ -322,7 +322,7 @@ func TestVantageProcesses(t *testing.T) {
 		db.ExecAdmin(t, fmt.Sprintf(`update jobs set available_at = available_at - interval '2 minutes', leased_at = leased_at - interval '2 minutes',
 			lease_expires_at = lease_expires_at - interval '2 minutes' where state = 'leased' and run_id = '%s' and vantage_id = (select id from vantages where name = '%s')`, runID, vantage))
 		if silent {
-			db.ExecAdmin(t, fmt.Sprintf(`update vantages set last_seen_at = last_seen_at - interval '2 minutes' where name = '%s'`, vantage))
+			db.ExecAdmin(t, fmt.Sprintf(`update vantages set last_seen_at = last_seen_at - interval '2 minutes', clock_right_at = clock_right_at - interval '2 minutes' where name = '%s'`, vantage))
 		}
 	}
 	want := func(run *response, verdict string, eligible float64, results ...string) {

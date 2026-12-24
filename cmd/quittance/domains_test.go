@@ -205,7 +205,12 @@ func TestAChangedObservationIsShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := bytes.Index(raw, []byte(`"sig":"`)) + len(`"sig":"`)
-	raw[at] ^= 1
+	// Another letter of base64, so that the signature is wrong and still readable.
+	if raw[at] == 'A' {
+		raw[at] = 'B'
+	} else {
+		raw[at] = 'A'
+	}
 	a.db.ExecAdmin(t, `alter table observations disable trigger reject_update_delete`)
 	a.db.ExecAdmin(t, fmt.Sprintf(`update observations set envelope = '\x%x', envelope_digest = sha256('\x%x') where job_id = '%s'`, raw, raw, changed))
 	signatures := map[string]string{}
