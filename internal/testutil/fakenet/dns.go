@@ -57,7 +57,7 @@ type question struct {
 }
 
 // DNSServer answers over UDP and TCP on one port. A name without a script gets NXDOMAIN, or NODATA if
-// another type is scripted for it.
+// another type is scripted for it. A script for "*.example.com" is a wildcard.
 type DNSServer struct {
 	addr          netip.AddrPort
 	authoritative bool
@@ -197,6 +197,7 @@ func (s *DNSServer) next(q question, transport string, rd bool) DNSReply {
 	if s.all != nil {
 		return *s.all
 	}
+	q.name = s.closest(q.name)
 	replies := s.script[q]
 	if len(replies) == 0 {
 		for other := range s.script {
@@ -210,6 +211,31 @@ func (s *DNSServer) next(q question, transport string, rd bool) DNSReply {
 		s.script[q] = replies[1:]
 	}
 	return replies[0]
+}
+
+// closest returns the name whose script answers a question about name: the name itself, or the wildcard below
+// its closest parent that exists, as in RFC 4592.
+func (s *DNSServer) closest(name string) string {
+	exists := func(name string) bool {
+		for q := range s.script {
+			if q.name == name || strings.HasSuffix(q.name, "."+name) {
+				return true
+			}
+		}
+		return false
+	}
+	if exists(name) {
+		return name
+	}
+	for parent := name; parent != "."; {
+		if _, parent, _ = strings.Cut(parent, "."); parent == "" {
+			break
+		}
+		if exists(parent) {
+			return "*." + parent
+		}
+	}
+	return name
 }
 
 func (s *DNSServer) serve(w dns.ResponseWriter, req *dns.Msg, done <-chan struct{}) {

@@ -173,12 +173,13 @@ func handshake(ctx context.Context, conn net.Conn, serverName string, roots *x50
 	}
 	state := tlsConn.ConnectionState()
 	if mode == ObserveCertificate {
-		state.VerifiedChains = verifyChain(state.PeerCertificates, serverName, roots)
+		state.VerifiedChains = verifyChain(state.PeerCertificates, serverName, roots, time.Time{})
 	}
 	return tlsConn, &state, nil
 }
 
-func verifyChain(certs []*x509.Certificate, serverName string, roots *x509.CertPool) [][]*x509.Certificate {
+// verifyChain judges the chain at the given time, or now if that is the zero time. An empty name is not checked.
+func verifyChain(certs []*x509.Certificate, serverName string, roots *x509.CertPool, at time.Time) [][]*x509.Certificate {
 	if len(certs) == 0 {
 		return nil
 	}
@@ -186,7 +187,10 @@ func verifyChain(certs []*x509.Certificate, serverName string, roots *x509.CertP
 	for _, c := range certs[1:] {
 		intermediates.AddCert(c)
 	}
-	chains, err := certs[0].Verify(x509.VerifyOptions{DNSName: serverName, Roots: roots, Intermediates: intermediates})
+	chains, err := certs[0].Verify(x509.VerifyOptions{
+		DNSName: serverName, Roots: roots, Intermediates: intermediates, CurrentTime: at,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	})
 	if err != nil {
 		return nil // "Not valid" is the observation; the caller records it.
 	}

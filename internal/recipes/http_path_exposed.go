@@ -255,27 +255,41 @@ func (r httpPathExposedV1) Run(ctx context.Context, env *Env, target string, par
 }
 
 func probeHTTP(ctx context.Context, env *Env, target string, p httpPathExposedParams, addr netip.AddrPort) probeResult {
-	failed := probeResult{outcome: Inconclusive, reason: ReasonProtocolError}
-	client, err := env.guard.HTTPClient(addr, target, netguard.Limits{
-		ConnectTimeout:        env.timeouts.Connect,
-		TLSHandshakeTimeout:   env.timeouts.TLSHandshake,
-		ResponseHeaderTimeout: env.timeouts.ResponseHeader,
-		MaxResponseBytes:      maxBodyBytes,
-		MaxDecompressedBytes:  maxBodyBytes,
-	}, netguard.ObserveCertificate)
-	if err != nil {
-		return failed
-	}
-	req, err := newRequest(ctx, env, target, p)
-	if err != nil {
-		return failed
-	}
-	resp, err := client.Do(req)
+	resp, err := env.get(ctx, addr, target, p.Scheme, p.Path, maxBodyBytes)
 	if err != nil {
 		return classifyHTTPError(ctx, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // Nothing depends on the rest of the body.
 
+	facts := httpFacts(resp)
+	outcome, reason, decided := classifyStatus(resp.StatusCode, p.ExpectStatus)
+	if !decided {
+		outcome, reason, facts.Body = env.matchBody(ctx, resp, p)
+	}
+	return probeResult{outcome: outcome, reason: reason, http: facts}
+}
+
+// get sends the one request of section 4 to one address. The caller closes the body.
+func (e *Env) get(ctx context.Context, addr netip.AddrPort, target, scheme, path string, maxBody int64) (*http.Response, error) {
+	client, err := e.guard.HTTPClient(addr, target, netguard.Limits{
+		ConnectTimeout:        e.timeouts.Connect,
+		TLSHandshakeTimeout:   e.timeouts.TLSHandshake,
+		ResponseHeaderTimeout: e.timeouts.ResponseHeader,
+		MaxResponseBytes:      maxBody,
+		MaxDecompressedBytes:  maxBody,
+	}, netguard.ObserveCertificate)
+	if err != nil {
+		return nil, err
+	}
+	req, err := e.newRequest(ctx, target, scheme, path, addr.Port())
+	if err != nil {
+		return nil, err
+	}
+	return client.Do(req)
+}
+
+// httpFacts returns the facts that need no look at the body.
+func httpFacts(resp *http.Response) *HTTPFacts {
 	facts := &HTTPFacts{
 		Status:        resp.StatusCode,
 		ContentType:   headerFact(resp.Header.Get("Content-Type")),
@@ -283,34 +297,30 @@ func probeHTTP(ctx context.Context, env *Env, target string, p httpPathExposedPa
 		Server:        headerFact(resp.Header.Get("Server")),
 		TLS:           tlsFacts(resp.TLS),
 	}
-	outcome, reason, decided := classifyStatus(resp.StatusCode, p.ExpectStatus)
-	if reason == ReasonRedirect {
+	if resp.StatusCode >= 300 && resp.StatusCode <= 399 {
 		// Only http and https have a host to record; anything else is text chosen by the server.
 		loc, err := resp.Location()
 		if err == nil && (loc.Scheme == "http" || loc.Scheme == "https") {
 			facts.LocationScheme, facts.LocationHost = loc.Scheme, headerFact(loc.Host)
 		}
 	}
-	if !decided {
-		outcome, reason, facts.Body = env.matchBody(ctx, resp, p)
-	}
-	return probeResult{outcome: outcome, reason: reason, http: facts}
+	return facts
 }
 
-func newRequest(ctx context.Context, env *Env, target string, p httpPathExposedParams) (*http.Request, error) {
-	decoded, err := url.PathUnescape(p.Path)
+func (e *Env) newRequest(ctx context.Context, target, scheme, path string, port uint16) (*http.Request, error) {
+	decoded, err := url.PathUnescape(path)
 	if err != nil {
 		return nil, err
 	}
-	u := &url.URL{Scheme: p.Scheme, Host: target, Path: decoded, RawPath: escapePath(p.Path)}
-	if (p.Scheme == "https" && p.Port != 443) || (p.Scheme == "http" && p.Port != 80) {
-		u.Host = net.JoinHostPort(target, strconv.Itoa(p.Port))
+	u := &url.URL{Scheme: scheme, Host: target, Path: decoded, RawPath: escapePath(path)}
+	if (scheme == "https" && port != 443) || (scheme == "http" && port != 80) {
+		u.Host = net.JoinHostPort(target, strconv.Itoa(int(port)))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", env.userAgent)
+	req.Header.Set("User-Agent", e.userAgent)
 	req.Header.Set("Accept", "*/*")
 	return req, nil
 }

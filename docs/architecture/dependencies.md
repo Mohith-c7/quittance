@@ -25,7 +25,7 @@ Used by the check recipes; linked as soon as a subcommand runs them:
 |---|---|---|---|
 | `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
 | `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
-| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Needed by miekg/dns on Linux |
+| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Public Suffix List (package `publicsuffix`) in `internal/recipes`; also needed by miekg/dns on Linux |
 | `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Needed by miekg/dns and x/net except on Windows |
 
 ## Tests and the `dev` build only
