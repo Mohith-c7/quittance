@@ -36,8 +36,9 @@ type Case struct {
 	State       evidence.State
 	FixSeq      uint64 // the latest fix_claimed entry
 
-	confirmedBy rules.Run
-	runs        []rules.Run
+	confirmedBy  rules.Run
+	runs         []rules.Run
+	attestedFrom evidence.State
 }
 
 // NewCase appends the created event of a case for check.
@@ -178,9 +179,22 @@ func (c *Case) AcceptRisk() uint64 {
 // Attest records a closure on the statement of a person.
 func (c *Case) Attest() uint64 {
 	c.L.TB.Helper()
+	c.attestedFrom = c.State
 	return c.move(&evidence.CaseEvent{
 		Event: evidence.CaseClosureAttested, To: evidence.StateClosedAttested, Justification: "Host was shut down.", Actor: User("approver"),
 	})
+}
+
+// AddFinding records a further finding. An empty severity is left out, as before the member existed.
+func (c *Case) AddFinding(severity evidence.Severity) uint64 {
+	c.L.TB.Helper()
+	return c.Append(&evidence.CaseEvent{Event: evidence.CaseFindingAdded, Source: "nuclei", Severity: severity})
+}
+
+// Recur returns the case to the state in which its closure was attested, because of a new finding.
+func (c *Case) Recur() uint64 {
+	c.L.TB.Helper()
+	return c.move(&evidence.CaseEvent{Event: evidence.CaseRecurrence, To: c.attestedFrom})
 }
 
 // Act records an action on the case from proposal to success.

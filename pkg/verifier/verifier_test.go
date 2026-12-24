@@ -89,9 +89,11 @@ func TestVerifyFullScenario(t *testing.T) {
 // Every possible range of the ledger gives a pack that verifies: the selection of BuildPack is enough for
 // every check, wherever a case, a verification or a key's use is cut.
 func TestVerifyEveryRange(t *testing.T) {
+	t.Parallel()
 	l, m := evidencetest.FullScenario(t)
 	head, _ := l.Head()
-	for from := uint64(1); from <= head; from++ {
+	inParallel(t, "from", int(head), func(t *testing.T, i int) {
+		from := uint64(i + 1)
 		for to := from; to <= head; to++ {
 			// Most ranges differ little. Take all short ones and those that end at an interesting entry.
 			if to > from+2 && to != head && to != m.FirstClosure && to != m.Regression {
@@ -105,7 +107,7 @@ func TestVerifyEveryRange(t *testing.T) {
 				t.Errorf("range %d to %d: undisclosed entries are not reported", from, to)
 			}
 		}
-	}
+	})
 }
 
 func TestUndisclosedEntriesDuringAVerificationAreReported(t *testing.T) {

@@ -3,7 +3,7 @@
 - Status: Accepted (CTO, phase 5A gate, 2026-12-24)
 - Date: 2026-12-24
 - Author: Principal Software Architect (security checks)
-- Specification: `docs/architecture/recipes.md`, sections 5 to 8; `docs/architecture/finding-mapping.md`, version 2; `docs/architecture/netguard.md`, section 4
+- Specification: `docs/architecture/recipes.md`, sections 5 to 8; `docs/architecture/finding-mapping.md`, sections 4.4 and 4.5; `docs/architecture/netguard.md`, section 4
 - Requirements: E4.1 to E4.4, product rules 1, 5, 6 and 7
 
 ## Context
@@ -146,10 +146,14 @@ Not built. In this order:
   `recipes.All()`.
 - Operators need resolvers that neither filter nor rewrite NXDOMAIN, nor empty AAAA answers. `.env.example` says so. The deployment guide has to say so when the
   recipe ships.
-- The mapping version rises to 2. Existing cases are not touched (finding-mapping.md, section 4.6).
+- The rows for both recipes were first written as version 2 of the finding mapping. No version had been released and no
+  case existed, so versions 1 and 2 were merged into version 1 (ADR 0011, finding-mapping.md). As long as `tls.certificate` is
+  not offered, its findings are `unverifiable` with the cause `recipe_not_offered`; offering it needs no new mapping version.
 - ARCHITECTURE.md, section 6, names `dns.dangling_cname` as the exception to checking every resolved address.
 - A case on an alias that leads to an existing name can stay `new`, or return from `verifying` to `confirmed`, until the
-  alias is removed. The interface has to say what to do (recipes.md, section 7).
+  alias is removed. The interface has to say what to do (recipes.md, section 7). For a case that stays `new` there is
+  now a way out: once automatic reproduction has ended without a result, an approver or admin may attest the closure
+  (ADR 0011, "Decided at the gate"). A confirmed case can be ended by a risk acceptance as before.
 
 ## Sources
 

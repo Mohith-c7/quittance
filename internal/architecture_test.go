@@ -56,6 +56,19 @@ var systemTxUsers = []string{
 	"internal/store", "internal/auth", "internal/tenancy", "internal/vantage", "internal/checks", "internal/scheduler",
 }
 
+// pureFiles lists the files of internal/cases that read, map and judge findings. They work on what strangers
+// upload, so they get no way to store, send or log any of it: they may import only pureImports. The SQL and the
+// handlers of the package are in other files.
+var pureFiles = map[string][]string{
+	"internal/cases": {"finding.go", "target.go", "nuclei.go", "mapping.go", "fingerprint.go", "effect.go"},
+}
+
+var pureImports = []string{
+	"bufio", "bytes", "cmp", "context", "crypto/sha256", "encoding/binary", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
+	"errors", "fmt", "io", "net", "net/netip", "slices", "strconv", "strings", "time", "unicode", "unicode/utf8",
+	module + "internal/evidence", module + "internal/evidence/rules", module + "internal/recipes", module + "internal/recipes/netguard",
+}
+
 const (
 	pgxPath      = "github.com/jackc/pgx/v5"
 	pgconnPath   = pgxPath + "/pgconn"
@@ -92,6 +105,9 @@ func violations(pkg, filename string, file *ast.File) []string {
 		if err != nil {
 			report("import %s: %v", spec.Path.Value, err)
 			continue
+		}
+		if slices.Contains(pureFiles[pkg], path.Base(filename)) && !slices.Contains(pureImports, imported) {
+			report("import of %s: this file must stay free of storage, network and logging", imported)
 		}
 		switch {
 		case imported == pgxPath, imported == pgconnPath:
@@ -185,6 +201,7 @@ func requiresDevTag(file *ast.File) bool {
 func TestModuleBoundaries(t *testing.T) {
 	const root = ".."
 	checked := map[string]int{}
+	files := map[string]bool{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -209,6 +226,7 @@ func TestModuleBoundaries(t *testing.T) {
 			return err
 		}
 		checked[path.Dir(rel)]++
+		files[rel] = true
 		for _, v := range violations(path.Dir(rel), rel, file) {
 			t.Errorf("%s: %s", rel, v)
 		}
@@ -220,6 +238,14 @@ func TestModuleBoundaries(t *testing.T) {
 	for _, pkg := range []string{"cmd/quittance", "internal/store", "internal/testutil/localpg"} {
 		if checked[pkg] == 0 {
 			t.Errorf("no file of %s was checked", pkg)
+		}
+	}
+	// A renamed file must not escape its rule.
+	for pkg, names := range pureFiles {
+		for _, name := range names {
+			if !files[pkg+"/"+name] {
+				t.Errorf("%s/%s is in pureFiles but does not exist", pkg, name)
+			}
 		}
 	}
 }
@@ -264,6 +290,16 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 
 		{"SystemTx allowed", "internal/auth", "a.go", `var _ = s.SystemTx`, false},
 		{"SystemTx denied", "internal/cases", "a.go", `var _ = s.SystemTx`, true},
+
+		{"pure file imports a recipe", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/recipes"`, false},
+		{"pure file imports store", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/store"`, true},
+		{"pure file imports pgx", "internal/cases", "internal/cases/nuclei.go", `import "github.com/jackc/pgx/v5"`, true},
+		{"pure file logs", "internal/cases", "internal/cases/nuclei.go", `import "log/slog"`, true},
+		{"pure file uses the file system", "internal/cases", "internal/cases/nuclei.go", `import "os"`, true},
+		{"pure file speaks HTTP", "internal/cases", "internal/cases/target.go", `import "net/http"`, true},
+		{"other file of the package imports store", "internal/cases", "internal/cases/store.go", `import ` + m + `internal/store"`, false},
+		{"file of the same name in another package", "internal/actions", "internal/actions/target.go", `import "log/slog"`, false},
+		{"cases imports actions", "internal/cases", "a.go", `import ` + m + `internal/actions"`, true},
 
 		{"testutil in a test", "internal/cases", "a_test.go", `import ` + m + `internal/testutil"`, false},
 		{"testutil in shipped code", "internal/cases", "a.go", `import ` + m + `internal/testutil"`, true},

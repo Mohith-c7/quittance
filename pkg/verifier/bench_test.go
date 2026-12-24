@@ -108,22 +108,29 @@ func BenchmarkVerify(b *testing.B) {
 // different vantage points. The limit is far from both sides, because the machine may be busy: 1 is expected, and
 // trying every key on every observation gives several dozen.
 func TestManyVantageKeysDoNotSlowVerificationDown(t *testing.T) {
-	fastest := func(shape string) time.Duration {
+	t.Parallel()
+	shapes := []string{"vantage points", "keys of one vantage point"}
+	data, opts, fastest := make([][]byte, 2), make([]verifier.Options, 2), make([]time.Duration, 2)
+	inParallel(t, "build", len(shapes), func(t *testing.T, i int) {
 		l := evidencetest.NewReady(t, "slow")
-		data, opts := marshal(t, l.Pack(packShapes[shape](l, 1250), 0)), trust(l)
-		best := time.Duration(0)
-		for range 3 {
+		data[i], opts[i] = marshal(t, l.Pack(packShapes[shapes[i]](l, 1250), 0)), trust(l)
+	})
+	if t.Failed() {
+		return
+	}
+	// The two take turns, so that whatever else the machine does slows both down.
+	for range 3 {
+		for i := range shapes {
 			start := time.Now()
-			if _, err := verifier.Verify(data, opts); err != nil {
+			if _, err := verifier.Verify(data[i], opts[i]); err != nil {
 				t.Fatal(err)
 			}
-			if d := time.Since(start); best == 0 || d < best {
-				best = d
+			if d := time.Since(start); fastest[i] == 0 || d < fastest[i] {
+				fastest[i] = d
 			}
 		}
-		return best
 	}
-	ordinary, hostile := fastest("vantage points"), fastest("keys of one vantage point")
+	ordinary, hostile := fastest[0], fastest[1]
 	if hostile > 8*ordinary {
 		t.Errorf("a pack with many keys for one vantage point took %s, one with many vantage points %s", hostile, ordinary)
 	}

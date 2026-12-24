@@ -17,7 +17,7 @@ As listed by `go version -m` for a binary built without tags.
 | `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT | Needed by pgx |
 | `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Needed by pgx (pool) |
 | `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Needed by puddle |
-| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Needed by pgx |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Needed by pgx and by `golang.org/x/net/idna` |
 
 Used by the check recipes; linked as soon as a subcommand runs them:
 
@@ -25,7 +25,7 @@ Used by the check recipes; linked as soon as a subcommand runs them:
 |---|---|---|---|
 | `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
 | `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
-| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Public Suffix List (package `publicsuffix`) in `internal/recipes`; also needed by miekg/dns on Linux |
+| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Packages `idna` (host names to A-labels, in `internal/recipes/netguard`) and `publicsuffix` (Public Suffix List, in `internal/recipes`); also needed by miekg/dns on Linux |
 | `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Needed by miekg/dns and x/net except on Windows |
 
 ## Tests and the `dev` build only

@@ -184,12 +184,14 @@ func VerdictOf(p Predicate) *Verdict {
 }
 
 // SelectEntries applies section 8 of the specification: the range, every key and policy event, and what is
-// needed to check a verification or closure that began before the range. predicates[i] is entry i+1. The
-// verifier passes nil for the entries that a pack does not disclose, and learns which of the others belong.
+// needed to check a run, a closure or an attestation in the range that rests on earlier entries.
+// predicates[i] is entry i+1. The verifier passes nil for the entries that a pack does not disclose, and learns
+// which of the others belong.
 func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 	selected := make([]bool, len(predicates))
 	history := map[ID][]int{} // indexes of the events of each case so far
 	complete := map[ID]bool{}
+	created := map[ID]int{} // index of the created event of each case
 	for i, p := range predicates {
 		seq := uint64(i + 1)
 		inRange := seq >= from && seq <= to
@@ -197,6 +199,12 @@ func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 		case *KeyEvent, *PolicyEvent:
 			selected[i] = true
 		case *CaseEvent:
+			if e.Event == CaseCreated {
+				created[e.CaseID] = i
+			}
+			if j, ok := created[e.CaseID]; ok && inRange && e.NeedsCreated() {
+				selected[j] = true
+			}
 			if inRange && !complete[e.CaseID] {
 				switch e.Event {
 				case CaseClosedVerified, CaseVerificationRun, CaseRecheckClean, CaseRegression:
@@ -204,6 +212,13 @@ func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 					complete[e.CaseID] = true
 					for _, j := range verificationHistory(predicates, history[e.CaseID]) {
 						selected[j] = true
+					}
+				case CaseClosureAttested:
+					if e.From == StateNew {
+						complete[e.CaseID] = true
+						for _, j := range historySinceNew(predicates, history[e.CaseID]) {
+							selected[j] = true
+						}
 					}
 				}
 			}
@@ -229,6 +244,26 @@ func verificationHistory(predicates []Predicate, history []int) []int {
 	}
 	return history
 }
+
+// historySinceNew returns the events from the one that last made the case new to the end of the given history. They
+// show what an attestation of a case in this state rests on.
+func historySinceNew(predicates []Predicate, history []int) []int {
+	for k := len(history) - 1; k >= 0; k-- {
+		if predicates[history[k]].(*CaseEvent).BecomesNew() {
+			return history[k:]
+		}
+	}
+	return history
+}
+
+// NeedsCreated reports whether the event can be judged only together with the created event of its case: a run, a
+// verified closure and an attestation depend on whether the case has a recipe, and a run on which.
+func (e *CaseEvent) NeedsCreated() bool {
+	return e.Verdict != nil || e.Event == CaseClosedVerified || e.Event == CaseClosureAttested
+}
+
+// BecomesNew reports whether the event moves the case to new from another state, or creates it there.
+func (e *CaseEvent) BecomesNew() bool { return e.To == StateNew && e.From != StateNew }
 
 // Confirms reports whether the event is an observation-based step into the confirmed state: the kind of
 // entry that a closure names as reproducedBy.

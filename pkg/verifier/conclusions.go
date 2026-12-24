@@ -16,8 +16,20 @@ type caseTrack struct {
 	fingerprint evidence.Digest
 	lastSeq     uint64
 	state       evidence.State // empty when the disclosed entries do not show it
-	check       *rules.Check   // from the created event, when it is disclosed
+	created     bool           // whether the created event is disclosed
+	check       *rules.Check   // from the created event; nil if that names no recipe or is not disclosed
 	newAt       time.Time      // when the case last became new, as far as disclosed
+
+	// The attempts to reproduce the case since newSeq, the entry that last made it new; 0 if that is not disclosed or an
+	// attestation has used them. newGap is set when the pack leaves out entries since.
+	newSeq        uint64
+	newGap        bool
+	reproductions []evidence.Outcome
+	attestedFrom  evidence.State // where the closure that is in effect was attested, if disclosed
+
+	// The highest severity stated so far. severityGap is set when entries that may state another are not disclosed.
+	severity    evidence.Severity
+	severityGap bool
 
 	// The current verification. gap is set when the pack leaves out entries since the fix was claimed.
 	snapshot      *evidence.PolicySnapshot
@@ -271,24 +283,37 @@ func (v *verification) checkCaseEvent(seq uint64, e *evidence.CaseEvent, runStar
 			return v.fail(seq, RuleCaseHistory, "case %s is about %q, but an earlier action on it names %q", e.CaseID, e.Hostname, hostname)
 		}
 		v.hostnames[e.CaseID] = e.Hostname
-		c = &caseTrack{id: e.CaseID, hostname: e.Hostname, fingerprint: e.Fingerprint}
+		c = &caseTrack{id: e.CaseID, hostname: e.Hostname, fingerprint: e.Fingerprint, severityGap: !created}
 		v.cases[e.CaseID] = c
 		v.caseOrder = append(v.caseOrder, e.CaseID)
 	case c.lastSeq < runStart:
 		// Entries in between are not disclosed and may belong to this case.
 		c.state, c.gap, c.streakUnknown, c.mustReturn = "", true, true, false
+		c.newGap, c.attestedFrom, c.severityGap = true, "", true
 	}
 	c.lastSeq = seq
+	if created {
+		c.created = true
+		if e.Recipe != nil {
+			check := rules.Check{Recipe: *e.Recipe, Params: e.Params, Target: e.Hostname}.Prepared()
+			c.check = &check
+		}
+	}
 
+	if err := v.checkRecipe(seq, e, c); err != nil {
+		return err
+	}
 	if err := v.applyTransition(seq, e, c); err != nil {
 		return err
 	}
 	if err := v.applyCaseEvent(seq, e, c); err != nil {
 		return err
 	}
-	if e.To == evidence.StateNew && e.From != evidence.StateNew {
+	if e.BecomesNew() {
 		c.newAt = e.RecordedAt.Time()
+		c.newSeq, c.newGap, c.reproductions = seq, false, nil
 	}
+	c.severity = rules.HighestSeverity(c.severity, e.Severity) // only created and finding_added state one
 	// A verification and a closure end when the case leaves their state. A later event that needs one must not
 	// be judged by the previous one when the entry that started its own is withheld.
 	if c.state != "" && c.state != evidence.StateVerifying {
@@ -299,6 +324,26 @@ func (v *verification) checkCaseEvent(seq uint64, e *evidence.CaseEvent, runStar
 	}
 	if seq >= v.pack.FromSeq {
 		c.eventsInRange++
+	}
+	return nil
+}
+
+// checkRecipe holds the event to what the created event decided for good: whether the case has a recipe. Which one it is
+// matters only to runs and is compared by checkCaseVerdict.
+func (v *verification) checkRecipe(seq uint64, e *evidence.CaseEvent, c *caseTrack) error {
+	var err error
+	switch {
+	case !c.created && e.NeedsCreated():
+		return v.fail(seq, RuleEntryMissing, "the created entry of case %s, which says whether and how the case can be checked, was left out", c.id)
+	case !c.created:
+		return nil // The result reports the case in UnseenRecipes.
+	case c.check == nil:
+		err = rules.CheckWithoutRecipe(e.Event, e.From, e.To)
+	default:
+		err = rules.CheckRecipe(true, e.From, e.To)
+	}
+	if err != nil {
+		return v.broken(seq, err)
 	}
 	return nil
 }
@@ -334,14 +379,8 @@ func (v *verification) applyCaseEvent(seq uint64, e *evidence.CaseEvent, c *case
 	c.mustReturn = c.mustReturn && e.To == ""
 
 	switch e.Event {
-	case evidence.CaseCreated:
-		if e.Recipe != nil {
-			check := rules.Check{Recipe: *e.Recipe, Params: e.Params, Target: e.Hostname}.Prepared()
-			c.check = &check
-		}
-
 	case evidence.CaseReproductionVerdict:
-		run, err := v.checkCaseVerdict(seq, e, c.check, evidence.PurposeReproduce, c.newAt)
+		run, err := v.checkCaseVerdict(seq, e, c, evidence.PurposeReproduce, c.newAt)
 		if err != nil {
 			return err
 		}
@@ -351,6 +390,7 @@ func (v *verification) applyCaseEvent(seq uint64, e *evidence.CaseEvent, c *case
 		if e.Confirms() {
 			c.confirmedBy = &run
 		}
+		c.reproductions = append(c.reproductions, run.Verdict)
 
 	case evidence.CaseFixClaimed:
 		if v.policy == nil || *e.PolicySnapshot != v.policy.Snapshot() {
@@ -401,9 +441,34 @@ func (v *verification) applyCaseEvent(seq uint64, e *evidence.CaseEvent, c *case
 		return v.checkPerson(seq, e.Actor, "a risk acceptance")
 
 	case evidence.CaseClosureAttested:
-		return v.checkPerson(seq, e.Actor, "a closure attestation")
+		return v.checkAttestation(seq, e, c)
+
+	case evidence.CaseRecurrence:
+		if c.attestedFrom == "" {
+			return nil // The attestation is not disclosed. The signed state is taken over, like any other.
+		}
+		if err := rules.CheckRecurrence(c.attestedFrom, e.To); err != nil {
+			return v.broken(seq, err)
+		}
 	}
 	return nil
+}
+
+func (v *verification) checkAttestation(seq uint64, e *evidence.CaseEvent, c *caseTrack) error {
+	if e.From == evidence.StateNew {
+		if c.newSeq == 0 {
+			return v.fail(seq, RuleEntryMissing, "the entry that last made the case new was left out")
+		}
+		if err := rules.CheckAttestation(e.From, c.reproductions); err != nil {
+			return v.broken(seq, err)
+		}
+		if c.newGap && seq >= v.pack.FromSeq {
+			v.result.UnseenReproductions = append(v.result.UnseenReproductions, c.id)
+		}
+	}
+	c.attestedFrom = e.From
+	c.newSeq, c.reproductions = 0, nil // Another attestation needs its own attempts.
+	return v.checkPerson(seq, e.Actor, "a closure attestation")
 }
 
 // checkWatchVerdict checks the verdict of a re-check of a closed case, which means nothing without the closure.
@@ -411,22 +476,21 @@ func (v *verification) checkWatchVerdict(seq uint64, e *evidence.CaseEvent, c *c
 	if c.closure == nil {
 		// A regression before the range is where the history of the next verification starts.
 		if e.Event == evidence.CaseRegression && seq < v.pack.FromSeq {
-			return v.checkCaseVerdict(seq, e, c.check, evidence.PurposeRegression, time.Time{})
+			return v.checkCaseVerdict(seq, e, c, evidence.PurposeRegression, time.Time{})
 		}
 		return rules.Run{}, v.fail(seq, RuleEntryMissing, "the closed_verified entry that the re-check is about was left out")
 	}
-	// The closure was checked, so the confirming entry is disclosed. The created entry need not be.
-	return v.checkCaseVerdict(seq, e, &c.confirmedBy.Observations[0].Check, evidence.PurposeRegression, c.watchedAt)
+	return v.checkCaseVerdict(seq, e, c, evidence.PurposeRegression, c.watchedAt)
 }
 
-// checkCaseVerdict checks a verdict that is about the exposure of the case: want, when it is known.
-func (v *verification) checkCaseVerdict(seq uint64, e *evidence.CaseEvent, want *rules.Check, purpose evidence.Purpose, since time.Time) (rules.Run, error) {
+// checkCaseVerdict checks the verdict of a run of the case. checkRecipe has made sure that the case has a check.
+func (v *verification) checkCaseVerdict(seq uint64, e *evidence.CaseEvent, c *caseTrack, purpose evidence.Purpose, since time.Time) (rules.Run, error) {
 	run, err := v.checkVerdict(seq, e.RecordedAt, e.Verdict, purpose, e.Hostname, since)
 	if err != nil {
 		return run, err
 	}
-	if want != nil && len(run.Observations) > 0 && !run.Observations[0].Check.Equal(*want) {
-		return run, v.fail(seq, RuleObservationContent, "the observations were made with another check than the one that the case is about")
+	if err := rules.CheckRun(*c.check, run); err != nil {
+		return run, v.broken(seq, err)
 	}
 	return run, nil
 }
@@ -442,7 +506,7 @@ func (v *verification) checkVerificationRun(seq uint64, e *evidence.CaseEvent, c
 		return v.fail(seq, RulePolicy, "the run used a quorum of %d of %d, but the policy snapshot of entry %d asks for %d of %d",
 			e.Verdict.Policy.M, e.Verdict.Policy.N, c.fixSeq, c.snapshot.M, c.snapshot.N)
 	}
-	run, err := v.checkVerdict(seq, e.RecordedAt, e.Verdict, evidence.PurposeVerifyFix, e.Hostname, c.fixAt)
+	run, err := v.checkCaseVerdict(seq, e, c, evidence.PurposeVerifyFix, c.fixAt)
 	if err != nil {
 		return err
 	}

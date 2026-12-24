@@ -66,6 +66,11 @@ const (
 	SeverityInfo     Severity = "info"
 )
 
+// Severities lists every severity in ascending order.
+func Severities() []Severity {
+	return []Severity{SeverityInfo, SeverityLow, SeverityMedium, SeverityHigh, SeverityCritical}
+}
+
 // caseEventMembers lists, for each event, the members it carries besides the common ones. A member that
 // belongs to another event is rejected: a reader could take it for something the verifier has checked.
 var caseEventMembers = map[CaseEventType][]string{
@@ -85,6 +90,11 @@ var caseEventMembers = map[CaseEventType][]string{
 	CaseOwnerAssigned:       {"teamId"},
 	CaseWatchSuspended:      {"reason"},
 	CaseWatchResumed:        {"reason"},
+}
+
+// optionalCaseEventMembers lists, for each event, the members that it may carry or leave out.
+var optionalCaseEventMembers = map[CaseEventType][]string{
+	CaseFindingAdded: {"severity"}, // of the finding
 }
 
 // PolicySnapshot is the policy that governs one verification, recorded when the fix is claimed.
@@ -237,6 +247,9 @@ func (e *CaseEvent) Validate() error {
 		{"nextRecheckDueAt", !e.NextRecheckDueAt.IsZero()}, {"justification", e.Justification != ""},
 		{"expiresAt", !e.ExpiresAt.IsZero()}, {"teamId", !e.TeamID.IsZero()},
 	} {
+		if slices.Contains(optionalCaseEventMembers[e.Event], m.name) {
+			continue
+		}
 		if want := slices.Contains(allowed, m.name); want && !m.present {
 			return fmt.Errorf("event %s needs the member %s", e.Event, m.name)
 		} else if !want && m.present {
@@ -255,7 +268,7 @@ func (e *CaseEvent) validateMembers() error {
 		return err
 	}
 	if e.Severity != "" {
-		if err := enum("severity", e.Severity, SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow, SeverityInfo); err != nil {
+		if err := enum("severity", e.Severity, Severities()...); err != nil {
 			return err
 		}
 	}

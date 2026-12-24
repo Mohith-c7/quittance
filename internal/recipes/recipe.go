@@ -343,6 +343,10 @@ func All() []Recipe {
 	return []Recipe{ownershipDNSTXTv1{}, tcpPortOpenV1{}, httpPathExposedV1{}, dnsDanglingCNAMEv1{}}
 }
 
+// TLSCertificateForTest returns the recipe that All does not offer yet. Like all functions with this suffix it is for
+// tests only, and TestSourceWalk in package netguard fails if other code uses it.
+func TLSCertificateForTest() Recipe { return tlsCertificateV1{} }
+
 // Lookup returns exactly the version asked for.
 func (r *Registry) Lookup(id string, version int) (Recipe, bool) {
 	recipe, ok := r.recipes[key{id, version}]
