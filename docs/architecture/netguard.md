@@ -131,6 +131,8 @@ func (g *Guard) RoutedFamilies() (Families, error)                              
 func (g *Guard) QueryAuthority(ctx context.Context, server netip.Addr, name string, t RecordType) (Answer, error)
 func (g *Guard) HTTPClient(target netip.AddrPort, serverName string, limits Limits, mode CertificateMode) (*http.Client, error)
 func NewVantageServerClient(server *url.URL, limits Limits) (*http.Client, error)    // exempt from the policy
+func ValidHostname(s string) bool                                                    // is in normal form
+func NormaliseHostname(s string) (string, error)                                     // finding-mapping.md, section 3
 ```
 
 `HTTPClient` returns a client whose transport can connect only to the one validated address it was built

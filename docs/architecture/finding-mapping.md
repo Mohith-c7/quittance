@@ -1,6 +1,7 @@
 # Finding mapping, version 1
 
 Status: binding for implementation (entry condition for Phase 4). Package: `internal/cases`.
+ADR 0011 records what the implementation settled.
 
 A finding is a claim from an outside source. This document defines what is kept from a finding, how its
 target is normalised, how it becomes a case, and which findings can be turned into a check recipe so that
@@ -23,32 +24,62 @@ Only these members are stored; everything else is discarded at the door and neve
 
 `source`, `sourceRuleId` (nuclei: `template-id`), `title` (nuclei: `info.name`, truncated to 200
 characters), `severity` (`critical`, `high`, `medium`, `low`, `info`; unknown values become `info`),
-`target` as normalised below, `matchedAt` reduced to scheme, host, port and path (query string and
-fragment removed), `observedAt` (nuclei: `timestamp`), and `type` (nuclei: `type`).
+`target` as normalised below, `matchedAt` (nuclei: `matched-at`) reduced to scheme, host, port and path (user
+information, path parameters, query string and fragment removed), `observedAt` (nuclei: `timestamp`), and `type` (nuclei: `type`).
+
+- In `title`, `sourceRuleId` and `type` a control character, U+2028 and U+2029 become a space, invisible characters
+  and white space at the ends are removed, and the limit of 200 characters applies to each. Invisible characters are those
+  with the Unicode property `Bidi_Control`, U+00AD, U+200B, U+2060 and U+FEFF: they reorder text on the screen or make
+  two titles differ that look the same. U+200C and U+200D stay, because some scripts need them.
+- In the path of `matchedAt` control characters, the same invisible characters, invalid UTF-8 and white space at the
+  end are percent-encoded. At most 2,048 bytes of the result are kept, and it is recorded that the path was cut.
+- A path parameter is everything from `;`, or `%3B`, to the end of a segment of the path. Servlet containers put session
+  ids there (`;jsessionid=…`), and a path becomes part of the ledger. It is recorded that there was one. A secret that is a
+  whole segment, such as a token in a link, cannot be recognised and stays.
+- `severity` is compared without regard to case. nuclei also has the severity `unknown`, which becomes `info`.
+- `observedAt` is absent if `timestamp` is not an RFC 3339 time. Nothing relies on it.
+- `matchedAt` is absent if nuclei gives none; `host` and `url` name only what was scanned. For a manual finding it is
+  the target that the analyst entered, if that has a scheme or a port, and absent for a bare host name.
 
 From nuclei output the members `request`, `response`, `curl-command`, `extracted-results`, `interaction`,
-`meta` and `matcher-name` values are never stored: they routinely contain the secret that was found.
+`meta` and `matcher-name` values are never stored: they routinely contain the secret that was found. The same
+holds for every member not named above, `template-encoded`, `req_url_pattern`, `analyzer_details` and `error` included.
 
-The implementer MUST confirm the nuclei member names against the `ResultEvent` structure in the nuclei
-source (`pkg/output`) at implementation time and record the nuclei version checked.
+**Member names checked** on 2026-12-24 against `ResultEvent` in `pkg/output/output.go` of nuclei v3.11.1, commit
+`a8c88feb4a1c8e961b7902534ce3af97e9d524a4`, together with `pkg/model`, the severities and the names of the protocols
+(`pkg/templates/types`). All names used here exist. The source adds the following:
+
+- `matcher-status` is `false` on lines that nuclei writes for templates that did **not** match, when it runs with
+  `-matcher-status`. Such a line is not a finding and is rejected (`not_a_match`). The member itself is not stored.
+- The type of network templates is `tcp`, and their `matched-at` is `host:port`.
+- nuclei writes the raw request and response by default, with up to 1 MiB of the response, so many lines are longer
+  than the limit of section 3. Files should be made with `-omit-raw`.
 
 ## 3. Target normalisation
 
-1. Take the host from `matchedAt` (or `host` / `url` when `matchedAt` is absent). Accept a bare
-   hostname, `host:port`, or an `http`/`https` URL.
-2. Lowercase; strip one trailing dot; convert to A-label form with IDNA lookup rules; reject anything
-   that is not a valid hostname afterwards.
-3. Reject IP-literal targets (reason `ip_target_not_supported`).
+1. Take the host from `matchedAt` (or `host`, then `url`, when `matchedAt` is absent). Accept a bare
+   hostname, `host:port`, or an `http`/`https` URL. A URL without a port gets the default port of its scheme and one
+   without a path the path `/`. Any other form, a port outside 1 to 65535, and a backslash in the authority of a URL
+   (software disagrees about the host it names) are rejected as `invalid_hostname`.
+2. Reject IP-literal targets (reason `ip_target_not_supported`), before and after the next step.
+3. Lowercase; strip one trailing dot; convert to A-label form with IDNA lookup rules (UTS #46 as browsers apply it:
+   underscores, and hyphens in the third and fourth place, are permitted); reject anything that is not a valid
+   hostname afterwards. `netguard.NormaliseHostname` does steps 2 and 3 for the whole product.
 4. Find the organisation's domain that is the longest suffix of the hostname on a label boundary.
    None: reject (reason `outside_organisation_domains`).
 5. Create the hostname row under that domain if it does not exist (subject to the hostname quota).
 
 Each uploaded line is accepted or rejected independently. The response reports the number accepted,
 the number rejected, and for each rejection the line number and reason. Reasons are a closed list:
-`invalid_json`, `missing_target`, `invalid_hostname`, `ip_target_not_supported`,
-`outside_organisation_domains`, `hostname_quota_exceeded`, `line_too_long`.
+`invalid_json`, `not_a_match`, `missing_target`, `invalid_hostname`, `ip_target_not_supported`,
+`outside_organisation_domains`, `hostname_quota_exceeded`, `line_too_long`. No reason and no error quotes the line.
 
-Upload limits: 10 MiB per file, 64 KiB per line, 20,000 lines; over-limit files are refused whole.
+`invalid_json` also covers a line that is not one JSON object, a member of section 2 with another type than in
+nuclei, a member name that occurs twice, and invalid UTF-8. Blank lines are skipped but counted. One UTF-8 byte order
+mark at the start of the file, which some Windows tools write, is skipped; it counts for the size and the SHA-256.
+
+Upload limits: 10 MiB per file, 64 KiB per line (without the line feed), 20,000 lines. A file over the size or the
+number of lines is refused whole; a line that is too long is rejected on its own (`line_too_long`).
 
 ## 4. Mapping to recipes
 
@@ -56,15 +87,46 @@ Upload limits: 10 MiB per file, 64 KiB per line, 20,000 lines; over-limit files 
 
 The analyst chooses one of: a port (`tcp.port_open`), a path with a matcher (`http.path_exposed`, using
 one of the named matchers in §4.3 or a custom `contains` pattern), or "cannot be checked by Quittance"
-(`unverifiable`).
+(`unverifiable`). The path rules of §4.3 are about what nuclei templates request and do not apply. A custom pattern
+has the matcher id `custom`; like all parameters it becomes part of the ledger, so it must not be a secret.
+`expectStatus` is `[200]`. The analyst states the path to check separately; that of `matchedAt` is only a record of what
+was entered as the target.
 
 ### 4.2 nuclei findings
 
 | Condition | Recipe and parameters |
 |---|---|
 | `type` is `tcp` and `matchedAt` has a port | `tcp.port_open` with that port |
-| `type` is `http`, `template-id` is in §4.3, and the path of `matchedAt` satisfies that row's path rule | `http.path_exposed` with scheme, port and path from `matchedAt`, `expectStatus` `[200]`, and that row's matcher |
+| `type` is `http`, `template-id` is in §4.3, the path of `matchedAt` satisfies that row's path rule, and `matchedAt` had no query and no path parameters and was not cut | `http.path_exposed` with scheme, port and path from `matchedAt`, `expectStatus` `[200]`, and that row's matcher |
 | anything else | `unverifiable` |
+
+The query matters because no recipe sends one. `phpinfo-files` also requests `/l.php?act=phpinfo`; a check of `/l.php`
+would look at something else and could record the exposure as not reproduced. The same holds for a path without its
+parameters and for the start of a path.
+
+**Limit of the `tcp` row.** `tcp.port_open` tests that the port accepts connections, not what the template claims about the
+service. A finding such as `exposed-redis` (access without a password) is therefore reproduced as soon as the port is
+open, and cannot reach `closed_verified` by switching on authentication, only by closing the port to the vantage points.
+All `tcp` findings on a port of a host name share one case, whatever their templates. Whatever shows such a case MUST
+say that "the port accepts connections" is what was confirmed or closed, and MUST NOT present the claim in the
+title as confirmed. Whether templates with another claim should be `unverifiable` instead is open for the architect; it has
+to be decided before cases exist under mapping version 1, because later it is a new version.
+
+The recipe validates the parameters and returns their canonical form. If it refuses them, the finding is
+`unverifiable`; it is not an error, and the other lines are not affected. Every unverifiable finding has a cause
+from a closed list, which is stored on the case:
+
+| Cause | Meaning |
+|---|---|
+| `declared_unverifiable` | the analyst chose "cannot be checked by Quittance" |
+| `no_mapping` | no row for the type or the template |
+| `no_port` | a `tcp` finding without a port |
+| `path_too_long` | the path of `matchedAt` was cut |
+| `path_mismatch` | the path rule is not satisfied |
+| `path_parameters_required` | `matchedAt` had path parameters |
+| `query_required` | `matchedAt` had a query |
+| `unknown_matcher` | a manual finding names a matcher that does not exist |
+| `refused_by_recipe` | the recipe refused a parameter; the detail names it and the rule, not the value |
 
 ### 4.3 Named HTTP matchers (version 1)
 
@@ -80,7 +142,7 @@ That direction is safe: the result is still an observed match of the stated patt
 | `dotenv` | `laravel-env` | last segment starts with `.env` | regex | `(?mi)^(APP_(NAME\|ENV\|KEY\|DEBUG\|URL\|PASSWORD)\|DB_(HOST\|PASSWORD\|DATABASE))=` |
 | `phpinfo` | `phpinfo-files` | ends with `.php` | regex | `PHP Version` |
 | `apache-server-status` | `apache-server-status` | is `/server-status` or `/server-info` | regex | `Apache Server (Status\|Information)` |
-| `ds-store` | `ds-store-file` | ends with `/.DS_Store` | contains | `Bud1` |
+| `ds-store` | `ds-store-file` | ends with `/.DS_Store` | regex | `Bud1\|DSDB` |
 
 (The `\|` above is a literal `|` escaped for the table.)
 
@@ -88,18 +150,33 @@ That direction is safe: the result is still an observed match of the stated patt
 
 ```
 mapped:        SHA-256( LP("v1") LP(org_id) LP(hostname) LP(recipe_id) LP(recipe_version) LP(canonical_params) )
-unverifiable:  SHA-256( LP("v1u") LP(org_id) LP(hostname) LP(source) LP(source_rule_id) LP(normalised_title) )
+unverifiable:  SHA-256( LP("v1u") LP(org_id) LP(hostname) LP(source) LP(source_rule_id) LP(normalised_title) LP(matched_port) )
 ```
 
-`LP(x)` is the 4-byte big-endian length of `x` followed by its UTF-8 bytes, so fields cannot run into
-each other. `canonical_params` is the recipe's parameters serialised with members in a fixed order
-defined by the recipe (defaults filled in). `normalised_title` is the title lowercased with runs of
-whitespace collapsed.
+`LP(x)` is the 4-byte big-endian length in bytes of `x` followed by its UTF-8 bytes, so fields cannot run into
+each other. `org_id` is the UUID in canonical lowercase text form and `recipe_version` a decimal number. `canonical_params` is the recipe's parameters serialised with members in a fixed order
+defined by the recipe (defaults filled in). `normalised_title` is the stored title (§2) lowercased character by
+character, with runs of whitespace collapsed to one space and none at the ends. `matched_port` is the port of `matchedAt` as a decimal number, `0` if there is none: another
+port is another service, and an attestation or a risk acceptance for one must not cover the other. Scheme and path are not
+part of the fingerprint, since one weakness is often reported for many paths; whoever attests or accepts a case MUST be
+shown the `matchedAt` of all its findings. Test vectors computed without the Go
+code are in `internal/cases/testdata/fingerprints.json`.
 
 A finding whose fingerprint matches an existing case is attached to it (`finding_added`). If that case
 is `not_reproduced` it returns to `new`; if `closed_attested` it becomes `unverifiable` and a recurrence
 is recorded; if `closed_verified` an immediate regression run is scheduled (the finding itself never
 reopens a verified case — only an observation does).
+
+In full, with the ledger events in the order in which they are appended:
+
+| Case | Events | Run to start |
+|---|---|---|
+| none, mapped | `created` to `new` | `reproduce` |
+| none, unverifiable | `created` to `unverifiable` | none |
+| `not_reproduced` | `finding_added`, `state_changed` to `new` (reason `new_finding`) | `reproduce` |
+| `closed_attested` | `finding_added`, `recurrence` to `unverifiable` | none |
+| `closed_verified` | `finding_added` | `regression` |
+| `new`, `confirmed`, `remediating`, `verifying`, `unverifiable`, `risk_accepted` | `finding_added` | none |
 
 ## 6. Severity
 
