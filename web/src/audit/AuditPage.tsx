@@ -80,6 +80,10 @@ export function AuditPage() {
     opener(selected)?.closest("tr")?.scrollIntoView({ block: "center" });
   });
   const selectedId = selected?.id;
+  // An address without an event ends that, however it came about, so that Back brings the row into sight again.
+  useEffect(() => {
+    if (id === null) seen.current = null;
+  }, [id]);
   useEffect(() => {
     if (selectedId !== undefined) reveal();
   }, [selectedId]);
@@ -111,7 +115,6 @@ export function AuditPage() {
     }, true);
   };
   const close = () => {
-    seen.current = null;
     change((next) => {
       next.delete(selectedParam);
     }, true);

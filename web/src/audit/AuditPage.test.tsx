@@ -279,6 +279,18 @@ test("an address with an event brings its row into sight once, and a press does 
   expect(scroll).toHaveBeenCalledTimes(1);
 });
 
+test("Back to an address with an event brings its row into sight again", async () => {
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  const { router } = start({}, "?event=2");
+  await screen.findByRole("complementary", { name: "Selected event" });
+  await userEvent.selectOptions(screen.getByLabelText("Event"), "Sign-in failed");
+  expect(address()).toBe("?action=session.sign_in_failed");
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await act(() => router.navigate(-1));
+  await screen.findByRole("complementary", { name: "Selected event" });
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
 test("an event on a later page is brought into sight once its page is there", async () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   start(
