@@ -1,0 +1,372 @@
+# Self-hosting Quittance
+
+Quittance is one program plus PostgreSQL 16. This guide installs both, with containers or without, and covers
+the reverse proxy, upgrades, backup and restore. For running it day to day see `docs/operations/runbook.md`.
+
+## What exists today
+
+Only the foundation is built: the server, the migrations, the health endpoints, and a web page that shows
+the version and whether the server is ready. **Not yet built:** sign-in, organisations, findings, checks,
+the evidence ledger, vantage points, connectors. An installation is useful now only to prepare and test a
+deployment. `PROJECT_STATUS.md` says what works.
+
+No release, binary or container image is published. Every installation is built from the source.
+
+## What has been verified
+
+| Claim | How | Result |
+|---|---|---|
+| `deploy/compose.yaml` is valid, and refused while any password is missing | `scripts/lint-deploy.sh` (`docker compose config`, no engine) on the development machine | Passed 2026-12-24 |
+| The build steps of the `Dockerfile` work with only the files that `.dockerignore` lets through | The same `pnpm` and `go build` commands run by hand on Windows on a filtered copy of the source; the Linux binary was compiled but not run | Passed 2026-12-24 |
+| `deploy/bootstrap-roles.sh` creates the roles and can run again; `quittance migrate` and `quittance server` work with them; the server refuses the owner role | Run against PostgreSQL 16.15 on Windows, without containers | Passed 2026-12-24 |
+| The backup and restore commands keep data, owners, grants and row-level security | The same `pg_dump`, rename, bootstrap and `pg_restore` steps, without containers, with one test table | Passed 2026-12-24 |
+| The image builds, the stack starts, and the restrictions on the containers are in force | `.github/workflows/container.yml` | **Not verified when this was written.** The development machine has no Docker engine. Look at the latest run of that workflow |
+| Installation on a Linux host without containers, the systemd unit, the nginx and Caddy examples, a real TLS certificate | — | **Not verified** |
+| Upgrade from one version to a later one | — | **Not verified**: there is only one version |
+| Memory, CPU and disk needs | — | **Not measured** |
+
+## Requirements
+
+- A 64-bit Linux host. CI tests x86-64 only.
+- PostgreSQL 16, one server instance (cluster) for each installation. `docs/deployment/database.md` explains
+  why two installations must not share one. The compose file brings its own.
+- A domain name, a TLS certificate and a reverse proxy, if anyone will use Quittance from another machine.
+- With containers: Docker Engine 28.0.0 or later with BuildKit and the Compose plugin, and internet access while
+  building. **Do not use an older engine:** it lets other hosts on the same network segment reach ports that are
+  published on `127.0.0.1`, and so use the server without TLS and without the proxy
+  ([Docker documentation](https://docs.docker.com/engine/network/port-publishing/)).
+  `docker version --format '{{.Server.Version}}'` shows the version.
+- One clone for each installation with containers. All clones on a machine use the same containers and the same
+  data unless you separate them: see "A second installation on the same machine".
+- Without containers: Go 1.27.5, Node.js 22.22.2 or later and pnpm 10.12.4 on the machine that builds. The
+  machine that runs the binary needs none of them.
+
+## Install with containers
+
+`deploy/compose.yaml` starts these services in this order:
+
+| Service | What it does | Connects to PostgreSQL as |
+|---|---|---|
+| `database` | PostgreSQL 16; data is in the volume `quittance_database-data`; not reachable from outside the stack | — |
+| `bootstrap` | Creates the roles and the database, sets the two passwords, exits | superuser |
+| `migrate` | Runs `quittance migrate`, exits | `quittance_owner` |
+| `server` | Runs `quittance server` on port 8080 of `127.0.0.1` | `quittance_app` |
+| `server-health` | Asks the server for `/readyz`; its health is the health of the server | — |
+
+The server image contains the binary and CA certificates, and no shell or other program. It runs as user
+65532 with a read-only file system, without capabilities and without a way to gain privileges.
+`server-health` exists because nothing inside that image could send a request to the server.
+
+1. Get the source and go to the `deploy` directory. Run every `docker compose` command from there.
+
+   ```sh
+   git clone https://github.com/Mohith-c7/quittance.git
+   cd quittance/deploy
+   ```
+
+2. Create the settings file and put a different password on each of the three empty lines.
+   `openssl rand -hex 32` generates one. There are no defaults: Compose stops with
+   `required variable ... is missing a value` until all three are set.
+
+   ```sh
+   cp .env.example .env
+   chmod 600 .env
+   ```
+
+3. Build and start:
+
+   ```sh
+   docker compose build
+   docker compose up --detach
+   ```
+
+4. Check it:
+
+   ```sh
+   docker compose ps --all
+   curl http://127.0.0.1:8080/healthz
+   curl http://127.0.0.1:8080/readyz
+   ```
+
+   `bootstrap` and `migrate` must show `Exited (0)`, `server-health` must become `healthy`, and `/readyz` must
+   answer `{"status":"ready",...}`. Otherwise see the runbook.
+
+5. Put a reverse proxy in front (below).
+
+The server logs one warning at start, `the connection to the database can be unencrypted`. That is expected
+here: the connection stays on the internal network of this one machine. If you move the database to another
+machine, use `sslmode=verify-full`.
+
+Anyone who may use Docker on the host can read the passwords with `docker inspect`. Treat that right as
+administrator access.
+
+### A second installation on the same machine
+
+`compose.yaml` fixes the project name `quittance`, so a second clone, for example for staging, would replace the
+containers of the first and work on its database. Before the first `docker compose` command in the second clone,
+set three things in its `deploy/.env` that differ from the first, besides new passwords:
+
+```sh
+COMPOSE_PROJECT_NAME=quittance-staging
+QUITTANCE_IMAGE=quittance-staging:local
+QUITTANCE_HTTP_PORT=8081
+```
+
+Then check that `docker compose config | grep '^name:'` prints the new name. (Without `grep`, the command shows the
+passwords.) The network `quittance_web` and the volume
+`quittance_database-data`, which this guide mentions, start with the new name too.
+
+## Install without containers
+
+1. Build the binary, on any machine. The web application must be built first, because the binary embeds it.
+
+   ```sh
+   git clone https://github.com/Mohith-c7/quittance.git
+   cd quittance
+   (cd web && pnpm install --frozen-lockfile && pnpm run build)
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+     -ldflags "-X 'main.version=$(git describe --tags --always --dirty)'" \
+     -o quittance ./cmd/quittance
+   ```
+
+   Do not use `-tags dev`: such a binary contains the development database and a switch that turns off the
+   check of the database role.
+
+2. Install PostgreSQL 16 and create the roles and the database as described in `docs/deployment/database.md`.
+
+3. Copy the binary to `/usr/local/bin/quittance` on the server and create a system user:
+
+   ```sh
+   sudo useradd --system --no-create-home --shell /usr/sbin/nologin quittance
+   ```
+
+4. Create two settings files owned by root with mode 600, so that the server never has the credentials of the
+   owner role. Quote the URLs. `sslmode=disable` is acceptable only for a database on the same machine.
+
+   `/etc/quittance/server.env`:
+
+   ```sh
+   QUITTANCE_ENV=production
+   QUITTANCE_LISTEN_ADDR=127.0.0.1:8080
+   QUITTANCE_DATABASE_URL="postgres://quittance_app:PASSWORD@localhost:5432/quittance?sslmode=disable"
+   ```
+
+   `/etc/quittance/migrate.env`:
+
+   ```sh
+   QUITTANCE_MIGRATE_DATABASE_URL="postgres://quittance_owner:PASSWORD@localhost:5432/quittance?sslmode=disable"
+   ```
+
+5. Apply the migrations:
+
+   ```sh
+   sudo sh -c 'set -a; . /etc/quittance/migrate.env; set +a; exec /usr/local/bin/quittance migrate'
+   ```
+
+6. Run the server under a process manager. An example for systemd, `/etc/systemd/system/quittance.service`:
+
+   ```ini
+   [Unit]
+   Description=Quittance
+   Wants=network-online.target
+   After=network-online.target postgresql.service
+
+   [Service]
+   User=quittance
+   EnvironmentFile=/etc/quittance/server.env
+   ExecStart=/usr/local/bin/quittance server
+   Restart=always
+   RestartSec=5
+   # The server lets requests finish for up to 20 seconds.
+   TimeoutStopSec=30
+   NoNewPrivileges=true
+   CapabilityBoundingSet=
+   ProtectSystem=strict
+   ProtectHome=true
+   PrivateTmp=true
+   PrivateDevices=true
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now quittance
+   curl http://127.0.0.1:8080/readyz
+   ```
+
+## Configuration
+
+Environment variables are the only configuration. `.env.example` in the root of the repository documents every
+variable that the program reads, with its default. The program does not read that file.
+
+`deploy/.env` is something else: it holds the settings of the compose file, documented in
+`deploy/.env.example`. The compose file builds the connection URLs from it. To pass another variable to the
+server, add it under `environment` of the `server` service.
+
+The specification names more variables, among them `QUITTANCE_MASTER_KEY`, `QUITTANCE_SETUP_TOKEN` and
+`QUITTANCE_TRUSTED_PROXIES`. They belong to features that are not yet built and have no effect today.
+
+## Reverse proxy and TLS
+
+The server speaks plain HTTP and both installations bind it to `127.0.0.1`. Do not publish that port to a
+network. With containers the binding protects the port only on Docker Engine 28.0.0 or later. Let a reverse proxy on the same machine accept HTTPS and pass requests on.
+
+**HTTPS will be required, not optional.** Sign-in is not yet built, but its design is fixed: the session cookie
+is named `__Host-quittance_session` and has the `Secure` attribute. Browsers store and send such a cookie only
+over HTTPS, so over plain HTTP nobody could stay signed in. (Some browsers make an exception for `localhost`.)
+Without TLS, passwords and session tokens would also be readable on the network.
+
+In production mode the server already sends `Strict-Transport-Security` for one year. After a browser has seen
+it over HTTPS, it refuses plain HTTP for that host name, so use a name that you intend to keep on HTTPS.
+
+What the proxy must do:
+
+- Redirect HTTP to HTTPS.
+- Pass the original `Host` header. The planned same-origin check for state-changing requests depends on it.
+- Serve Quittance at the root of its own host name, not below a path.
+- Keep the security headers that the server sets.
+- Set `X-Forwarded-For` to the address of the client and discard what the client sent. **The server does not
+  use this header yet**: `remote_addr` in its log is the address of the proxy. Keep an access log in the proxy.
+- Consider blocking `/readyz` from outside. It reveals which check failed, though not why.
+
+The server accepts bodies up to 1 MiB and ends requests that take longer than 30 seconds to arrive or 60
+seconds to answer.
+
+Caddy obtains the certificate, redirects and sets the headers by itself:
+
+```
+quittance.example.com {
+	respond /readyz 404
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx:
+
+```nginx
+server {
+    listen 80;
+    server_name quittance.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name quittance.example.com;
+    ssl_certificate     /etc/ssl/quittance/fullchain.pem;
+    ssl_certificate_key /etc/ssl/quittance/privkey.pem;
+
+    location = /readyz { return 404; }
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+A proxy that runs in a container cannot reach `127.0.0.1` of the host. Attach it to the Docker network
+`quittance_web` and use `http://server:8080`.
+
+## Upgrade
+
+Migrations only go forward: there is no command that undoes one. The way back is the backup, so make one
+first. The server is unavailable from the moment it is stopped until the migrations have finished.
+
+With containers, in `deploy`:
+
+1. Back up (below) and copy the file to another machine.
+2. Get the new source and read `CHANGELOG.md`. Compare `.env.example` with your `.env`.
+3. In `.env` set `QUITTANCE_IMAGE` to a new tag, for example `quittance:2027-01-15`, and `QUITTANCE_VERSION` to the
+   output of `git describe --tags --always --dirty`. The image of the old version then stays available.
+4. Build before stopping anything, then replace the server. `up` runs the migrations first:
+
+   ```sh
+   docker compose build
+   docker compose stop server
+   docker compose up --detach
+   ```
+
+5. Check `/readyz` and the version at `/api/v1/meta`.
+
+Without containers: back up, build the new binary, keep the old one under another name, stop the server, replace
+the binary, run `quittance migrate` with the new one, start the server, check `/readyz`.
+
+**To go back:** if the new version applied no migration, start the old one again. If it did, the old version
+reports `database has migration ..., which this version of quittance does not know` and never becomes ready:
+restore the backup and then start the old version. Everything recorded since the backup is lost.
+
+**PostgreSQL:** for a new 16.x version change the tag and the digest in `compose.yaml` and run
+`docker compose up --detach`. PostgreSQL 17 or later is not supported, and it cannot read the data directory of 16.
+
+## Backup and restore
+
+Back up with the PostgreSQL superuser. A dump made as `quittance_owner` will fail as soon as there are
+tables with tenant data, because row-level security applies to the owner too:
+`query would be affected by row-level security policy`.
+
+A dump of the database does not contain the roles or their passwords. Also keep a copy of `deploy/.env`, or of
+the files in `/etc/quittance`, in a place for secrets and apart from the dumps.
+
+### Back up
+
+With containers, in `deploy`, while the server is running:
+
+```sh
+umask 077
+mkdir -p ~/quittance-backups
+docker compose exec -T database pg_dump --username=postgres --format=custom quittance \
+  > ~/quittance-backups/"quittance-$(date -u +%Y%m%dT%H%M%SZ).dump"
+```
+
+Without containers:
+
+```sh
+umask 077
+mkdir -p ~/quittance-backups
+sudo -u postgres pg_dump --format=custom quittance \
+  > ~/quittance-backups/"quittance-$(date -u +%Y%m%dT%H%M%SZ).dump"
+```
+
+Check the exit status: a failed dump leaves an incomplete file. Copy the dump to another machine, and practise
+the restore. Nothing schedules backups for you. A dump will contain all data of every organisation, so
+protect it like the database. Never write one into the clone of the repository, where it could end up in a commit.
+
+### Restore
+
+This keeps the current database under another name until you have checked the result. With containers:
+
+```sh
+docker compose stop server
+docker compose exec -T database psql --username=postgres \
+  --command='alter database quittance rename to quittance_before_restore'
+docker compose run --rm bootstrap
+docker compose exec -T database pg_restore --username=postgres \
+  --exit-on-error --single-transaction --dbname=quittance \
+  < ~/quittance-backups/quittance-20261224T120000Z.dump
+docker compose up --detach
+```
+
+`bootstrap` creates an empty database with the right owner and privileges. `up` applies migrations that are
+newer than the backup. On a new machine skip the `rename`, and start with `docker compose up --detach database`.
+
+Without containers, stop the server, rename the database, repeat only the last three statements of the SQL in
+`docs/deployment/database.md` (`create database`, `revoke`, `grant`), run `pg_restore` as `postgres` with the same options,
+run `quittance migrate`, and start the server.
+
+After checking `/readyz` and the data, delete the old copy:
+
+```sh
+docker compose exec -T database psql --username=postgres --command='drop database quittance_before_restore'
+```
+
+## Remove
+
+`docker compose down` removes the containers and keeps the data. `docker compose down --volumes` also **deletes the
+database for good**. Both act on the project whose name `docker compose config | grep '^name:'`
+prints, in whichever clone you run them: in a second clone without its own `COMPOSE_PROJECT_NAME` that is the first
+installation.

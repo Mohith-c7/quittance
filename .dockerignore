@@ -1,0 +1,27 @@
+# Everything is left out of the build context except what the build reads, so that a new file, such as a
+# secret or a cache, cannot get into an image by accident.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!pkg
+!web
+
+# Inside those directories: dependencies, build output, local configuration, tests and their data.
+**/node_modules
+web/dist
+web/coverage
+web/playwright-report
+web/test-results
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*_test.go
+**/testdata
+internal/testutil
+web/src/test
+**/*.test.ts
+**/*.test.tsx
