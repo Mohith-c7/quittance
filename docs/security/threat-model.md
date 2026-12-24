@@ -43,24 +43,27 @@ A control without a named test is a claim, not a control. The "Test" column is f
 
 | # | Threat | Control | Test |
 |---|---|---|---|
-| A1 | First visitor to a fresh install becomes admin | One-time setup token from the server log; setup disabled once an organisation exists | planned: phase 1 |
-| A2 | Password guessing, credential stuffing | Argon2id; rate limits per IP and per account; client IP only from trusted proxies | planned: phase 1 |
-| A3 | Session theft or fixation | 256-bit tokens stored hashed; `__Host-` cookie, HttpOnly, Secure, SameSite=Lax; new token at sign-in; idle and absolute expiry; revoke on password or role change | planned: phase 1 |
-| A4 | CSRF | Per-session secret in `X-CSRF-Token`, constant-time compare, same-origin check; API keys never mixed with cookies | planned: phase 1 |
-| A5 | Privilege escalation by role | One declared permission per handler; central role table; matrix test over every endpoint, role, organisation and credential type | planned: phase 1, extended each phase |
-| A6 | Injection (SQL, header, log) | Parameterised queries only; strict JSON decoding; structured logging | planned: each phase |
+| A1 | First visitor to a fresh install becomes admin | One-time setup token from the server log; setup disabled once an organisation exists; attempts limited per IP | `TestSetup`, `TestConcurrentSetupCreatesOneOrganization`, `TestServerPrintsTheSetupTokenOnlyUntilSetup`, `TestChosenSetupTokenIsUsedAndNotLogged`, `TestSignInIsRateLimited` |
+| A2 | Password guessing, credential stuffing | Argon2id; rate limits per IP and per account; client IP only from trusted proxies; the answer does not reveal whether an account exists | `TestHashAndVerify`, `TestProductionHashParamsMeetTheMinimum`, `TestVerifyWithoutAnAccountCostsTheSame`, `TestSignInFailuresLookAlike`, `TestSignInIsRateLimited`, `TestLimiter`, `TestLimiterMemoryIsBounded`, `TestClientIP` |
+| A3 | Session theft or fixation | 256-bit tokens stored hashed; `__Host-` cookie, HttpOnly, Secure, SameSite=Lax; new token at sign-in; idle and absolute expiry; revoke on password or role change | `TestTokens`, `TestSessionCookieAttributes`, `TestSignInReplacesTheSession`, `TestSessionExpiry`, `TestChangePassword`, `TestMembers`, `TestLockUserDetectsAChangedPassword` |
+| A4 | CSRF | Per-session secret in `X-CSRF-Token`, constant-time compare, same-origin check; API keys never mixed with cookies | `TestCrossSiteRequestsAreRejected`, `TestAPIKeys` |
+| A5 | Privilege escalation by role | One declared permission per handler; central role table; matrix test over every endpoint, role, organisation and credential type | `TestAuthorizationMatrix` (extended each phase), `TestEveryRouteDeclaresItsAccess`, `TestRoutesRejectMissingDeclarations`, `TestPermissionTable`, `TestAPIKeyNeverHoldsASessionOnlyPermission`, `TestPermissionsDocumentIsCurrent`, `TestTemporaryPasswordMustBeReplaced`, `TestLastAdminCannotBeRemoved`, `TestAdminsCannotRemoveEachOtherAtTheSameTime` |
+| A6 | Injection (SQL, header, log) | Parameterised queries only; strict JSON decoding; structured logging; no secrets in logs or audit events | Phase 1: `TestDecodeJSON`, `TestValidatorText`, `TestValidEmail`, `TestNoSecretsInAuditEventsOrLogs`; then each phase |
 | A7 | XSS through target-controlled or finding-controlled strings (titles, headers, hostnames) | React escaping only, no raw HTML rendering; strict Content-Security-Policy with no inline script; pack downloads as attachments with `nosniff` | Phase 0 (CSP, headers): `TestWebAppPolicyForbidsInlineAndForeignCode`, `TestEmbeddedWebApp`, `TestSecurityHeaders`; then each phase |
 | A8 | Oversized or malformed input exhausting the server | Body size limits, upload byte and line caps, bounded pagination, quotas | Phase 0 (limits): `TestLimitBody`, `TestOversizedBodyIsRejectedByTheServer`, `TestOversizedBodyIsNotParsedAsAnotherRequest`, `TestReadyzRunsOneSetOfChecksAtATime`; planned: phase 4 (uploads) |
 | A9 | Error messages leaking internals | problem+json with stable codes; no stack traces, SQL, or paths in responses | `TestPanicBecomesOpaque500`, `TestUnencodableResponseBecomes500`, `TestReadyz`, `TestErrorsDoNotRevealTheDatabaseURL`, `TestDatabaseURLErrorsDoNotLeakTheValue` |
+| A10 | An admin of one organisation makes or uses the account of a person in another, to get into that organisation or to disturb the person (boundary 6) | Adding an existing account needs an operator; the origin of an account that somebody else made must be confirmed; none with a temporary password; no password reset in the API | `TestAuditAccountMadeInOneOrganisationDoesNotOpenAnother`, `TestAuditAdminCannotEndSessionsInAnotherOrganisation`, `TestAddingAnExistingAccount`, `TestAddressCanBeFreed`, `TestResetPasswordCommand`, `TestAuthorizationMatrix` |
+| A11 | Someone whose access has ended goes on with an API key they created | Locking a person out of the installation stops their keys; the admin who disables or demotes a member sees how many remain (accepted risk 12) | `TestKeysOfPeopleWhoLeave` |
+| A12 | Guessing passwords or the setup token goes unnoticed | Every admitted failure is an audit event, and the first refusal after each admitted attempt | `TestRefusedAttemptsAreInTheAuditLog`, `TestLimiterAnnouncesRefusalsOnce`, `TestWrongCurrentPasswordIsInTheAuditLog` |
 
 ### Boundary 2 — database
 
 | # | Threat | Control | Test |
 |---|---|---|---|
-| D1 | A missing `WHERE org_id` leaks another tenant's rows | Forced row-level security under a non-privileged runtime role, in addition to application filtering | Phase 0 (mechanism): `TestRowLevelSecurityFiltersWithoutAnOrgFilter`, `TestNoOrganisationMeansNoRows`, `TestTenantDeleteAndMoveStayInsideTheOrganisation`; planned: phase 1 (all tenant tables) |
+| D1 | A missing `WHERE org_id` leaks another tenant's rows | Forced row-level security under a non-privileged runtime role, in addition to application filtering | Phase 0 (mechanism): `TestRowLevelSecurityFiltersWithoutAnOrgFilter`, `TestNoOrganisationMeansNoRows`, `TestTenantDeleteAndMoveStayInsideTheOrganisation`. Phase 1 (every tenant table; a new one without coverage fails): `TestEveryTableIsGlobalOrIsolated`, `TestTenantTablesReturnNoForeignRowsWithoutAFilter`, `TestTenantTablesReturnNoRowsWithoutAnOrganization`, `TestTenantTablesHideRowsFromTheNextUserOfAConnection`, `TestLookupFunctionsAreNarrow`, `TestRuntimeRoleHasOnlyTheNeededPrivileges` |
 | D2 | RLS silently bypassed because the server connects as owner or superuser | Separate owner and runtime roles; server refuses to start with a privileged role; tests run as the runtime role | `TestCheckRuntimeRole`, `TestCheckRuntimeRoleFindsIndirectPrivileges`, `TestCheckRuntimeRoleIgnoresStartUpDisguises`, `TestServerRefusesPrivilegedRoles`, `TestPrivilegeCheckCannotBeDisabledInProductionBinaries`, `TestHarnessConnectsAsTheRuntimeRole` |
 | D3 | Tenant context leaking across pooled connections | Transaction-local `set_config` in every transaction, with or without an organisation; no database connection opened outside `store` (build-failing test) | `TestTenantTxSetsContextForTheTransactionOnly`, `TestReusedConnectionSeesNothingOfThePreviousOrganisation`, `TestStaleSessionContextIsIgnored`, `TestConcurrentTenantsNeverSeeEachOther`, `TestRowsDoNotRevealTheConnection`, `TestModuleBoundaries`, `TestBoundaryRulesDetectViolations` |
-| D4 | Ledger or audit rows altered or removed through the application's connection | INSERT and SELECT only for the runtime role; row triggers; truncate trigger; gapless `seq` | planned: phase 2 |
+| D4 | Ledger or audit rows altered or removed through the application's connection | INSERT and SELECT only for the runtime role; row triggers; truncate trigger; gapless `seq` | Phase 1 (audit events): `TestAuditEventsAreAppendOnly`; planned: phase 2 (ledger) |
 | D5 | Database compromise reveals secrets | Ledger private keys and connector secrets encrypted under a master key held outside the database, with row-bound associated data; credentials stored as hashes | planned: phase 2, phase 6 |
 | D6 | An edited migration diverges environments | Forward-only runner with checksums and an advisory lock | `TestMigrateAndCheckMigrations`, `TestFailedMigrationLeavesTheLastCompleteVersion`, `TestMigrateWaitsForTheLockAndHonoursTheContext` |
 | D7 | Credentials and tenant data read or changed between the server and a database on another machine | `sslmode=verify-full` documented; a warning in the log in production if the connection can be unencrypted or the certificate is not verified. The operator decides, so this is not enforced | `TestTransportWarning`, `TestProductionWarnsAboutUnprotectedDatabaseConnections` |
@@ -116,16 +119,29 @@ A control without a named test is a claim, not a control. The "Test" column is f
    regenerate history. External checkpoints limit this from the moment they are shared.
 2. **Timestamps are self-asserted.**
 3. **No user-level non-repudiation.** People's statements are attested by the server.
-4. **An admin can defeat four-eyes** by creating a second user; this is visible on the ledger.
+4. **An admin can defeat four-eyes** by creating a second user. This is visible in the append-only audit log, which
+   the server's database role cannot change. It is not on the signed ledger, so an operator who controls the
+   database can hide it, and an evidence pack does not show it.
 5. **Self-operated vantage points are not independent** of the audited organisation.
 6. **Rate limits are per process.**
 7. **Availability:** no protection against a flood from the internet beyond body limits and rate limits;
    a reverse proxy is expected in production.
 8. **Anonymous clients can read build information.** `GET /api/v1/meta` returns the version, the Go version and,
    if the build recorded them, the commit, its time and whether the source was modified. This helps an attacker
-   match an installation to known vulnerabilities. It is accepted in phase 0, where the status page is the only
-   page and there is no sign-in to put it behind. Phase 1 adds authentication and must decide again whether
-   anonymous clients get more than `version`.
+   match an installation to known vulnerabilities. Phase 1 decided again and kept it (ADR 0004): the version alone
+   identifies the release, and with it the source and the Go version.
+9. **Someone can keep an account from signing in** by using up its rate limit with wrong passwords (ten attempts,
+   then one every 30 seconds). Sessions that exist continue to work.
+10. **An admin can learn whether an email address has an account** in the installation by trying to create one, but not in
+    which organisations. An operator also learns who created it, when and in which organisation.
+11. **An admin can end all sessions of a member who also belongs to another organisation**, by changing their role or
+    disabling them, as often as they like. The other organisation's audit log does not say why. Only an operator can
+    bring a person into a second organisation. ADR 0004 section 3 has the alternative.
+12. **An API key outlives the membership of its creator** until an admin revokes it.
+13. **An admin can take the address of someone who has no account yet** by creating one for it. The operator sees who
+    did it, and can free the address in the database.
+14. **The confirmation of an account relies on the operator's judgement.** An operator who confirms without asking the
+    person gives the role to whoever controls the account.
 
 ## 6. Out of scope
 

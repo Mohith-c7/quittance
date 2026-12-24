@@ -16,8 +16,9 @@ Revision 2 (2026-12-24): restructured as a walking skeleton with a cut line afte
 6. Pull request, CI green, merge to `main`, update `PROJECT_STATUS.md` and `CHANGELOG.md`.
 
 Rules: never a broken `main`, no force-push, no skipped or weakened tests, no fake functionality.
-Implementation agents run on Opus; research and planning on Fable (owner's instruction). At most two
-agents at a time when builds or tests are running. Agents do not commit; the orchestrator commits after the gate.
+All build agents run on Opus; research on Fable (owner's instruction). Independent tracks run in parallel,
+each in its own Git worktree, within the machine's memory; only one track at a time runs database or
+browser tests. Agents do not commit; the orchestrator commits after the gate.
 
 ## Cut line
 

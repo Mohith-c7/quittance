@@ -14,6 +14,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 
+	"github.com/Mohith-c7/quittance/internal/auth"
+	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
@@ -48,9 +50,17 @@ func validateResponse(doc *openapi3.T, method, path string, status int, header h
 	})
 }
 
+// routesWithoutDatabase returns the real route table, of which only the routes that need no data work.
+func routesWithoutDatabase() *auth.Routes {
+	return newRoutes(services{
+		clock: clock.Real{}, logger: slog.New(slog.DiscardHandler),
+		hasher: auth.NewHasher(auth.HashParams{MemoryKiB: 64, Iterations: 1, Parallelism: 1}),
+	})
+}
+
 // Building the table panics if two patterns conflict, so this test finds conflicts before a release does.
 func TestRouteTableMatchesTheContract(t *testing.T) {
-	routes := newRouter(slog.New(slog.DiscardHandler), nil).Patterns()
+	routes := routesWithoutDatabase().Router().Patterns()
 	var documented []string
 	for path, item := range loadContract(t).Paths.Map() {
 		for method := range item.Operations() {
@@ -68,7 +78,7 @@ func TestResponsesMatchTheContract(t *testing.T) {
 	doc, db := loadContract(t), testutil.NewDB(t)
 	s := startServer(t, db.RuntimeURL)
 
-	check := func(method, target, operationPath string, wantStatus int) {
+	check := func(method, target, operationPath string, wantStatus int) http.Header {
 		t.Helper()
 		// The problem responses to unsupported methods and unknown paths are checked against the
 		// "default" response of a documented GET operation.
@@ -91,13 +101,24 @@ func TestResponsesMatchTheContract(t *testing.T) {
 		if err := validateResponse(doc, http.MethodGet, operationPath, res.StatusCode, res.Header, body); err != nil {
 			t.Errorf("%s %s: %v\nbody: %s", method, target, err, body)
 		}
-		if wantStatus == http.StatusMethodNotAllowed && res.Header.Get("Allow") != "GET, HEAD" {
-			t.Errorf("%s %s: Allow = %q", method, target, res.Header.Get("Allow"))
-		}
+		return res.Header
 	}
-	for path := range doc.Paths.Map() {
+	for _, path := range []string{"/healthz", "/readyz", "/api/v1/meta", "/api/v1/setup/status"} {
 		check(http.MethodGet, path, path, http.StatusOK)
-		check(http.MethodPost, path, path, http.StatusMethodNotAllowed)
+	}
+	// No operation uses TRACE. The answer must name exactly the documented methods, for every path.
+	for path, item := range doc.Paths.Map() {
+		var want []string
+		for method := range item.Operations() {
+			if want = append(want, method); method == http.MethodGet {
+				want = append(want, http.MethodHead)
+			}
+		}
+		slices.Sort(want)
+		header := check(http.MethodTrace, path, "/api/v1/meta", http.StatusMethodNotAllowed)
+		if got := header.Get("Allow"); got != strings.Join(want, ", ") {
+			t.Errorf("%s: Allow = %q, want %q", path, got, want)
+		}
 	}
 	check(http.MethodGet, "/api/v1/unknown", "/api/v1/meta", http.StatusNotFound)
 	check(http.MethodGet, "/vantage/v1/unknown", "/api/v1/meta", http.StatusNotFound)

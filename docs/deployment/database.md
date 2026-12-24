@@ -49,6 +49,8 @@ QUITTANCE_MIGRATE_DATABASE_URL='postgres://quittance_owner:...@db.example:5432/q
 
 - Run it before starting a new version of the server. Running it again changes nothing.
 - Migrations only go forward. Back up the database first; to undo an upgrade, restore the backup.
+- `pg_dump` must run as a superuser or a role with `BYPASSRLS`. Row-level security applies to `quittance_owner` as well,
+  so a dump by that role fails.
 - Only one run works at a time; others wait for it.
 - Each migration is applied completely or not at all.
 - `schema_migrations` stores a SHA-256 checksum of each applied file. The command fails if an applied
@@ -73,6 +75,57 @@ At start the server examines its role and refuses to run if the role, or any rol
 `GET /readyz` repeats this check, and also verifies that the database answers and that exactly the expected
 migrations are applied. It returns `503` with the name of the failed check; the reason is in the log.
 
+## First-run setup
+
+While there is no organisation the server logs a one-time token at every start (`setup_token`), or uses
+`QUITTANCE_SETUP_TOKEN`. `POST /api/v1/setup` with the token creates the first organisation and its admin, who is
+also the operator of the installation. This works once.
+
+## Reset a lost password
+
+An admin cannot reset passwords, because a person's account may also belong to other organisations. Run this on the
+host, with the environment of the server:
+
+```sh
+quittance reset-password person@example.com
+```
+
+It prints a new temporary password, which must be replaced at the first sign-in, and ends all sessions of the person. The
+audit log of the organisation that the person signs in to shows `user.password_reset`. This is also the way
+back in for the only admin, and for someone whose temporary password was lost before they used it.
+
+## Tasks that have no endpoint
+
+Run these as a superuser; row-level security hides the rows from `quittance_owner`.
+
+Lock a person out of the whole installation. An admin can only disable them in one organisation. The sessions end at
+once, and the API keys that the person created stop working in every organisation.
+
+```sql
+update users set disabled_at = now() where lower(email) = lower('person@example.com');
+delete from sessions where user_id = (select id from users where lower(email) = lower('person@example.com'));
+```
+
+Free an address that belongs to an account of somebody else. Any admin can create an account for an address, and nobody
+proves that it is theirs. This locks that account and gives it another address, so that a new one can be created:
+
+```sql
+update users set email = 'freed-' || id || '@invalid', disabled_at = now() where lower(email) = lower('person@example.com');
+delete from sessions where user_id in (select id from users where disabled_at is not null);
+```
+
+Read the audit events that belong to no organisation, such as failed sign-ins for unknown addresses and wrong setup tokens:
+
+```sql
+select occurred_at, action, details, client_ip from audit_events where org_id is null order by occurred_at desc;
+```
+
+## Privileges of the server's role
+
+The migrations grant `quittance_runtime` only what the server uses, for some tables per column. It cannot change who is
+an operator, delete users or organisations, or change or delete audit events. `audit_events` also has triggers that
+reject UPDATE, DELETE and TRUNCATE by any role, so that nobody changes it by mistake; its owner could remove them.
+
 ## Connection URLs
 
 Use the `postgres://` form and percent-encode special characters in the password. When the database is on
@@ -87,7 +140,7 @@ The server and the migration command never print these URLs.
 
 - `quittance dev` exists only in binaries built with the `dev` tag:
   `. scripts/env.sh && go run -tags dev ./cmd/quittance dev`. Stop it with Ctrl+C. Its data stays in
-  `.cache/embedded-postgres/dev`; delete that directory to start afresh.
+  `.cache/embedded-postgres/dev`, or in `QUITTANCE_DEV_DIR`; delete that directory to start afresh.
 - The first start downloads PostgreSQL from the GitHub releases of `theseus-rs/postgresql-binaries` and
   verifies the SHA-256 checksum that the embedded-postgres Go module contains. It also compiles the small
   supervisor program of that module, so the `go` command must be available and the working directory must be

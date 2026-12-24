@@ -20,7 +20,10 @@ import (
 	"github.com/Mohith-c7/quittance/internal/testutil/localpg"
 )
 
-const allowPrivilegedRoleVar = "QUITTANCE_DEV_ALLOW_PRIVILEGED_ROLE"
+const (
+	allowPrivilegedRoleVar = "QUITTANCE_DEV_ALLOW_PRIVILEGED_ROLE"
+	devDirVar              = "QUITTANCE_DEV_DIR"
+)
 
 func allowPrivilegedRole(getenv config.Getenv) bool { return getenv(allowPrivilegedRoleVar) == "true" }
 
@@ -33,7 +36,11 @@ func devCommand(ctx context.Context, getenv config.Getenv, stdout io.Writer) err
 	if err != nil {
 		return err
 	}
-	return runDev(ctx, getenv, stdout, cacheDir, filepath.Join(cacheDir, "dev"))
+	devDir := getenv(devDirVar)
+	if devDir == "" {
+		devDir = filepath.Join(cacheDir, "dev")
+	}
+	return runDev(ctx, getenv, stdout, cacheDir, devDir)
 }
 
 // runDev keeps the database in devDir and shares the programs in cacheDir with the tests. It ignores the
@@ -45,6 +52,10 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	}
 	common.Environment = config.Development
 	addr, err := config.LoadListenAddr(getenv)
+	if err != nil {
+		return err
+	}
+	access, err := config.LoadAccess(getenv)
 	if err != nil {
 		return err
 	}
@@ -87,7 +98,7 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	if err != nil {
 		return err
 	}
-	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL)}, logger, false)
+	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), Access: access}, logger, false)
 }
 
 // superuserPassword returns the password the development database was created with. It is generated once

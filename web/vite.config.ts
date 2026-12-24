@@ -12,7 +12,8 @@ export default defineConfig({
   },
   // `pnpm dev` serves the page itself and passes API requests to a running Quittance server.
   server: {
-    proxy: { "/api": server, "/healthz": server, "/readyz": server },
+    // "/api/" with its slash: /api-keys is a page of the application.
+    proxy: { "/api/": server, "/healthz": server, "/readyz": server },
   },
   test: {
     environment: "jsdom",
