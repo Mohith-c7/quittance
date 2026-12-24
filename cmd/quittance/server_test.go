@@ -48,8 +48,16 @@ type runningServer struct {
 // startServer runs the real `server` command on a random port.
 func startServer(t *testing.T, databaseURL string) *runningServer {
 	t.Helper()
+	return startServerWith(t, map[string]string{config.DatabaseURLVar: databaseURL})
+}
+
+func startServerWith(t *testing.T, env map[string]string) *runningServer {
+	t.Helper()
 	getenv := func(name string) string {
-		return map[string]string{config.DatabaseURLVar: databaseURL, config.ListenAddrVar: "127.0.0.1:0"}[name]
+		if name == config.ListenAddrVar {
+			return "127.0.0.1:0"
+		}
+		return env[name]
 	}
 	return startCommand(t, 30*time.Second, func(ctx context.Context, stdout io.Writer) error {
 		return serverCommand(ctx, getenv, stdout)

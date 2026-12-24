@@ -15,6 +15,10 @@ const (
 	CodeBodyTooLarge     = "body_too_large"
 	CodeInternal         = "internal_error"
 	CodeWebAppNotBuilt   = "web_app_not_built"
+
+	CodeUnsupportedMediaType = "unsupported_media_type"
+	CodeInvalidJSON          = "invalid_json"
+	CodeValidationFailed     = "validation_failed"
 )
 
 const (
@@ -31,11 +35,23 @@ type Problem struct {
 	Code      string `json:"code"`
 	Detail    string `json:"detail,omitempty"`
 	RequestID string `json:"requestId,omitempty"`
+	// Errors lists what is wrong with each field when the code is validation_failed.
+	Errors []FieldError `json:"errors,omitempty"`
+}
+
+// FieldError says what is wrong with one member of the request body or one query parameter.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
 }
 
 // WriteProblem writes a problem document. detail is shown to the client, so it must never contain the
 // text of an internal error; log that instead.
 func WriteProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string) {
+	writeProblem(w, r, status, code, detail, nil)
+}
+
+func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string, fields []FieldError) {
 	writeJSON(w, status, contentTypeProblem, Problem{
 		Type:      "about:blank",
 		Title:     http.StatusText(status),
@@ -43,6 +59,7 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, status int, code, deta
 		Code:      code,
 		Detail:    detail,
 		RequestID: RequestID(r.Context()),
+		Errors:    fields,
 	})
 }
 

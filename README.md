@@ -44,8 +44,10 @@ Build the web application, then start everything:
 go run -tags dev ./cmd/quittance dev
 ```
 
-Open <http://127.0.0.1:8080>. The page shows the version of the server and whether it is ready. Stop the
-server with Ctrl+C. `QUITTANCE_LISTEN_ADDR` changes the address.
+Open <http://127.0.0.1:8080>. The first time it asks for the setup token, which the server has written to its log
+as `setup_token`. The setup creates the first organisation and its admin; then sign in. Stop the server with
+Ctrl+C. `QUITTANCE_LISTEN_ADDR` changes the address. The database stays in `.cache/embedded-postgres/dev`; delete that
+directory to begin with an empty installation, or set `QUITTANCE_DEV_DIR` to use another one.
 
 The web application is embedded when the Go binary is compiled, so run `pnpm build` before `go build` or
 `go run`, and again after a change. A binary compiled without it works, but answers `/` with a `503` that says
@@ -53,7 +55,8 @@ so.
 
 To work on the web application with live reload, keep `quittance dev` running and start Vite in a second
 shell. It passes API requests to port 8080. The Content-Security-Policy applies only to pages from the Go
-server, so check the built application too.
+server, so check the built application too. The policy blocks `<style>` elements that a library adds, among
+them those of the Radix `Dialog.Overlay` and of modal menus; `web/src/ui` does without both.
 
 ```sh
 (cd web && pnpm dev)
@@ -65,7 +68,18 @@ After changing `docs/api/openapi.yaml`, regenerate the API types:
 (cd web && pnpm gen:api)
 ```
 
-Run the full gate before proposing a change. It stops at the first failure and works from any directory:
+The end-to-end journey runs in Chromium against a real server with an empty database. The script builds what it
+tests, and stops and removes everything it started. It downloads the browser the first time:
+
+```sh
+bash scripts/e2e.sh
+```
+
+After a failure `web/test-results` contains a trace of it. CI runs the same journey with the production binary and a
+PostgreSQL server; the head of the script says how to do that locally.
+
+Run the full gate before proposing a change. It ends with that journey, stops at the first failure and works from any
+directory:
 
 ```sh
 bash scripts/check.sh

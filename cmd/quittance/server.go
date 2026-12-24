@@ -10,10 +10,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Mohith-c7/quittance/internal/audit"
+	"github.com/Mohith-c7/quittance/internal/auth"
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
 	"github.com/Mohith-c7/quittance/internal/httpx"
 	"github.com/Mohith-c7/quittance/internal/store"
+	"github.com/Mohith-c7/quittance/internal/tenancy"
 	"github.com/Mohith-c7/quittance/web"
 )
 
@@ -60,16 +63,28 @@ func runServer(ctx context.Context, cfg config.Server, logger *slog.Logger, allo
 	if err != nil {
 		return fmt.Errorf("web application: %w", err)
 	}
-	router := newRouter(logger, []httpx.ReadinessCheck{
-		{Name: "database", Check: st.Ping},
-		{Name: "migrations", Check: st.CheckMigrations},
-		{Name: "role", Check: checkRole},
-	})
+	setupToken, err := prepareSetup(startCtx, st, cfg.SetupToken.Reveal(), logger)
+	if err != nil {
+		return err
+	}
+	router := newRoutes(services{
+		store: st, clock: clock.Real{}, logger: logger, cfg: cfg,
+		hasher: auth.NewHasher(auth.ProductionHashParams), setupToken: setupToken,
+		ready: []httpx.ReadinessCheck{
+			{Name: "database", Check: st.Ping},
+			{Name: "migrations", Check: st.CheckMigrations},
+			{Name: "role", Check: checkRole},
+		},
+	}).Router()
 	router.SetFallback(webApp)
 	handler := newHandler(cfg, logger, clock.Real{}, router)
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
+	}
+	if host, _, err := net.SplitHostPort(cfg.ListenAddr); cfg.Environment == config.Development &&
+		(err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback())) {
+		logger.Warn("development mode is reachable from other machines; its session cookies are sent without encryption")
 	}
 	logger.Info("server started", "addr", ln.Addr().String(), "environment", string(cfg.Environment), "version", buildInfo().Version)
 	return serve(ctx, ln, handler, logger)
@@ -91,15 +106,55 @@ func newHandler(cfg config.Server, logger *slog.Logger, clk clock.Clock, router 
 		Clock:        clk,
 		MaxBodyBytes: httpx.DefaultMaxBodyBytes,
 		HSTS:         cfg.Environment == config.Production,
+
+		TrustedProxies: cfg.TrustedProxies,
 	})
 }
 
-// newRouter builds the complete route table of the API.
-func newRouter(logger *slog.Logger, ready []httpx.ReadinessCheck) *httpx.Router {
-	rt := httpx.NewRouter()
-	rt.Handle("GET /healthz", httpx.Healthz())
-	rt.Handle("GET /readyz", httpx.Readyz(logger, readinessTimeout, ready...))
-	rt.Handle("GET /api/v1/meta", httpx.Meta(buildInfo()))
+// prepareSetup returns the token that authorises the set-up of a new installation, or "" if it has been set
+// up. A generated token is logged, since only someone who can read the log may set the installation up. It
+// is not stored: after a restart without set-up there is another one.
+func prepareSetup(ctx context.Context, st *store.Store, chosen string, logger *slog.Logger) (string, error) {
+	needed, err := tenancy.SetupNeeded(ctx, st)
+	if err != nil || !needed {
+		return "", err
+	}
+	if chosen != "" {
+		logger.Warn("this installation has not been set up; use the token from " + config.SetupTokenVar)
+		return chosen, nil
+	}
+	token := auth.NewToken()
+	logger.Warn("this installation has not been set up; use this one-time token", "setup_token", token)
+	return token, nil
+}
+
+// services is what the handlers need.
+type services struct {
+	store      *store.Store
+	clock      clock.Clock
+	logger     *slog.Logger
+	cfg        config.Server
+	hasher     *auth.Hasher
+	setupToken string
+	ready      []httpx.ReadinessCheck
+}
+
+// newRoutes builds the complete route table of the API.
+func newRoutes(s services) *auth.Routes {
+	access := auth.New(auth.Options{
+		Store: s.store, Clock: s.clock, Logger: s.logger, Hasher: s.hasher,
+		IdleTimeout: s.cfg.SessionIdleTimeout, AbsoluteTimeout: s.cfg.SessionAbsoluteTimeout,
+		InsecureCookies: s.cfg.Environment == config.Development,
+	})
+	rt := access.NewRoutes()
+	rt.Handle("GET /healthz", auth.Public(), httpx.Healthz())
+	rt.Handle("GET /readyz", auth.Public(), httpx.Readyz(s.logger, readinessTimeout, s.ready...))
+	rt.Handle("GET /api/v1/meta", auth.Public(), httpx.Meta(buildInfo()))
+	access.Register(rt)
+	tenancy.New(tenancy.Options{
+		Store: s.store, Clock: s.clock, Logger: s.logger, Hasher: s.hasher, SetupToken: s.setupToken,
+	}).Register(rt)
+	rt.Handle("GET /api/v1/audit-events", auth.Require(auth.AuditRead), audit.ListHandler(s.store, s.logger, auth.OrgFrom))
 	return rt
 }
 

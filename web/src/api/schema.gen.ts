@@ -61,6 +61,248 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether setup is needed
+         * @description Says only whether this installation still has to be set up.
+         */
+        get: operations["getSetupStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set up a new installation
+         * @description Creates the first organisation and a user who is its admin and the operator of the installation. Works exactly once: afterwards the answer is always `409` `setup_already_completed`. A wrong token gets `403` `setup_token_invalid`. Attempts are limited per client address (`429` `rate_limited`).
+         */
+        post: operations["completeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current session
+         * @description Describes the signed-in person, what they may do, and the token that requests with side effects need.
+         */
+        get: operations["getSession"];
+        put?: never;
+        /**
+         * Sign in
+         * @description Creates a session and sets its cookie. A wrong password, an unknown address and a disabled account all get the same `401` `invalid_credentials`. Attempts are limited per client address and per account (`429` `rate_limited`).
+         */
+        post: operations["signIn"];
+        /**
+         * Sign out
+         * @description Ends the current session and removes its cookie.
+         */
+        delete: operations["signOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch the active organisation
+         * @description Makes another organisation of the signed-in person the one that later requests act in. An organisation that does not exist, or in which the person has no active membership, gets `404` `organization_unavailable`.
+         */
+        put: operations["switchOrganization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the own password
+         * @description Ends every session of the person, on all devices, and starts a new one with a new cookie and `csrfToken`. A wrong current password gets `403` `current_password_incorrect` and is recorded in the audit log. Attempts are limited (`429` `rate_limited`).
+         */
+        put: operations["changePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List members
+         * @description The members of the active organisation, disabled ones included, the oldest first. Needs `member.read`.
+         */
+        get: operations["listMembers"];
+        put?: never;
+        /**
+         * Add a member
+         * @description With `displayName` and `temporaryPassword` this creates a new user, who must change the password at the first sign-in; if the address has an account already the answer is `409` `user_exists`. Needs `member.manage`.
+         *
+         *     Without both it adds a person who has an account already, which also needs `member.add_existing` (otherwise `403` `forbidden`): an account does not prove whose address it has. If there is none the answer is `404` `user_not_found`. An account that still has a temporary password gets `409` `account_unused`. One that somebody other than the caller created gets `409` `account_unconfirmed`, with its origin in `detail`; having checked whose it is, repeat the request with `confirmAccount`. A person who is a member already, even a disabled one, gets `409` `member_exists`.
+         */
+        post: operations["createMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the role of a member, disable or enable them
+         * @description A new role and disabling end all sessions of the person, but API keys that they created keep working: `activeApiKeys` says how many. The membership is disabled, not the account: the person keeps access to other organisations. The last active admin can be neither demoted nor disabled (`409` `last_admin`). Needs `member.manage`.
+         */
+        patch: operations["updateMember"];
+        trace?: never;
+    };
+    "/api/v1/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List API keys
+         * @description The keys of the active organisation, revoked ones included, the newest first. Needs `api_key.read`.
+         */
+        get: operations["listApiKeys"];
+        put?: never;
+        /**
+         * Create an API key
+         * @description The answer is the only one that ever contains the secret. A key acts in this organisation with its role, but never holds a permission that is reserved for signed-in people. Needs `api_key.manage`.
+         */
+        post: operations["createApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/api-keys/{keyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an API key
+         * @description The key stops working at once and for good. Revoking it again changes nothing. Needs `api_key.manage`.
+         */
+        delete: operations["revokeApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List audit events
+         * @description Authentication and administration events of the active organisation, the newest first. Needs `audit.read`.
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List all organisations
+         * @description Every organisation of the installation, the oldest first. For operators.
+         */
+        get: operations["listOrganizations"];
+        put?: never;
+        /**
+         * Create an organisation
+         * @description The operator becomes its first admin. The active organisation does not change. A slug that is in use gets `409` `slug_taken`. For operators.
+         */
+        post: operations["createOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -97,6 +339,193 @@ export interface components {
             /** @description Whether the source had uncommitted changes. Absent if the build did not record it. */
             modified?: boolean;
         };
+        SetupStatus: {
+            setupNeeded: boolean;
+        };
+        SetupRequest: {
+            /** @description The one-time token from the server log, or the value of `QUITTANCE_SETUP_TOKEN`. */
+            setupToken: string;
+            organizationName: string;
+            organizationSlug: string;
+            email: string;
+            displayName: string;
+            /** Format: password */
+            password: string;
+        };
+        Organization: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateOrganizationRequest: {
+            name: string;
+            slug: string;
+        };
+        SignInRequest: {
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        SwitchOrganizationRequest: {
+            /** Format: uuid */
+            organizationId: string;
+        };
+        ChangePasswordRequest: {
+            /** Format: password */
+            currentPassword: string;
+            /** Format: password */
+            newPassword: string;
+        };
+        /** @enum {string} */
+        Role: "admin" | "approver" | "analyst" | "viewer";
+        /** @enum {string} */
+        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "action.approve" | "case.accept_risk" | "case.attest_closure";
+        /** @description An organisation and the role the person has in it. */
+        Membership: {
+            /**
+             * Format: uuid
+             * @description Id of the organisation.
+             */
+            id: string;
+            slug: string;
+            name: string;
+            role: components["schemas"]["Role"];
+        };
+        SessionUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            displayName: string;
+            isOperator: boolean;
+            /** @description If true, the person can do nothing until they have changed the password. */
+            mustChangePassword: boolean;
+        };
+        /** @description `activeOrganization` is absent for an operator who belongs to no organisation. */
+        Session: {
+            user: components["schemas"]["SessionUser"];
+            activeOrganization?: components["schemas"]["Membership"];
+            organizations: components["schemas"]["Membership"][];
+            permissions: components["schemas"]["Permission"][];
+            csrfToken: string;
+            /**
+             * Format: date-time
+             * @description When the session ends even if it is in use. It ends earlier if it is not used.
+             */
+            expiresAt: string;
+        };
+        Member: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            displayName: string;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Absent for an active member.
+             */
+            disabledAt?: string;
+            /** @description How many API keys of this organisation that the member created are active. They keep working when the member is disabled or gets another role. */
+            activeApiKeys: number;
+        };
+        /** @description Give both `displayName` and `temporaryPassword` for a new user, or neither for an existing one. */
+        CreateMemberRequest: {
+            email: string;
+            role: components["schemas"]["Role"];
+            displayName?: string;
+            /** Format: password */
+            temporaryPassword?: string;
+            /** @description Only for an existing account: the operator has checked that it belongs to this person. */
+            confirmAccount?: boolean;
+        };
+        UpdateMemberRequest: {
+            role?: components["schemas"]["Role"];
+            disabled?: boolean;
+        };
+        ApiKey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The start of the secret, to recognise the key by. */
+            prefix: string;
+            role: components["schemas"]["Role"];
+            createdBy: components["schemas"]["UserReference"];
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Accurate to about a minute. Absent if the key has never been used.
+             */
+            lastUsedAt?: string;
+            /**
+             * Format: date-time
+             * @description Absent for an active key.
+             */
+            revokedAt?: string;
+        };
+        UserReference: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+        };
+        CreateApiKeyRequest: {
+            name: string;
+            role: components["schemas"]["Role"];
+        };
+        CreatedApiKey: {
+            apiKey: components["schemas"]["ApiKey"];
+            /** @description Shown only now. */
+            secret: string;
+        };
+        /** @enum {string} */
+        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created";
+        /** @description `actor` is absent when nobody was signed in, as in a failed sign-in. */
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            action: components["schemas"]["AuditAction"];
+            actor?: components["schemas"]["UserReference"];
+            target?: {
+                /** @enum {string} */
+                type: "user" | "api_key" | "organization";
+                /** Format: uuid */
+                id: string;
+                /** @description Present for a user. */
+                email?: string;
+            };
+            details: {
+                [key: string]: string;
+            };
+            clientIp?: string;
+            /** @description The same id as in the server log. */
+            requestId?: string;
+        };
+        MemberList: {
+            items: components["schemas"]["Member"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        ApiKeyList: {
+            items: components["schemas"]["ApiKey"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        AuditEventList: {
+            items: components["schemas"]["AuditEvent"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        OrganizationList: {
+            items: components["schemas"]["Organization"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
         /** @description RFC 9457 problem document. */
         Problem: {
             /** @constant */
@@ -107,6 +536,12 @@ export interface components {
             code: string;
             detail?: string;
             requestId?: string;
+            /** @description What is wrong with the request, when the code is `validation_failed`. */
+            errors?: {
+                /** @description Member of the body or query parameter. */
+                field: string;
+                message: string;
+            }[];
         };
     };
     responses: {
@@ -121,9 +556,26 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description `csrfToken` of the current session. */
+        CsrfToken: string;
+        Limit: number;
+        /** @description `nextCursor` of the previous page. */
+        Cursor: string;
+        UserId: string;
+        KeyId: string;
+        AuditAction: components["schemas"]["AuditAction"];
+        /** @description Only events caused by this user. */
+        AuditActor: string;
+        /** @description Only events at or after this time. */
+        AuditFrom: string;
+        /** @description Only events before this time. */
+        AuditTo: string;
+    };
     requestBodies: never;
     headers: {
+        /** @description Sets or removes the session cookie. */
+        SessionCookie: string;
         /** @description Identifies the request in the server log. */
         RequestId: string;
     };
@@ -202,6 +654,440 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meta"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSetupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the installation. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    completeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description The first organisation. Sign in next. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current session. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
+        responses: {
+            /** @description The new session. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session has ended. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    switchOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed session. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description The new session. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of members. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The new member. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed member. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listApiKeys: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of API keys. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description The new key and its secret. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiKey"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                keyId: components["parameters"]["KeyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key is revoked. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                action?: components["parameters"]["AuditAction"];
+                /** @description Only events caused by this user. */
+                actorUserId?: components["parameters"]["AuditActor"];
+                /** @description Only events at or after this time. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Only events before this time. */
+                to?: components["parameters"]["AuditTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of events. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOrganizations: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of organisations. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description The new organisation. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
                 };
             };
             default: components["responses"]["Problem"];

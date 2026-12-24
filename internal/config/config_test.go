@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const validURL = "postgres://app:s3cr3t-pw@db.internal:5432/quittance"
@@ -22,8 +25,9 @@ func TestLoadServerDefaults(t *testing.T) {
 		Common:      Common{Environment: Production, LogLevel: slog.LevelInfo},
 		ListenAddr:  "127.0.0.1:8080",
 		DatabaseURL: validURL,
+		Access:      Access{SessionIdleTimeout: 30 * time.Minute, SessionAbsoluteTimeout: 12 * time.Hour},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
@@ -82,6 +86,51 @@ func TestDatabaseURLErrorsDoNotLeakTheValue(t *testing.T) {
 				t.Errorf("error leaks the password: %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadAccess(t *testing.T) {
+	got, err := LoadAccess(env(map[string]string{
+		SessionIdleTimeoutVar: "5m", SessionAbsoluteTimeoutVar: "1h",
+		TrustedProxiesVar: "10.1.2.3/8, 192.0.2.7,2001:db8::/32", SetupTokenVar: strings.Repeat("s3cr3t-", 6),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Access{
+		SessionIdleTimeout: 5 * time.Minute, SessionAbsoluteTimeout: time.Hour,
+		TrustedProxies: []netip.Prefix{
+			netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("2001:db8::/32"),
+		},
+		SetupToken: Secret(strings.Repeat("s3cr3t-", 6)),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestLoadAccessRejects(t *testing.T) {
+	for _, tt := range []struct{ name, value, mention string }{
+		{SessionIdleTimeoutVar, "30", SessionIdleTimeoutVar},
+		{SessionIdleTimeoutVar, "59s", SessionIdleTimeoutVar},
+		{SessionIdleTimeoutVar, "-1h", SessionIdleTimeoutVar},
+		{SessionIdleTimeoutVar, "13h", SessionAbsoluteTimeoutVar}, // Longer than the default absolute timeout.
+		{SessionAbsoluteTimeoutVar, "0", SessionAbsoluteTimeoutVar},
+		{SessionAbsoluteTimeoutVar, "721h", SessionAbsoluteTimeoutVar},
+		{TrustedProxiesVar, "0.0.0.0/0", TrustedProxiesVar},
+		{TrustedProxiesVar, "10.0.0.0/8,::/0", TrustedProxiesVar},
+		{TrustedProxiesVar, "::ffff:10.0.0.0/104", TrustedProxiesVar},
+		{TrustedProxiesVar, "10.0.0.0/8,", TrustedProxiesVar},
+		{TrustedProxiesVar, "proxy.internal", TrustedProxiesVar},
+		{SetupTokenVar, "s3cr3t-too-short", SetupTokenVar},
+	} {
+		_, err := LoadAccess(env(map[string]string{tt.name: tt.value}))
+		if err == nil || !strings.Contains(err.Error(), tt.mention) {
+			t.Errorf("%s=%q: err = %v", tt.name, tt.value, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "s3cr3t") {
+			t.Errorf("error leaks the setup token: %v", err)
+		}
 	}
 }
 

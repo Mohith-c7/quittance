@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import type { Meta, Readiness } from "./api/client";
-import { App } from "./App";
+import type { Meta, Readiness } from "../api/client";
+import { ServerStatus } from "./ServerStatus";
 
 const meta: Meta = { version: "v1.2.3", goVersion: "go1.27.5", commit: "0123abc", modified: false };
 const ready: Readiness = { status: "ready", checks: { database: "ok", migrations: "ok", role: "ok" } };
@@ -34,20 +34,19 @@ function renderApp(answers: { meta: Answer; readiness: Answer }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <App />
+      <ServerStatus />
     </QueryClientProvider>,
   );
 }
 
 const panel = (name: string) => within(screen.getByRole("region", { name }));
 
-test("shows the product name and a loading state until the server answers", async () => {
+test("shows a loading state until the server answers", async () => {
   const pending: { resolve?: (r: Response) => void } = {};
   renderApp({
     meta: json(meta),
     readiness: () => new Promise((resolve) => (pending.resolve = resolve)),
   });
-  expect(screen.getByText("Quittance")).toBeTruthy();
   expect(panel("Readiness").getByRole("status").textContent).toBe("Checking whether the server is ready…");
   expect(panel("Version").getByRole("status").textContent).toBe("Loading the server version…");
   expect(screen.getByRole("button", { name: "Checking…" })).toHaveProperty("disabled", true);
