@@ -38,8 +38,14 @@ Used by the check recipes; linked as soon as a subcommand runs them:
 | `github.com/go-openapi/swag/jsonname` | v0.25.5 | Apache-2.0 | Needed by jsonpointer |
 | `github.com/santhosh-tekuri/jsonschema/v6` | v6.0.3 | Apache-2.0 | Needed by kin-openapi (JSON Schema 2020-12) |
 | `go.yaml.in/yaml/v4` | v4.0.0 | Apache-2.0 | Needed by kin-openapi |
+| `github.com/secure-systems-lab/go-securesystemslib` | v0.11.1 | MIT | Interoperability test: verifies our DSSE envelopes |
+| `github.com/in-toto/attestation` | v1.2.0 | Apache-2.0 | Interoperability test: reads and validates our Statements |
+| `google.golang.org/protobuf` | v1.36.11 | BSD-3-Clause | Decodes Statements in that test; needed by in-toto/attestation |
+| `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | Needed by go-securesystemslib |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Needed by x/crypto |
 
-`internal/architecture_test.go` fails if shipped code imports the embedded PostgreSQL.
+`internal/architecture_test.go` fails if shipped code imports the embedded PostgreSQL. DSSE, the in-toto
+Statement, Ed25519, AES-256-GCM and strict JSON decoding (`encoding/json/v2`) use only the standard library.
 
 ## Linked into the web application
 

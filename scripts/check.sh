@@ -20,7 +20,7 @@ section() {
 cd "${root}"
 
 section "Go: formatting"
-unformatted="$(gofmt -l cmd internal web/*.go)"
+unformatted="$(gofmt -l cmd internal pkg web/*.go)"
 if [ -n "${unformatted}" ]; then
   printf 'Run gofmt -w on:\n%s\n' "${unformatted}" >&2
   exit 1
