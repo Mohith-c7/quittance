@@ -1,0 +1,145 @@
+# Quittance and its database on one machine. See docs/deployment/self-hosting.md.
+#
+# Start order: database -> bootstrap (roles, as superuser) -> migrate (schema, as owner) -> server (as the
+# restricted runtime role). The two middle steps run at every `up`, which is safe, and exit. If one fails, the
+# server does not start.
+
+# The names of the containers, networks and data volume start with this, so every clone on this machine works on
+# the same installation unless it sets COMPOSE_PROJECT_NAME.
+name: quittance
+
+x-postgres-image: &postgres-image postgres:16.15-bookworm@sha256:5264710be20f409750ac6dc4e5706dcef929c87e241605463f0f9aefa932a8d9
+
+x-quittance-image: &quittance-image ${QUITTANCE_IMAGE:-quittance:local}
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  database:
+    image: *postgres-image
+    environment:
+      POSTGRES_PASSWORD: "${QUITTANCE_DB_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}"
+    # No ports: only the services on the internal network can reach the database.
+    networks: [database]
+    volumes:
+      - database-data:/var/lib/postgresql/data
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Over TCP, because the temporary server that initialises a new database listens only on a socket.
+      test: [CMD, pg_isready, --quiet, --host=127.0.0.1, --username=postgres]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    # Time to finish a shutdown checkpoint.
+    stop_grace_period: 1m
+    restart: unless-stopped
+    logging: *logging
+
+  bootstrap:
+    <<: *hardened
+    image: *postgres-image
+    entrypoint: [bash, /bootstrap-roles.sh]
+    user: "65534:65534"
+    environment:
+      PGHOST: database
+      PGUSER: postgres
+      PGPASSWORD: "${QUITTANCE_DB_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}"
+      OWNER_PASSWORD: "${QUITTANCE_DB_OWNER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}"
+      APP_PASSWORD: "${QUITTANCE_DB_APP_PASSWORD:?set it in deploy/.env, see deploy/.env.example}"
+    networks: [database]
+    volumes:
+      - ./bootstrap-roles.sh:/bootstrap-roles.sh:ro
+    # The second one replaces the anonymous volume that the image would create.
+    tmpfs: [/tmp, /var/lib/postgresql/data]
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+
+  migrate:
+    <<: *hardened
+    image: *quittance-image
+    # Built by the server service, never fetched: no image of Quittance is published.
+    pull_policy: never
+    command: [migrate]
+    environment:
+      QUITTANCE_LOG_LEVEL: "${QUITTANCE_LOG_LEVEL:-info}"
+      # Without TLS: the traffic stays on the internal network of this machine.
+      QUITTANCE_MIGRATE_DATABASE_URL: "postgres://quittance_owner:${QUITTANCE_DB_OWNER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}@database:5432/quittance?sslmode=disable"
+    networks: [database]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
+  server:
+    <<: *hardened
+    image: *quittance-image
+    pull_policy: never
+    build:
+      context: ..
+      args:
+        VERSION: "${QUITTANCE_VERSION:-}"
+    environment:
+      QUITTANCE_LOG_LEVEL: "${QUITTANCE_LOG_LEVEL:-info}"
+      QUITTANCE_DATABASE_URL: "postgres://quittance_app:${QUITTANCE_DB_APP_PASSWORD:?set it in deploy/.env, see deploy/.env.example}@database:5432/quittance?sslmode=disable"
+    networks: [database, web]
+    ports:
+      # Plain HTTP, so only for a TLS reverse proxy on this machine. Docker Engine before 28.0.0 lets other hosts
+      # on the same network segment reach this port in spite of the address.
+      - "127.0.0.1:${QUITTANCE_HTTP_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # The server lets requests finish for up to 20 seconds.
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  # The health check of the server. The server image contains no program that could send a request, so this
+  # container does: it is healthy while GET /readyz of the server answers 200.
+  server-health:
+    <<: *hardened
+    image: *postgres-image
+    entrypoint: [sleep, infinity]
+    init: true
+    user: "65534:65534"
+    networks: [web]
+    # Replaces the anonymous volume that the image would create here.
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/server/8080
+          && printf 'GET /readyz HTTP/1.0\r\nHost: server\r\n\r\n' >&3
+          && read -r _ status _ <&3
+          && [ "$$status" = 200 ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      server:
+        condition: service_started
+    restart: unless-stopped
+
+networks:
+  database:
+    internal: true
+  web:
+
+volumes:
+  database-data:

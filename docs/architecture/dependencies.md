@@ -78,6 +78,23 @@ They are kept in `QUITTANCE_PG_CACHE_DIR`, are never committed and are not part 
 | PostgreSQL | 16.15 (bundle 16.15.1) | PostgreSQL Licence; notices of bundled libraries are in the bundle | Download from the GitHub releases of `theseus-rs/postgresql-binaries` | SHA-256 pinned in the Go module, which `go.sum` covers |
 | embedded-postgres supervisor | v2.0.1 | MIT | Compiled from the source in the Go module by `internal/testutil/localpg` | `go.sum` |
 
+## Container image and compose stack
+
+The image that `Dockerfile` builds contains two files: the binary, with the modules of the first table, and a
+bundle of CA certificates. It starts from `scratch`, so it has no base image and no operating system packages.
+
+| Component | Version | Licence | Used for |
+|---|---|---|---|
+| Mozilla CA certificates | as in the Go build image | MPL-2.0 | `/etc/ssl/certs/ca-certificates.crt` in the image; the only third-party file besides the binary |
+| `postgres` (Docker Official Image) | 16.15-bookworm | PostgreSQL Licence; Debian packages under their own licences, including GPL | Database, bootstrap step and health check in `deploy/compose.yaml`; a separate container, not part of our image |
+| `golang` (Docker Official Image) | 1.27.5-bookworm | Go: BSD-3-Clause; Debian packages as above | Build stage only |
+| `node` (Docker Official Image) | 22.24.0-bookworm-slim | Node.js: MIT; Debian packages as above | Build stage only; its Corepack fetches the pnpm version of `web/package.json` |
+
+All three images are pinned by the digest of their multi-platform index, read from the registry on 2026-12-24.
+
+`scripts/lint-deploy.sh` also runs `github.com/rhysd/actionlint` v1.7.12 (MIT) with `go run`; it is not part of the
+product.
+
 ## Decisions
 
 - **TypeScript 5.9.3, not 7.1.2.** openapi-typescript 7.13.0 supports only TypeScript 5, and
@@ -96,3 +113,8 @@ They are kept in `QUITTANCE_PG_CACHE_DIR`, are never committed and are not part 
 - **OpenAPI 3.1.** kin-openapi v0.154.0 validates 3.1 documents with a JSON Schema 2020-12 validator. A test
   confirms that it rejects violations of `const`, `enum`, `pattern`, types, bounds, required and
   undocumented properties, content types and required headers, so the fallback to 3.0.3 is not needed.
+- **`scratch`, not distroless, as the final base.** `gcr.io/distroless/static-debian13` contains the Debian
+  packages `base-files` (GPL-2+) and `netbase` (GPL-2). The binary is static and needs only CA certificates.
+- **No separate Dockerfile linter.** CI runs BuildKit's own checks (`docker build --check`), and the rules of this
+  project are in `internal/deploy_test.go`. hadolint is GPL-3.0. dockerfile-utils (npm) would run dependencies that
+  no lockfile pins.
