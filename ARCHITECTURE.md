@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 3 (2026-12-24): design review (`docs/decisions/0002-design-review.md`) and phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`).
+Revision 3 (2026-12-24): design review (`docs/decisions/0002-design-review.md`) and phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`). Revision 4 (2026-12-24): evidence core (`docs/decisions/0005-evidence-core-notes.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -65,6 +65,7 @@ internal/
   secrets/                master-key envelope encryption (AES-256-GCM)
   evidence/               statement and predicate types, DSSE, ledger hashing, pack format  (pure: no database, no network)
   evidence/rules/         pure rule functions shared with the verifier: quorum verdict, closure rule, legal transitions
+  evidence/evidencetest/  builds ledgers and packs in memory for tests; only tests import it
   ledger/                 database-backed ledger: append, read, checkpoints, key events
   auth/                   users, sessions, CSRF, API keys, RBAC permission table
   tenancy/                organisations, memberships, request-scoped organisation context
@@ -207,9 +208,10 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
   `entry_hash = SHA-256("quittance-ledger-entry-v1" || 0x00 || org_id (16 bytes) || uint64be(seq) || prev_hash (32) || SHA-256(envelope_bytes))`;
   the first `prev_hash` is 32 zero bytes.
 - **Keys are ledger facts.** Entry 1 is a genesis `key-event` signed by the first ledger key. Rotation is
-  a `key-event` signed by the outgoing key naming the incoming key. Vantage enrolment and revocation are
-  `key-event` entries appended to every organisation's ledger (and existing vantages are recorded when an
-  organisation is created). Key validity is a `seq` range, never a wall-clock window.
+  a `key-event` naming the incoming key, signed by both the outgoing and the incoming key. Vantage enrolment
+  and revocation are `key-event` entries appended to every organisation's ledger (and existing vantages are recorded when an
+  organisation is created). A vantage has one active key at a time (ADR 0005,
+  section 8). Key validity is a `seq` range, never a wall-clock window.
 - **No secrets in evidence.** An observation carries only bounded structured facts: status code, an
   allow-list of response headers, body length, body SHA-256, the id of the matching rule, certificate
   fingerprints, resolved addresses, resolver used, outcome and outcome reason. Response bodies are never
@@ -217,14 +219,19 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
   and extracted results are dropped at the door.
 - **Rule conformance.** Verdict and closure entries record the effective M, N, K and minimum interval and
   reference the observations by envelope digest. Policy changes are `policy-event` entries.
+- **Single use and freshness.** A run is identified by its `runId` and an observation by its `jobId`, both signed by
+  the vantage, never by the envelope digest. Each supports at most one ledger entry. Every observation starts no
+  earlier than the entry its run answers (fix claim, closure or last re-check, challenge) and finishes no later
+  than its own entry is recorded, without any tolerance for clocks. The server refuses results outside these bounds.
 - **Checkpoint:** a `ledger-checkpoint` statement (subject `ledger:<orgId>`, digest = head `entry_hash`,
-  predicate `{orgId, seq, issuedAt}`) signed by the ledger key, kept outside the chain, available from the
-  API so an operator can hand it to a third party at any time.
+  predicate `{orgId, seq, issuedAt}`) signed by the ledger key that would sign the next entry (after a rotation,
+  the incoming key), kept outside the chain, available from the API so an operator can hand it to a third
+  party at any time.
 - **Pack:** one JSON document: format version; organisation id; a contiguous `seq` range of ledger
-  entries (base64 envelope bytes) selected by period; the `prev_hash` before the range; every observation
-  envelope those entries reference; the key-event entries needed to derive key validity when the range
-  does not start at 1 (carried as a hash-linked skeleton of `(seq, envelope digest)` plus the full
-  key-event envelopes); and a head checkpoint issued at export.
+  entries (base64 envelope bytes) selected by period; the envelope digest of every entry from 1 to the head, from
+  which the chain is recomputed; outside the range, every key-event and policy-event entry and the earlier
+  entries of a case that a verification or re-check in the range rests on; every observation envelope those
+  entries reference; and a head checkpoint issued at export.
 - **Verifier** (`quittance verify <pack> --trusted-key <fingerprint|file> [--checkpoint <file>] [--as-of <time>]`):
   1. requires the organisation ledger-key fingerprint obtained out of band (shown in the UI and by
      `quittance key`); without it the result is `SELF-CONSISTENT ONLY — signer not authenticated` and a distinct non-zero exit code;

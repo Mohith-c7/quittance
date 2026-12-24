@@ -40,11 +40,16 @@ var layers = [][]string{
 	{"cmd/quittance"},
 }
 
-// Packages outside the order: the embedded web files and the offline verifier.
+// Packages outside the order: the embedded web files, the offline verifier and the evidence builder for tests.
 var allowedImports = map[string][]string{
 	"web":          {},
 	"pkg/verifier": {"internal/evidence", "internal/evidence/rules"},
+	evidencetest:   {"internal/evidence", "internal/evidence/rules"},
 }
+
+// evidencetest is outside internal/testutil because the tests of the verifier use it, and the verifier must
+// stay independent of everything else. Only tests may import it.
+const evidencetest = "internal/evidence/evidencetest"
 
 // systemTxUsers may reach the global tables.
 var systemTxUsers = []string{
@@ -115,13 +120,18 @@ func violations(pkg, filename string, file *ast.File) []string {
 		target, inModule := strings.CutPrefix(imported, module)
 		switch {
 		case !inModule || isTestutil(pkg):
+		case target == evidencetest:
+			if !isTest {
+				report("import of %s from code that is not a test", target)
+			}
 		case isTestutil(target):
 			// Only the development server and tests may contain the embedded database.
 			if !isTest && !(isDev && target == "internal/testutil/localpg" && pkg == "cmd/quittance") {
 				report("import of %s from code that is neither a test nor behind the dev build tag", target)
 			}
 		case isException:
-			if !slices.Contains(exceptions, target) {
+			// An external test package imports the package it tests.
+			if !slices.Contains(exceptions, target) && !(isTest && target == pkg) {
 				report("%s must not import %s", pkg, target)
 			}
 		case known && target == "web":
@@ -228,6 +238,12 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 		{"unknown package", "internal/misc", "a.go", ``, true},
 		{"verifier imports evidence", "pkg/verifier", "a.go", `import ` + m + `internal/evidence"`, false},
 		{"verifier imports store", "pkg/verifier", "a.go", `import ` + m + `internal/store"`, true},
+		{"verifier test imports the verifier", "pkg/verifier", "a_test.go", `import ` + m + `pkg/verifier"`, false},
+		{"verifier test imports store", "pkg/verifier", "a_test.go", `import ` + m + `internal/store"`, true},
+		{"verifier test imports evidencetest", "pkg/verifier", "a_test.go", `import ` + m + `internal/evidence/evidencetest"`, false},
+		{"verifier imports evidencetest", "pkg/verifier", "a.go", `import ` + m + `internal/evidence/evidencetest"`, true},
+		{"package imports evidencetest", "internal/ledger", "a.go", `import ` + m + `internal/evidence/evidencetest"`, true},
+		{"evidencetest imports store", evidencetest, "a.go", `import ` + m + `internal/store"`, true},
 		{"command imports verifier", "cmd/quittance", "a.go", `import ` + m + `pkg/verifier"`, false},
 		{"package imports web", "internal/auth", "a.go", `import ` + m + `web"`, true},
 
