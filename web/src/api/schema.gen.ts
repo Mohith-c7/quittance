@@ -643,6 +643,266 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cases
+         * @description All filters apply together. `nextStep` and `actions` are worked out for the caller. A cursor belongs to its sort order and filters; with others it gets `422` `validation_failed`. A case that changes while somebody goes through the pages can appear twice or not at all. Needs `case.read`.
+         */
+        get: operations["listCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count cases
+         * @description For the tabs, filters and groups of the list, with the parameters of `listCases`. Exact numbers. Needs `case.read`.
+         */
+        get: operations["countCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a case
+         * @description Everything on the page of a case except the facts of its runs, which `getRun` has. Findings and timeline start with their first page of 50. An unknown id gets `404` `not_found`. Needs `case.read`.
+         */
+        get: operations["getCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the findings of a case
+         * @description The claims that share this case, the newest first. An unknown id gets `404` `not_found`. Needs `case.read`.
+         */
+        get: operations["listCaseFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the runs of a case
+         * @description All runs, the newest first. An unknown id gets `404` `not_found`. Needs `case.read`.
+         */
+        get: operations["listCaseRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ledger entries of a case
+         * @description The newest first. Missing numbers belong to other cases or to the organisation. An unknown id gets `404` `not_found`. Needs `case.read`.
+         */
+        get: operations["listCaseTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start work on a case
+         * @description Says that the caller is fixing it: `confirmed` becomes `remediating`. If the case has changed since `version`, nothing happens and the answer is `409` `case_changed`; in a state that does not allow it, `409` `illegal_transition`. An unknown id gets `404` `not_found`. `429` `rate_limited` means that this caller, or the organisation within 24 hours, has changed cases too often. Needs `case.work`.
+         */
+        post: operations["startWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/work-withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw work on a case
+         * @description Nobody is fixing it any more: `remediating` becomes `confirmed`. Anybody with the permission may do it. If the case has changed since `version`, nothing happens and the answer is `409` `case_changed`; in a state that does not allow it, `409` `illegal_transition`. An unknown id gets `404` `not_found`. `429` `rate_limited` means that this caller, or the organisation within 24 hours, has changed cases too often. Needs `case.work`.
+         */
+        post: operations["withdrawWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/fix-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim that a case is fixed
+         * @description `confirmed` or `remediating` becomes `verifying`. This closes nothing: it fixes the current policy for this attempt and starts the runs that have to show it. Without a valid proof of the domain no run could, so the answer is `409` `no_ownership_proof`. If the case has changed since `version`, nothing happens and the answer is `409` `case_changed`; in a state that does not allow it, `409` `illegal_transition`. An unknown id gets `404` `not_found`. `429` `rate_limited` means that this caller, or the organisation within 24 hours, has changed cases too often. Needs `case.work`.
+         */
+        post: operations["claimFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{caseId}/reproductions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a new case again
+         * @description Starts one more reproduction of a case that is `new` and has no automatic retry left (otherwise `409` `automatic_retries_left`). It counts towards the quotas and the spacing between checks: `429` `check_spacing`, `429` `run_quota_exceeded`. While a run is under way the answer is `409` `check_running`; without a valid proof of the domain, `409` `no_ownership_proof`. If the case has changed since `version`, nothing happens and the answer is `409` `case_changed`; in a state that does not allow it, `409` `illegal_transition`. An unknown id gets `404` `not_found`. `429` `rate_limited` means that this caller, or the organisation within 24 hours, has changed cases too often. Needs `case.work`.
+         */
+        post: operations["checkAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a finding by hand
+         * @description Opens a case, or joins the finding to the case with the same fingerprint. A target that is not acceptable, parameters that the recipe refuses and a check whose recipe this version does not offer get `422` `validation_failed`; none of them opens an unverifiable case. If a new host name or case would exceed the quota of the policy, the answer is `409` `hostname_quota_exceeded` or `409` `open_case_quota_exceeded`; a case that the finding would open again counts too. An organisation can add 30,000 findings within 24 hours, and a caller only so many one after the other; then `429` `rate_limited`. A quota of runs delays the check and never refuses the finding. Needs `finding.create`.
+         */
+        post: operations["createFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what a finding would become
+         * @description Takes the same body as `createFinding` and stores nothing: which recipe would check it, whether the domain allows checks, and which case it would join. A target that would be refused is an answer with its reason, not an error. Parameters that the recipe refuses and a check whose recipe this version does not offer get `422` `validation_failed`. Needs `finding.create`.
+         */
+        post: operations["previewFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/nuclei": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a nuclei results file
+         * @description The body is the JSONL file itself. Each line is accepted or rejected on its own. Only the members listed in `docs/architecture/finding-mapping.md` are kept; requests, responses and extracted results are dropped and never stored. Make files with `-omit-raw`, or long lines are rejected. A file that is too large gets `413` `body_too_large`, one with too many lines `413` `too_many_lines`, and one whose cases would exceed the quota `409` `open_case_quota_exceeded`; nothing of it is stored then. Too many uploads get `429` `rate_limited`, and so does a file with which the organisation would have added more than 30,000 findings within 24 hours. Reading a full file can take about 10 seconds. Needs `finding.create`.
+         */
+        post: operations["uploadNuclei"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vantage/v1/enrolment-challenges": {
         parameters: {
             query?: never;
@@ -743,6 +1003,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List evidence packs
+         * @description The newest first. Needs `pack.export`.
+         */
+        get: operations["listPacks"];
+        put?: never;
+        /**
+         * Create an evidence pack
+         * @description For all ledger entries recorded in the period, whatever they are about, with their observations, the entries needed to check them and a checkpoint of the last entry of the ledger. The server verifies the pack before it answers, which can take several seconds. A period without entries gets `409` `empty_period`, one that gives a file of more than 64 MiB `409` `pack_too_large`. Once an organisation has stored packs of 512 MiB within 24 hours, the next gets `429` `pack_quota_exceeded`. The server works on one pack at a time, and the organisations that wait take turns. A request that has waited for two minutes gets `503` `packs_busy`. Both have a `Retry-After` header with the number of seconds to wait. Needs `pack.export`.
+         */
+        post: operations["createPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/packs/{packId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an evidence pack
+         * @description The file for `quittance verify`. Its SHA-256 is `sha256` of the pack. An unknown id gets `404` `not_found`. The server verifies it again first, and waits for its turn as `createPack` does (`503` `packs_busy`). A client that stops reading for 30 seconds, or needs more than 10 minutes, is cut off: a file that is shorter than `Content-Length` is not complete. Every download is in the audit log. Needs `pack.export`.
+         */
+        get: operations["downloadPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -822,7 +1126,7 @@ export interface components {
         /** @enum {string} */
         Role: "admin" | "approver" | "analyst" | "viewer";
         /** @enum {string} */
-        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "ledger.read" | "ledger.issue_checkpoint" | "ledger.rotate_key" | "policy.read" | "policy.manage" | "domain.read" | "domain.manage" | "domain.remove" | "run.read" | "vantage.read" | "vantage.manage" | "action.approve" | "case.accept_risk" | "case.attest_closure";
+        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "ledger.read" | "ledger.issue_checkpoint" | "ledger.rotate_key" | "policy.read" | "policy.manage" | "pack.export" | "domain.read" | "domain.manage" | "domain.remove" | "run.read" | "case.read" | "case.work" | "finding.create" | "vantage.read" | "vantage.manage" | "action.approve" | "case.accept_risk" | "case.attest_closure";
         /** @description An organisation and the role the person has in it. */
         Membership: {
             /**
@@ -922,7 +1226,7 @@ export interface components {
             secret: string;
         };
         /** @enum {string} */
-        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created" | "ledger.key_rotated" | "ledger.checkpoint_issued" | "policy.changed" | "domain.added" | "domain.removed" | "hostname.added" | "hostname.removed" | "vantage.token_created" | "vantage.enrolled" | "vantage.revoked";
+        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created" | "ledger.key_rotated" | "ledger.checkpoint_issued" | "policy.changed" | "pack.created" | "pack.downloaded" | "domain.added" | "domain.removed" | "hostname.added" | "hostname.removed" | "vantage.token_created" | "vantage.enrolled" | "vantage.revoked" | "finding.file_uploaded";
         /** @description `actor` is absent when nobody was signed in, as in a failed sign-in. */
         AuditEvent: {
             /** Format: uuid */
@@ -933,7 +1237,7 @@ export interface components {
             actor?: components["schemas"]["UserReference"];
             target?: {
                 /** @enum {string} */
-                type: "user" | "api_key" | "organization" | "domain" | "vantage";
+                type: "user" | "api_key" | "organization" | "domain" | "vantage" | "pack";
                 /** Format: uuid */
                 id: string;
                 /** @description Present for a user. */
@@ -1769,6 +2073,685 @@ export interface components {
              */
             domainId?: string;
         };
+        /** @description The policy that was fixed when the fix was claimed. */
+        ClosingRule: {
+            m: number;
+            n: number;
+            /** @description Clean runs needed. */
+            k: number;
+            /**
+             * Format: int64
+             * @description The clean runs must span at least this time.
+             */
+            minIntervalSeconds: number;
+            /**
+             * Format: int64
+             * @description After this time without a closure the case returns to `confirmed`.
+             */
+            windowSeconds: number;
+        };
+        /** @description One member for each recipe that version 1 of the mapping leads to. */
+        CaseCheck: components["schemas"]["PortCheck"] | components["schemas"]["PathCheck"] | components["schemas"]["CertificateCheck"] | components["schemas"]["AliasCheck"];
+        RunList: {
+            items: components["schemas"]["Run"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        /**
+         * @description The states of `ARCHITECTURE.md`, section 4. Before phase 5 no case is `closed_attested` or `risk_accepted`.
+         * @enum {string}
+         */
+        CaseState: "new" | "confirmed" | "not_reproduced" | "unverifiable" | "remediating" | "verifying" | "closed_verified" | "closed_attested" | "risk_accepted";
+        /** @enum {string} */
+        Severity: "critical" | "high" | "medium" | "low" | "info";
+        /**
+         * @description `open`: new, confirmed, remediating, verifying and unverifiable. `yours`: open, and the caller has to act. `overdue`: confirmed, remediating or verifying after the due date. `on_watch`: closed as verified, also while a `block` keeps its checks from running.
+         * @default open
+         * @enum {string}
+         */
+        CaseView: "open" | "yours" | "overdue" | "on_watch" | "all";
+        /**
+         * @description `next` groups by who has to act, in the order of `NextActor`, and sorts each group by due date, then severity. A minus turns an order round: `-severity` begins with critical, `due` with the most urgent, `-last_run` with the newest. Cases without the value come last in both directions.
+         * @default next
+         * @enum {string}
+         */
+        CaseSort: "next" | "severity" | "-severity" | "title" | "-title" | "state" | "-state" | "due" | "-due" | "last_run" | "-last_run";
+        /** @enum {string} */
+        NextActor: "you" | "check" | "other" | "nobody";
+        /**
+         * @description The events of `docs/architecture/evidence-spec.md`, section 4.6.
+         * @enum {string}
+         */
+        CaseEventType: "created" | "finding_added" | "reproduction_verdict" | "state_changed" | "fix_claimed" | "verification_run" | "closed_verified" | "recheck_clean" | "regression" | "watch_suspended" | "watch_resumed";
+        /**
+         * @description Why the state changed (`new_finding`, `work_started`, `work_withdrawn`, `still_exposed`, `verification_stalled`), or why checks stopped and went on (`no_ownership_proof`, `ownership_proof_restored`).
+         * @enum {string}
+         */
+        CaseEventReason: "new_finding" | "work_started" | "work_withdrawn" | "still_exposed" | "verification_stalled" | "no_ownership_proof" | "ownership_proof_restored";
+        /** @description The ledger entry that brought a case into a state. */
+        StateChange: {
+            entry: components["schemas"]["Seq"];
+            /** Format: date-time */
+            at: string;
+            event: components["schemas"]["CaseEventType"];
+            /** @description Only for `state_changed`. */
+            reason?: components["schemas"]["CaseEventReason"];
+            /**
+             * Format: uuid
+             * @description The run that decided. Absent if no run did.
+             */
+            runId?: string;
+        };
+        /**
+         * @description The causes of `docs/architecture/finding-mapping.md`, section 4.2. `recipe_not_offered`: a recipe exists, but this version does not run it yet. The case stays unverifiable when it does; a new finding then opens another case.
+         * @enum {string}
+         */
+        UnverifiableCause: "declared_unverifiable" | "no_mapping" | "no_port" | "path_too_long" | "path_mismatch" | "path_parameters_required" | "query_required" | "unknown_matcher" | "refused_by_recipe" | "recipe_not_offered";
+        /** @description How a claim can be checked, or why it cannot. */
+        Mapping: components["schemas"]["VerifiableMapping"] | components["schemas"]["UnverifiableMapping"];
+        VerifiableMapping: {
+            /** @constant */
+            verifiable: true;
+            mappingVersion: number;
+            check: components["schemas"]["CaseCheck"];
+        };
+        UnverifiableMapping: {
+            /** @constant */
+            verifiable: false;
+            mappingVersion: number;
+            cause: components["schemas"]["UnverifiableCause"];
+        };
+        /**
+         * @description How far the reproduction of a `new` case is. `retrying`: a run is under way or will start by itself. `partially_observed`: the retries are used up; in the last run somebody saw the exposure, but too few. `exhausted`: the retries are used up and nobody saw it in the last run. `blocked_no_ownership_proof`: waits for the proof of the domain.
+         * @enum {string}
+         */
+        ReproduceStatus: "retrying" | "exhausted" | "blocked_no_ownership_proof" | "partially_observed";
+        /** @description The proof under which the case is checked. */
+        CaseOwnership: {
+            /**
+             * Format: uuid
+             * @description Absent if the domain was removed.
+             */
+            domainId?: string;
+            domain: components["schemas"]["DomainName"];
+            /**
+             * @description `removed`, or a `ProofState`.
+             * @enum {string}
+             */
+            state: "not_proven" | "proven" | "failing" | "expired" | "removed";
+            checksAllowed: boolean;
+            /**
+             * Format: date-time
+             * @description Absent if the proof has never succeeded.
+             */
+            validUntil?: string;
+            /** @description The entry that last proved, renewed or ended the proof. Absent if there is none. */
+            entry?: components["schemas"]["Seq"];
+        };
+        /** @description Why no check of the case runs, although it needs one. */
+        CaseBlock: {
+            /** @enum {string} */
+            reason: "no_ownership_proof";
+            /** Format: date-time */
+            since: string;
+            ownership: components["schemas"]["CaseOwnership"];
+        };
+        CaseOwner: {
+            /** Format: uuid */
+            teamId: string;
+            name: string;
+        };
+        /** @description One of the six links from a claim to its closure. A bar joins two neighbours only if `holds` is true for both. */
+        ChainLink: {
+            /** @enum {string} */
+            link: "claim" | "ownership" | "reproduction" | "action" | "verification" | "closure";
+            /**
+             * @description `recorded`: done and on the ledger. `in_progress`: somebody or a run is at it. `exposed`: a quorum saw it. `counting`: clean runs are being collected; `verification` of the case has their number. `closed_verified`: closed by enough clean runs. `undecided`: checks could not tell. `blocked`: something is missing. `not_reached`: not yet, or never for this case.
+             * @enum {string}
+             */
+            state: "recorded" | "in_progress" | "exposed" | "counting" | "closed_verified" | "undecided" | "blocked" | "not_reached";
+            holds: boolean;
+            /** @description The entry that shows it. Absent if there is none. */
+            entry?: components["schemas"]["Seq"];
+            /**
+             * Format: date-time
+             * @description The time of `entry`. Absent if there is none.
+             */
+            at?: string;
+        };
+        /** @description Always all six, in the order of the enumeration. */
+        Chain: components["schemas"]["ChainLink"][];
+        /** @description The attempt to verify a fix. Present while the case is `verifying`. */
+        VerificationProgress: {
+            attempt: components["schemas"]["AttemptNumber"];
+            claimEntry: components["schemas"]["Seq"];
+            /** Format: date-time */
+            claimedAt: string;
+            rule: components["schemas"]["ClosingRule"];
+            /** @description Clean runs since the last observation that saw the exposure. Can be more than `rule.k`. */
+            cleanRuns: number;
+            /**
+             * Format: date-time
+             * @description When the first of them ended. The minimum interval counts from here. Absent without a clean run.
+             */
+            firstCleanAt?: string;
+            /**
+             * Format: date-time
+             * @description Absent while a run is under way, while checks are blocked or wait for a vantage point or the quota, and if no further run would start before `endsAt`.
+             */
+            nextRunAt?: string;
+            /** @description Whether the case closes if the run under way, or the next one at its planned time, is clean. False if a slow run or clocks that differ by seconds could prevent it. */
+            closesIfNextIsClean: boolean;
+            /**
+             * Format: date-time
+             * @description Without a closure by then the case returns to `confirmed`.
+             */
+            endsAt: string;
+        };
+        /**
+         * @description What a person has to do. `add_vantage_point` means that fewer vantage points are available than have to agree, so no run can decide.
+         * @enum {string}
+         */
+        NextMove: "prove_domain" | "add_vantage_point" | "check_again" | "claim_fix";
+        /** @description The step that the case waits for, worked out for the caller. The first that applies: a missing proof, too few vantage points, then the state of the case. */
+        NextStep: components["schemas"]["NextStepYou"] | components["schemas"]["NextStepCheck"] | components["schemas"]["NextStepOther"] | components["schemas"]["NextStepNobody"];
+        /** @description The caller may do it, and nobody else has taken it on. */
+        NextStepYou: {
+            /** @constant */
+            actor: "you";
+            move: components["schemas"]["NextMove"];
+        };
+        /** @description Nothing to do for people. A run decides. */
+        NextStepCheck: {
+            /** @constant */
+            actor: "check";
+            purpose: components["schemas"]["RunPurpose"];
+            /** @description Whether the run is under way. */
+            running: boolean;
+            /**
+             * Format: date-time
+             * @description When the next run is planned. Absent while one is under way, if none would start before the attempt ends, and if nobody knows when the quota of runs allows it.
+             */
+            at?: string;
+        };
+        /** @description Somebody else has to do it. `who` says which member names them. */
+        NextStepOther: components["schemas"]["NextStepPerson"] | components["schemas"]["NextStepRole"] | components["schemas"]["NextStepOperator"];
+        NextStepPerson: {
+            /** @constant */
+            actor: "other";
+            move: components["schemas"]["NextMove"];
+            /** @constant */
+            who: "person";
+            /** @description Who started work on the case. */
+            person: components["schemas"]["Actor"];
+        };
+        NextStepRole: {
+            /** @constant */
+            actor: "other";
+            move: components["schemas"]["NextMove"];
+            /** @constant */
+            who: "role";
+            /** @description Anybody with one of these roles may do it. */
+            roles: components["schemas"]["Role"][];
+        };
+        /** @description Only an operator of the installation may do it. */
+        NextStepOperator: {
+            /** @constant */
+            actor: "other";
+            move: components["schemas"]["NextMove"];
+            /** @constant */
+            who: "operator";
+        };
+        /** @description The case waits for nothing: no recipe checks it, or a quorum did not see it. */
+        NextStepNobody: {
+            /** @constant */
+            actor: "nobody";
+            /** @enum {string} */
+            reason: "no_recipe" | "not_reproduced";
+        };
+        /**
+         * @description `start_work`, `withdraw_work`, `claim_fix` and `check_again` are the operations `startWork`, `withdrawWork`, `claimFix` and `checkAgain`.
+         * @enum {string}
+         */
+        CaseActionName: "start_work" | "withdraw_work" | "claim_fix" | "check_again";
+        /** @description Whether the caller could do it now. */
+        CaseAction: components["schemas"]["AllowedAction"] | components["schemas"]["RefusedAction"];
+        AllowedAction: {
+            action: components["schemas"]["CaseActionName"];
+            /** @constant */
+            allowed: true;
+        };
+        RefusedAction: {
+            action: components["schemas"]["CaseActionName"];
+            /** @constant */
+            allowed: false;
+            /**
+             * @description The code that the operation would answer with; the first that applies, in this order. With `forbidden` the interface leaves the action out.
+             * @enum {string}
+             */
+            reason: "forbidden" | "illegal_transition" | "no_ownership_proof" | "automatic_retries_left" | "check_running" | "check_spacing" | "run_quota_exceeded";
+            /**
+             * Format: date-time
+             * @description When it will be possible. Only for `check_spacing` and `run_quota_exceeded`.
+             */
+            retryAt?: string;
+        };
+        Case: {
+            /** Format: uuid */
+            id: string;
+            /** @description The newest ledger entry of the case. Actions name the version that the caller has seen. */
+            version: components["schemas"]["Seq"];
+            /** @description The claim of the first finding, in the words of its source. It can be empty. What was checked is in `mapping`. */
+            title: string;
+            /** @description The highest among the findings. */
+            severity: components["schemas"]["Severity"];
+            state: components["schemas"]["CaseState"];
+            /** @description How the case came into its state. After `regression` it was closed before and is open again. */
+            stateChange: components["schemas"]["StateChange"];
+            hostname: components["schemas"]["DomainName"];
+            /**
+             * Format: uuid
+             * @description Absent if the domain was removed.
+             */
+            domainId?: string;
+            sources: components["schemas"]["FindingSource"][];
+            /** @description How many findings share the case. */
+            findings: number;
+            mapping: components["schemas"]["Mapping"];
+            /** @description Only while the state is `new`. */
+            reproduceStatus?: components["schemas"]["ReproduceStatus"];
+            /** @description Absent if checks can run or none is needed. */
+            block?: components["schemas"]["CaseBlock"];
+            /** @description Absent if nobody owns the case. */
+            owner?: components["schemas"]["CaseOwner"];
+            /**
+             * Format: date-time
+             * @description When the case has to be closed by the policy, counted from its last confirmation. Absent if it was not confirmed, is closed, or has the severity `info`.
+             */
+            dueAt?: string;
+            overdue: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            chain: components["schemas"]["Chain"];
+            /** @description The last concluded run. Absent if there is none. */
+            lastRun?: components["schemas"]["ConcludedRun"];
+            verification?: components["schemas"]["VerificationProgress"];
+            /** @description How often a fix has been claimed. */
+            fixAttempts: number;
+            nextStep: components["schemas"]["NextStep"];
+            /** @description Always all of them, in the order of `CaseActionName`. */
+            actions: components["schemas"]["CaseAction"][];
+        };
+        CaseList: {
+            items: components["schemas"]["Case"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        CaseCounts: {
+            /** @description Cases that `listCases` returns with the same parameters. */
+            matching: number;
+            /** @description Cases in each view, without any other filter. */
+            views: {
+                open: number;
+                yours: number;
+                overdue: number;
+                on_watch: number;
+                all: number;
+            };
+            /** @description Cases in each state inside the chosen view, without any other filter. */
+            states: {
+                new: number;
+                confirmed: number;
+                not_reproduced: number;
+                unverifiable: number;
+                remediating: number;
+                verifying: number;
+                closed_verified: number;
+                closed_attested: number;
+                risk_accepted: number;
+            };
+            /** @description Cases of each severity inside the chosen view, without any other filter. */
+            severities: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+                info: number;
+            };
+            /** @description The groups of the sort order `next`, with all filters. They add up to `matching`. */
+            nextActors: {
+                you: number;
+                check: number;
+                other: number;
+                nobody: number;
+            };
+        };
+        FixClaim: {
+            entry: components["schemas"]["Seq"];
+            /** Format: date-time */
+            at: string;
+            actor: components["schemas"]["Actor"];
+            rule: components["schemas"]["ClosingRule"];
+            /** Format: date-time */
+            endsAt: string;
+        };
+        /** @description The runs of one attempt. */
+        RunGroup: {
+            purpose: components["schemas"]["RunPurpose"];
+            attempt: components["schemas"]["AttemptNumber"];
+            /** @description Only for `verify_fix`. */
+            claim?: components["schemas"]["FixClaim"];
+            /** @description What ended the attempt. Absent for the current one. */
+            end?: components["schemas"]["StateChange"];
+            /** @description The oldest first. Empty if the first run of a new attempt has not started. */
+            runs: components["schemas"]["Run"][];
+        };
+        /** @description On what the closure rests. */
+        CaseClosure: {
+            entry: components["schemas"]["Seq"];
+            /** Format: date-time */
+            at: string;
+            rule: components["schemas"]["ClosingRule"];
+            /** @description The entry that confirmed the exposure with the same check. */
+            reproducedByEntry: components["schemas"]["Seq"];
+            /** @description The clean runs that count, the oldest first. */
+            runEntries: components["schemas"]["Seq"][];
+            /** Format: date-time */
+            firstCleanAt: string;
+            /** Format: date-time */
+            lastCleanAt: string;
+        };
+        /**
+         * @description What the evidence of the case cannot show. `single_vantage_point`: one vantage point decided alone. `vantage_points_of_installation`: nobody outside this installation took part. `refused_may_be_public_elsewhere` and `filtered_may_be_open_elsewhere`: a run rests on `access_denied` or `filtered`, which hold only for that vantage point. `port_only`: the port was checked, not the claim about the service. `takeover_not_tested`: an alias leads to something missing, and nobody tried whether a stranger could take it. `alias_may_be_hidden`: a run rests on `no_alias`, which a DNS provider that answers with addresses instead of the alias gives too. `no_check`: no recipe checks the claim. `relaxed_network_rules`: observations were made with the rules for development. `times_from_signer`: times are stated by the machine that signed them. `people_attested_by_server`: people sign nothing; the server says who acted.
+         * @enum {string}
+         */
+        EvidenceLimit: "single_vantage_point" | "vantage_points_of_installation" | "refused_may_be_public_elsewhere" | "filtered_may_be_open_elsewhere" | "port_only" | "takeover_not_tested" | "alias_may_be_hidden" | "no_check" | "relaxed_network_rules" | "times_from_signer" | "people_attested_by_server";
+        /** @description One ledger entry of a case. */
+        TimelineEntry: {
+            entry: components["schemas"]["Seq"];
+            event: components["schemas"]["CaseEventType"];
+            /** Format: date-time */
+            at: string;
+            actor: components["schemas"]["Actor"];
+            entryHash: components["schemas"]["Sha256"];
+            /** @description Present, with `to`, if the event belongs to a transition. `created` has only `to`. */
+            from?: components["schemas"]["CaseState"];
+            to?: components["schemas"]["CaseState"];
+            /** @description For `state_changed`, `watch_suspended` and `watch_resumed`. */
+            reason?: components["schemas"]["CaseEventReason"];
+            /** @description For `created` and `finding_added`. */
+            source?: components["schemas"]["FindingSource"];
+            /** @description For `created` and `finding_added`: that of the finding. The severity of the case is the highest so far, so this shows which entry raised it. */
+            severity?: components["schemas"]["Severity"];
+            /** @description For `reproduction_verdict`, `verification_run`, `recheck_clean` and `regression`. */
+            run?: {
+                /** Format: uuid */
+                id: string;
+                policy: components["schemas"]["Quorum"];
+                verdict: components["schemas"]["Outcome"];
+                reason: components["schemas"]["QuorumReason"];
+                /** @description How many vantage points reported each outcome. */
+                outcomes: {
+                    exposed: number;
+                    not_exposed: number;
+                    inconclusive: number;
+                };
+                /** @description For `verification_run`. */
+                cleanStreak?: number;
+            };
+            /** @description For `fix_claimed` and `closed_verified`. */
+            rule?: components["schemas"]["ClosingRule"];
+            /**
+             * Format: date-time
+             * @description For `closed_verified` and `recheck_clean`.
+             */
+            nextRecheckAt?: string;
+        };
+        TimelineEntryList: {
+            items: components["schemas"]["TimelineEntry"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        CaseDetail: {
+            case: components["schemas"]["Case"];
+            /** @description Findings with the same fingerprint share a case. */
+            fingerprint: components["schemas"]["Sha256"];
+            ownership: components["schemas"]["CaseOwnership"];
+            findings: components["schemas"]["FindingList"];
+            /** @description The last seven runs, grouped by attempt, the oldest first. */
+            runGroups: components["schemas"]["RunGroup"][];
+            /** @description Runs before those in `runGroups`. `listCaseRuns` has them. */
+            earlierRuns: number;
+            /** @description Only while the state is `closed_verified`. */
+            closure?: components["schemas"]["CaseClosure"];
+            limits: components["schemas"]["EvidenceLimit"][];
+            timeline: components["schemas"]["TimelineEntryList"];
+        };
+        CaseActionRequest: {
+            /** @description `version` of the case that the caller has seen. */
+            version: components["schemas"]["Seq"];
+        };
+        /** @enum {string} */
+        FindingSource: "manual" | "nuclei";
+        /** @description Where the source says it matched. User information, path parameters, query and fragment were removed before it was stored. */
+        MatchedAt: {
+            scheme?: components["schemas"]["Scheme"];
+            host: components["schemas"]["DomainName"];
+            port?: components["schemas"]["Port"];
+            path?: string;
+            /** @description Present and true if there was a query. */
+            queryRemoved?: boolean;
+            /** @description Present and true if there were path parameters. */
+            parametersRemoved?: boolean;
+            /** @description Present and true if the path was longer than what is stored. */
+            pathCut?: boolean;
+        };
+        Finding: {
+            /** Format: uuid */
+            id: string;
+            source: components["schemas"]["FindingSource"];
+            /** @description The `template-id` of nuclei. Absent for a manual finding. */
+            sourceRuleId?: string;
+            /** @description The `type` of nuclei. Absent for a manual finding. */
+            type?: string;
+            title: string;
+            severity: components["schemas"]["Severity"];
+            /** @description Absent if the source names only the host. */
+            matchedAt?: components["schemas"]["MatchedAt"];
+            /**
+             * Format: date-time
+             * @description When the source says it saw it. Nothing relies on it. Absent if it does not say.
+             */
+            observedAt?: string;
+            /** Format: date-time */
+            receivedAt: string;
+            receivedBy: components["schemas"]["Actor"];
+            /** @description The uploaded file. Absent for a manual finding. */
+            fileSha256?: components["schemas"]["Sha256"];
+            /** @description The ledger entry that recorded it. After 1,000 such entries within 24 hours, findings that tell nothing new about their case have none of their own; this is then the last that stated a finding of the case. */
+            entry: components["schemas"]["Seq"];
+        };
+        FindingList: {
+            items: components["schemas"]["Finding"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        /**
+         * @description The matchers of `docs/architecture/finding-mapping.md`, section 4.3.
+         * @enum {string}
+         */
+        NamedMatcher: "git-config" | "dotenv" | "phpinfo" | "apache-server-status" | "ds-store";
+        /** @description How the analyst wants the claim checked. The interface shows the choice `certificate` only in a version that offers `tls.certificate`. */
+        CheckChoice: components["schemas"]["PortChoice"] | components["schemas"]["NamedMatcherChoice"] | components["schemas"]["PatternChoice"] | components["schemas"]["CertificateChoice"] | components["schemas"]["AliasChoice"] | components["schemas"]["NoCheckChoice"];
+        PortChoice: {
+            /** @constant */
+            kind: "port";
+            port: components["schemas"]["Port"];
+        };
+        NamedMatcherChoice: {
+            /** @constant */
+            kind: "path_with_matcher";
+            scheme: components["schemas"]["Scheme"];
+            /** @description Without it the usual port of the scheme. */
+            port?: components["schemas"]["Port"];
+            path: components["schemas"]["CheckedPath"];
+            matcher: components["schemas"]["NamedMatcher"];
+        };
+        PatternChoice: {
+            /** @constant */
+            kind: "path_with_text";
+            scheme: components["schemas"]["Scheme"];
+            /** @description Without it the usual port of the scheme. */
+            port?: components["schemas"]["Port"];
+            path: components["schemas"]["CheckedPath"];
+            /** @description Text that the answer contains, at most 256 bytes. It goes on the ledger for good, so it must not be a secret. */
+            contains: string;
+        };
+        CertificateChoice: {
+            /** @constant */
+            kind: "certificate";
+            port: components["schemas"]["Port"];
+            /** @description What to watch. The form preselects all four. */
+            defects: components["schemas"]["WatchedDefects"];
+        };
+        /** @description The host name is an alias that leads nowhere. */
+        AliasChoice: {
+            /** @constant */
+            kind: "alias";
+        };
+        /** @description Quittance cannot check the claim. The case will be `unverifiable`. */
+        NoCheckChoice: {
+            /** @constant */
+            kind: "none";
+        };
+        CreateFindingRequest: {
+            /** @description A host name, `host:port`, or an address that begins with `http://` or `https://`. */
+            target: string;
+            /** @description What was found. It goes on no ledger, but every member can read it. */
+            title: string;
+            severity: components["schemas"]["Severity"];
+            check: components["schemas"]["CheckChoice"];
+        };
+        CreatedFinding: {
+            finding: components["schemas"]["Finding"];
+            case: components["schemas"]["Case"];
+        };
+        /**
+         * @description The reasons of `docs/architecture/finding-mapping.md`, section 3.
+         * @enum {string}
+         */
+        RejectionReason: "invalid_json" | "not_a_match" | "missing_target" | "invalid_hostname" | "ip_target_not_supported" | "outside_organisation_domains" | "hostname_quota_exceeded" | "line_too_long";
+        FindingPreview: components["schemas"]["AcceptablePreview"] | components["schemas"]["RefusedPreview"];
+        AcceptablePreview: {
+            /** @constant */
+            acceptable: true;
+            hostname: components["schemas"]["DomainName"];
+            /** @description Whether the host name would be added. */
+            newHostname: boolean;
+            ownership: components["schemas"]["CaseOwnership"];
+            mapping: components["schemas"]["Mapping"];
+            /** @description The case that the finding would join. Absent if it would open one. */
+            existingCase?: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                state: components["schemas"]["CaseState"];
+            };
+        };
+        RefusedPreview: {
+            /** @constant */
+            acceptable: false;
+            /**
+             * @description Those of `RejectionReason` that a target can have.
+             * @enum {string}
+             */
+            reason: "invalid_hostname" | "ip_target_not_supported" | "outside_organisation_domains" | "hostname_quota_exceeded";
+        };
+        NucleiUpload: {
+            /** @description Of the uploaded file. Every finding in it records this. */
+            sha256: components["schemas"]["Sha256"];
+            /** @description Lines that became findings: `openedCases` + `joined`. Blank lines are not counted anywhere. */
+            accepted: number;
+            openedCases: number;
+            /** @description Findings that joined a case, also one that an earlier line of the same file opened. */
+            joined: number;
+            /** @description The length of `rejections`. */
+            rejected: number;
+            /** @description In the order of the file. Nothing of a line is quoted, and the list is not stored. */
+            rejections: {
+                /** @description Number of the line in the file, from 1, blank lines included. */
+                line: number;
+                reason: components["schemas"]["RejectionReason"];
+            }[];
+        };
+        CreatePackRequest: {
+            /**
+             * Format: date-time
+             * @description Entries recorded at or after this time.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Entries recorded before this time. Later than `from`. It may be in the future.
+             */
+            to: string;
+        };
+        Pack: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @description The first entry in the period. */
+            fromEntry: components["schemas"]["Seq"];
+            /** @description The last entry in the period. All entries between them are in the pack. */
+            toEntry: components["schemas"]["Seq"];
+            /** @description The last entry of the ledger when the pack was made, which its checkpoint names. */
+            headEntry: components["schemas"]["Seq"];
+            observations: number;
+            /** @description Whether a verdict in the pack was made with `n` = 1. Whatever shows the pack has to say so. */
+            singleVantagePoint: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: components["schemas"]["Sha256"];
+            /** @description The key that signed the checkpoint, for `quittance verify --trusted-key`. The recipient needs it through another channel than the pack. */
+            ledgerKey: components["schemas"]["KeyFingerprint"];
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["Actor"];
+        };
+        PackList: {
+            items: components["schemas"]["Pack"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        /** @description `quittance-pack/v1` of `docs/architecture/evidence-spec.md`, section 8. */
+        EvidencePack: {
+            /** @constant */
+            format: "quittance-pack/v1";
+            /** Format: uuid */
+            orgId: string;
+            range: {
+                fromSeq: components["schemas"]["Seq"];
+                toSeq: components["schemas"]["Seq"];
+            };
+            head: {
+                seq: components["schemas"]["Seq"];
+            };
+            chain: components["schemas"]["Sha256"][];
+            entries: {
+                seq: components["schemas"]["Seq"];
+                envelope: string;
+            }[];
+            observations: string[];
+            checkpoint: string;
+            info: {
+                /** Format: date-time */
+                generatedAt: string;
+                generator: string;
+            };
+        };
     };
     responses: {
         /** @description An error. */
@@ -1816,6 +2799,20 @@ export interface components {
         /** @description Only items whose host name, domain name or title contains this text, without regard to case. */
         Search: string;
         ProofState: components["schemas"]["ProofState"];
+        PackId: string;
+        CaseId: string;
+        CaseView: components["schemas"]["CaseView"];
+        /** @description Cases in any of these states. Repeat the parameter for several. */
+        CaseStates: components["schemas"]["CaseState"][];
+        /** @description Cases of any of these severities. Repeat the parameter for several. */
+        CaseSeverities: components["schemas"]["Severity"][];
+        /** @description Only cases whose `nextStep` has this `actor`. */
+        CaseNextActor: components["schemas"]["NextActor"];
+        /** @description Only cases on host names of this domain. */
+        CaseDomain: string;
+        /** @description Only cases that have a `block`, or only cases that have none. */
+        CaseBlocked: boolean;
+        CaseSort: components["schemas"]["CaseSort"];
     };
     requestBodies: never;
     headers: {
@@ -2913,6 +3910,411 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listCases: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                view?: components["parameters"]["CaseView"];
+                /** @description Cases in any of these states. Repeat the parameter for several. */
+                state?: components["parameters"]["CaseStates"];
+                /** @description Cases of any of these severities. Repeat the parameter for several. */
+                severity?: components["parameters"]["CaseSeverities"];
+                /** @description Only cases whose `nextStep` has this `actor`. */
+                nextActor?: components["parameters"]["CaseNextActor"];
+                /** @description Only cases on host names of this domain. */
+                domainId?: components["parameters"]["CaseDomain"];
+                /** @description Only cases that have a `block`, or only cases that have none. */
+                blocked?: components["parameters"]["CaseBlocked"];
+                /** @description Only items whose host name, domain name or title contains this text, without regard to case. */
+                q?: components["parameters"]["Search"];
+                sort?: components["parameters"]["CaseSort"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of cases. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    countCases: {
+        parameters: {
+            query?: {
+                view?: components["parameters"]["CaseView"];
+                /** @description Cases in any of these states. Repeat the parameter for several. */
+                state?: components["parameters"]["CaseStates"];
+                /** @description Cases of any of these severities. Repeat the parameter for several. */
+                severity?: components["parameters"]["CaseSeverities"];
+                /** @description Only cases whose `nextStep` has this `actor`. */
+                nextActor?: components["parameters"]["CaseNextActor"];
+                /** @description Only cases on host names of this domain. */
+                domainId?: components["parameters"]["CaseDomain"];
+                /** @description Only cases that have a `block`, or only cases that have none. */
+                blocked?: components["parameters"]["CaseBlocked"];
+                /** @description Only items whose host name, domain name or title contains this text, without regard to case. */
+                q?: components["parameters"]["Search"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseCounts"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The case. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCaseFindings: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of findings. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCaseRuns: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runs. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCaseTimeline: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEntryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startWork: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed case. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    withdrawWork: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed case. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    claimFix: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed case, with the time of the first run. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkAgain: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                caseId: components["parameters"]["CaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The case, with a run under way. */
+            202: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createFinding: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFindingRequest"];
+            };
+        };
+        responses: {
+            /** @description The finding joined a case that existed. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedFinding"];
+                };
+            };
+            /** @description The finding opened a case. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedFinding"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewFinding: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFindingRequest"];
+            };
+        };
+        responses: {
+            /** @description What would happen. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadNuclei: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-ndjson": string;
+            };
+        };
+        responses: {
+            /** @description What became of the lines. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NucleiUpload"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     createEnrolmentChallenge: {
         parameters: {
             query?: never;
@@ -3035,6 +4437,86 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPacks: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of packs. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPack: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePackRequest"];
+            };
+        };
+        responses: {
+            /** @description The pack. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pack"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packId: components["parameters"]["PackId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pack. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Content-Disposition": components["headers"]["Attachment"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePack"];
+                };
             };
             default: components["responses"]["Problem"];
         };

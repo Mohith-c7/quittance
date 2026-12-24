@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 8 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`), intake of findings and attestation of cases that stay `new` (`docs/decisions/0011-findings-intake.md`), domains and runs (`docs/decisions/0013-domains-and-runs.md`), vantage points (`docs/decisions/0010-vantage-and-checks.md`).
+Revision 8 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`), domains and runs (`docs/decisions/0013-domains-and-runs.md`), vantage points (`docs/decisions/0010-vantage-and-checks.md`), intake of findings and attestation of cases that stay `new` (`docs/decisions/0011-findings-intake.md`), cases on the server (`docs/decisions/0016-cases-on-the-server.md`), the closure loop as a whole (`docs/decisions/0014-closure-loop.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -85,6 +85,7 @@ internal/
   testutil/               embedded-PostgreSQL harness, fixtures, fake DNS/HTTP/TLS/TCP targets, fake webhook receiver
   testutil/fakevantage/   an installation with vantage points that sign real observations
   testutil/localpg/       runs the embedded PostgreSQL and creates the roles; used by the harness and `quittance dev` only
+  testutil/devlab/        name server and relaxed guard with which `quittance dev` can check this machine; behind the `dev` build tag only
 pkg/verifier/             offline verifier; imports only `internal/evidence` and `internal/evidence/rules`
 web/                      React application; `web/embed.go` embeds `web/dist` (a committed placeholder keeps a fresh clone building)
 docs/  scripts/  .github/workflows/
@@ -98,7 +99,9 @@ Allowed import direction (a package may import only packages to its left):
 Cross-package events (a run completing must update a proof or a case) go through interfaces defined by the
 lower package and implemented by the higher one, registered at start-up in `cmd`. A test enforces the
 import direction. `testutil` is outside the order: only tests import it, and `cmd` imports `testutil/localpg`
-behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL in `store.go`.
+and `testutil/devlab` behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL in `store.go`.
+Where that would hold too much, further files have the SQL of one topic, such as `due.go` and `list.go` in `cases`, and `cases.go` in `assets` and
+`checks`, which has what `cases` asks of them. Handlers and `service.go` have none (ADR 0016, section 9).
 
 ## 4. Data and tenancy
 
@@ -131,7 +134,8 @@ behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL 
   that `entry_hash` is the hash of the chain with this envelope, and that the time does not decrease. `signing_keys` allows
   one change of a row: retiring a key, which erases its private part.
 - **Lock order.** A transaction that appends to a ledger calls `ledger.Lock` before it changes or locks any row, and reads
-  the state it decides on after that. `Lock` refuses a transaction that comes too late. Only the advisory lock of the
+  the state it decides on after that. Product code does so with `ledger.Write`, which lets the writers of an organisation wait for each other before
+  they take a connection of the pool, which all organisations share (ADR 0016, section 8). `Lock` refuses a transaction that comes too late. Only the advisory lock of the
   first-run setup may precede it. One transaction writes to one ledger. While it holds the lock it does no network I/O,
   hashes no password and opens no other transaction. A state change and its entry are in one transaction.
 - The integration-test harness creates both roles and runs every test as `quittance_app`.
@@ -156,8 +160,9 @@ Primary keys are UUIDv7 generated in the application. Timestamps are `timestampt
 | `ownership_proofs` | yes | one per domain: challenge value (hashed at rest is not needed: it is public in DNS), state, `verified_at`, `expires_at`, consecutive misses, the entries it rests on, time of the next check if one is planned |
 | `hostnames` | yes | unique (`org_id`,`name`); FK to domain |
 | `teams`, `owner_rules` | yes | routing; unique rule priority per org |
-| `findings` | yes | raw claim (allow-listed fields only), source, FK to case |
-| `cases` | yes | unique (`org_id`,`fingerprint`); state check; `reproduce_status`; policy snapshot taken when verification starts |
+| `findings` | yes | raw claim (allow-listed fields only), source, who sent it, digest of the file, number within its case, FK to case and to its entry, which repeated ones share (ADR 0016, section 7); insert only |
+| `cases` | yes | unique (`org_id`,`fingerprint`); state check; version, which is the newest entry; the facts of the decisions, with the policy snapshot taken when verification starts; when the scheduler has to look at it. `reproduce_status` is computed |
+| `case_entries` | yes | PK (`org_id`,`seq`); which ledger entry is about which case, and the state it moved the case to; insert only |
 | `runs` | yes | purpose (`ownership`, `reproduce`, `verify_fix`, `regression`), target, recipe, canonical parameters, the state it was created for and the ledger entry it answers, M/N, deadline; verdict, reason, eligible vantages and entry, written once; one open run per domain and per case |
 | `jobs` | yes | at most N per run, one per vantage; state and lease columns; unique (`run_id`,`vantage_id`) |
 | `observations` | yes | PK `job_id`; exact envelope bytes (`bytea`, ≤ 256 KiB); envelope digest; append-only |
@@ -310,6 +315,9 @@ are shown only if they follow from the signed key events. Ciphertext format:
 - **A run ends** when every job is answered or given up, at the latest 15 minutes after it could start. Jobs of a vantage that
   does not report, or whose clock is off, are given up after about a minute. Accepting the last result concludes the run; the scheduler concludes
   whatever is left, so no run depends on a process that survives.
+- **The scheduler** keeps no plan: what is due follows from times in the database. It visits the organisations in turn. For each one a round does a bounded amount
+  of work in a limited time, and a round that is cut short goes on with the organisation whose turn it was. Every step is one transaction and is decided under the
+  lock of the ledger, so it can stop anywhere and run in several servers. What fails is put off and does not hold up the rest (ADR 0014).
 - **Built-in vantage:** the server runs one vantage in-process (operator class `built_in`). Its private key is in the database, encrypted under the
   master key, so it stays the same over restarts and in several servers.
 - **The program of a vantage** is one loop, for the built-in one and for `quittance vantage`. It runs only recipes that it has itself, with parameters that
@@ -327,7 +335,8 @@ are shown only if they follow from the signed key events. Ciphertext format:
   vantages. Proofs are re-verified at least daily and fail after three consecutive checks that find the record missing.
   Whatever the policy says, hosts are checked only within 48 hours after a check has seen the record, and the quotas do not hold up the re-verification of a valid proof (ADR 0013).
 - **Budgets:** per-organisation quotas (hostnames, open cases, pending runs, runs per hour) and
-  per-hostname minimum spacing between checks are enforced when runs are created. The number of domains has a fixed limit.
+  per-hostname minimum spacing between checks are enforced when runs are created. The number of domains has a fixed limit. The quota of
+  open cases counts those that a finding opens again. Findings of an organisation are limited to 30,000 within 24 hours (ADR 0016, section 7).
 
 ## 7. API conventions
 
@@ -361,7 +370,8 @@ are shown only if they follow from the signed key events. Ciphertext format:
   current the answer is 409 and nothing changes. The policy is returned with what a change applies to
   (`docs/decisions/0008-ledger-and-policy.md`, section 7).
 - Every member may read the ledger and issue a checkpoint.
-- Rate limiting: in-memory token buckets for sign-in (per IP and per account), enrolment of vantages (per IP) and ingestion (per key).
+- Rate limiting: in-memory token buckets for sign-in (per IP and per account), enrolment of vantages (per IP) and ingestion (per caller: files, and findings by hand).
+- A request that changes something and does not get its turn, because others of the organisation are writing, gets 503 `busy`.
   Client IP comes from `X-Forwarded-For` only for peers listed in `QUITTANCE_TRUSTED_PROXIES`.
 - Security headers on all responses; strict Content-Security-Policy for the web app. Pack downloads are
   served as attachments with `nosniff` and are limited to admin and approver.
@@ -386,6 +396,8 @@ The UI is a convenience layer: the server is the only authority.
 | Verifier mutation | Flip, drop, reorder, splice and re-hash, truncate the tail, re-sign with a foreign key, unsigned rotation, verdict not supported by its observations; the verifier must fail each |
 | Secret hygiene | A target serving a canary secret yields an observation, ledger, pack, log output and webhook payload in which the canary does not appear |
 | Round-trip | An envelope with unusual member order, whitespace and URL-safe base64 keeps an identical digest through database and pack |
+| Loop | The whole closure loop between real processes, with targets that change, a clock that the test moves, and processes that are killed; the pack is checked with `quittance verify` |
+| Soak | Random months with two servers and failures on a fake clock; every ledger verifies and passes an audit that shares no code with the rules, and every case ends where it belongs. About a minute, longer on request (ADR 0014) |
 | Web unit / end-to-end | Vitest; one Playwright journey that grows each phase |
 
 Tests never weaken to pass. `.gitattributes` forces LF and marks `testdata` as binary so signed fixtures
@@ -420,5 +432,9 @@ Graceful shutdown drains HTTP and releases job leases.
   let an authorised party run the same check again and compare; they cannot re-create a past network state.
 - **A pack discloses every ledger entry of the organisation in its range.** Selective disclosure is future work.
 - Evidence proves the digest of what was observed, not its content.
+- **A ledger with more than about a million entries has no pack any more,** because every pack carries the digest of each entry since the first
+  (64 MiB for a pack, 67 bytes for a digest). Findings that tell nothing new bring about 1,000 entries a day, and what people and keys do to cases at most 10,000,
+  but verdicts count too: the default quota of 600 runs an hour, used without a break, gets there in about 70 days, and in about three weeks by calculation if
+  somebody with the right to add findings reopens cases on purpose. A format for longer ledgers is future work.
 - Rate limits assume a single server process.
 - The evidence format is new and is not recognised by any regulator or insurer.

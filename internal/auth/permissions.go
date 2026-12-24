@@ -40,11 +40,16 @@ const (
 	LedgerRotateKey       Permission = "ledger.rotate_key"
 	PolicyRead            Permission = "policy.read"
 	PolicyManage          Permission = "policy.manage"
+	PackExport            Permission = "pack.export"
 
 	DomainRead   Permission = "domain.read"
 	DomainManage Permission = "domain.manage"
 	DomainRemove Permission = "domain.remove"
 	RunRead      Permission = "run.read"
+
+	CaseRead      Permission = "case.read"
+	CaseWork      Permission = "case.work"
+	FindingCreate Permission = "finding.create"
 
 	VantageRead   Permission = "vantage.read"
 	VantageManage Permission = "vantage.manage"
@@ -105,8 +110,12 @@ var grants = []Grant{
 	{Permission: DomainManage, Description: "Add domains, check their proofs now, add and remove host names", Roles: []Role{Admin, Approver, Analyst}},
 	{Permission: DomainRemove, Description: "Remove a domain with its host names", Roles: []Role{Admin}, SessionOnly: true},
 	{Permission: RunRead, Description: "Read runs and the signed observations in them", Roles: roles},
+	{Permission: CaseRead, Description: "Read cases with their findings, runs and entries", Roles: roles},
+	{Permission: CaseWork, Description: "Start and withdraw work on a case, claim a fix, check a new case again", Roles: []Role{Admin, Approver, Analyst}},
+	{Permission: FindingCreate, Description: "Add findings by hand and by upload", Roles: []Role{Admin, Approver, Analyst}},
 	{Permission: VantageRead, Description: "See the vantage points of the installation and what they did for the organisation", Roles: roles},
 	{Permission: VantageManage, Description: "Create enrolment tokens and revoke vantage points", Operator: true, SessionOnly: true},
+	{Permission: PackExport, Description: "Create, list and download evidence packs", Roles: []Role{Admin, Approver}},
 	{Permission: ActionApprove, Description: "Approve a proposed action (phase 6)", Roles: []Role{Admin, Approver}, SessionOnly: true},
 	{Permission: CaseAcceptRisk, Description: "Accept the risk of a case (phase 5)", Roles: []Role{Admin, Approver}, SessionOnly: true},
 	{Permission: CaseAttestClosure, Description: "Attest the closure of a case (phase 5)", Roles: []Role{Admin, Approver}, SessionOnly: true},
@@ -119,6 +128,12 @@ func Grants() []Grant {
 		out[i].Roles = slices.Clone(out[i].Roles)
 	}
 	return out
+}
+
+// RolesWith returns the roles that hold a permission, the most powerful first.
+func RolesWith(p Permission) []Role {
+	g, _ := grantFor(p)
+	return slices.Clone(g.Roles)
 }
 
 func grantFor(p Permission) (Grant, bool) {

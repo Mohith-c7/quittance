@@ -450,3 +450,14 @@ func TestIsolationLevelDoesNotDependOnTheDefault(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The size of the pool does not depend on the number of processors, and the URL can set it.
+func TestPoolSize(t *testing.T) {
+	db := testutil.NewDB(t)
+	if got := store.MaxConns(db.Store); got != 20 {
+		t.Errorf("%d connections by default", got)
+	}
+	if got := store.MaxConns(openSingleConnection(t, db)); got != 1 {
+		t.Errorf("%d connections, but the URL says 1", got)
+	}
+}

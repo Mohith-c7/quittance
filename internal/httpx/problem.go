@@ -4,8 +4,12 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
+
+// ErrBusy is wrapped by errors of requests that found no room to be worked on. ServerError answers 503 to them.
+var ErrBusy = errors.New("the server is busy")
 
 // Stable values of the `code` member of a problem document. Clients branch on these, so an existing
 // value never changes meaning.
@@ -14,6 +18,7 @@ const (
 	CodeMethodNotAllowed = "method_not_allowed"
 	CodeBodyTooLarge     = "body_too_large"
 	CodeInternal         = "internal_error"
+	CodeBusy             = "busy"
 	CodeWebAppNotBuilt   = "web_app_not_built"
 
 	CodeUnsupportedMediaType = "unsupported_media_type"
@@ -71,9 +76,14 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 // WriteFile sends a JSON document, byte for byte, as a file to save. The name must consist of characters that need no
 // quoting.
 func WriteFile(w http.ResponseWriter, name string, content []byte) {
+	SetFileHeader(w, name)
+	_, _ = w.Write(content) // As in writeJSON.
+}
+
+// SetFileHeader sets the header of WriteFile, for a document that the caller writes itself.
+func SetFileHeader(w http.ResponseWriter, name string) {
 	w.Header().Set("Content-Type", contentTypeJSON)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	_, _ = w.Write(content) // As in writeJSON.
 }
 
 func writeJSON(w http.ResponseWriter, status int, contentType string, v any) {

@@ -53,6 +53,64 @@ func TestARoundVisitsEveryOrganisation(t *testing.T) {
 	}
 }
 
+// Work that takes too long is cut off, for one task and one organisation.
+func TestSlowWorkHoldsUpNobody(t *testing.T) {
+	i := fakevantage.New(t)
+	orgs := []uuid.UUID{i.NewOrg(nil), i.NewOrg(nil), i.NewOrg(nil)}
+	var done []uuid.UUID
+	s := scheduler.New(i.DB.Store, i.Logger(),
+		scheduler.Task{Name: "hangs for one", Limit: 50 * time.Millisecond, Do: func(ctx context.Context, orgID uuid.UUID) error {
+			if orgID == orgs[0] {
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			return nil
+		}},
+		scheduler.Task{Name: "works", Do: func(ctx context.Context, orgID uuid.UUID) error { done = append(done, orgID); return ctx.Err() }},
+	)
+	if err := s.Round(i.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(done, orgs) {
+		t.Errorf("done for %v, want %v", done, orgs)
+	}
+	if log := i.Logs.String(); strings.Count(log, "deadline exceeded") != 1 || !strings.Contains(log, "hangs for one") {
+		t.Errorf("log = %s", log)
+	}
+}
+
+// When rounds are too short for all organisations, they take turns: the next round goes on where the last one was cut short.
+func TestShortRoundsReachEveryOrganisation(t *testing.T) {
+	i := fakevantage.New(t)
+	var orgs []uuid.UUID
+	for range 5 {
+		orgs = append(orgs, i.NewOrg(nil))
+	}
+	var done []uuid.UUID
+	var stop context.CancelFunc
+	s := scheduler.New(i.DB.Store, i.Logger(), scheduler.Task{Name: "x", Do: func(_ context.Context, orgID uuid.UUID) error {
+		if done = append(done, orgID); len(done)%2 == 0 {
+			stop() // Every round is over after two organisations.
+		}
+		return nil
+	}})
+	for range 5 {
+		ctx, cancel := context.WithCancel(i.Context())
+		stop = cancel
+		if err := s.Round(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	}
+	if want := slices.Concat(orgs, orgs); !slices.Equal(done, want) {
+		t.Errorf("done for %v, want %v", done, want)
+	}
+	// A round that is not cut short reaches everybody, from there on.
+	done, stop = nil, func() {}
+	if err := s.Round(i.Context()); err != nil || !slices.Equal(done, orgs) {
+		t.Errorf("done for %v, %v", done, err)
+	}
+}
+
 func TestRunWaitsUntilTheServerIsReady(t *testing.T) {
 	i := fakevantage.New(t)
 	i.NewOrg(nil)

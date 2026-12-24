@@ -1022,6 +1022,43 @@ func TestConclusionThatFailsIsRepeated(t *testing.T) {
 	e.want(id, "exposed quorum 3 t")
 }
 
+// One sweep concludes a limited number of runs. Those that fail do not count, or a few broken ones would keep all others waiting
+// for ever.
+func TestASweepIsBounded(t *testing.T) {
+	e := newEnv(t)
+	e.EnrolThree()
+	broken := map[uuid.UUID]bool{}
+	for _, target := range []string{"one.example.com", "two.example.com", "three.example.com"} {
+		broken[e.ready(target)] = true
+	}
+	for _, target := range []string{"four.example.com", "five.example.com", "six.example.com"} {
+		e.ready(target)
+	}
+	failure := errors.New("canary failure")
+	e.owner.conclude = func(_ context.Context, _ store.Tx, _ *ledger.Writer, c *checks.Conclusion) (checks.Effect, error) {
+		if broken[c.RunID] {
+			return checks.Effect{}, failure
+		}
+		return checks.Effect{}, nil
+	}
+	e.Checks.SetSweepLimit(2)
+	e.Clock.Advance(checks.RunTime) // Nobody has answered.
+	for sweep, want := range []string{"2", "3", "3"} {
+		if err := e.Checks.Sweep(e.Context(), e.org); !errors.Is(err, failure) {
+			t.Errorf("Sweep = %v", err)
+		}
+		if got := e.DB.QueryAdmin(t, `select count(*)::text from runs where concluded_at is not null`); got != want {
+			t.Errorf("%s runs concluded after sweep %d, want %s", got, sweep+1, want)
+		}
+	}
+	e.owner.conclude = nil
+	ctx, cancel := context.WithCancel(e.Context())
+	cancel()
+	if err := e.Checks.Sweep(ctx, e.org); err == nil {
+		t.Error("a sweep that was cut short reports no error")
+	}
+}
+
 // Several servers sweep while the last results arrive. The verdict is handed over once.
 func TestRunIsConcludedOnce(t *testing.T) {
 	e := newEnv(t)

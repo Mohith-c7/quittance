@@ -4,9 +4,13 @@
 // It keeps no plan of its own. What is due follows from the times in the database and the clock, so a server that starts
 // after a crash goes on where the last one stopped. Several servers may run at once: every task decides under a lock
 // whether the work is still to be done.
+//
+// No organisation can keep the others waiting for long. Each task bounds what it does for one organisation in a round, and has a
+// limited time for it. After a round that is cut short, the next one goes on after the organisation that it had come to.
 package scheduler
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -29,10 +33,13 @@ const (
 	taskTimeout = 30 * time.Second
 )
 
-// Task is one kind of work. Do does whatever is due for one organisation, and must be safe to run twice at the same time.
+// Task is one kind of work. Do does whatever is due for one organisation, and must be safe to run twice at the same time and to
+// be cut short at any point.
 type Task struct {
 	Name string
 	Do   func(ctx context.Context, orgID uuid.UUID) error
+	// Limit replaces taskTimeout if it is set.
+	Limit time.Duration
 }
 
 // Scheduler runs tasks.
@@ -82,7 +89,7 @@ func (s *Scheduler) Round(ctx context.Context) error {
 }
 
 func (s *Scheduler) do(ctx context.Context, task Task, orgID uuid.UUID) error {
-	ctx, cancel := context.WithTimeout(ctx, s.taskTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(task.Limit, s.taskTimeout))
 	defer cancel()
 	return task.Do(ctx, orgID)
 }

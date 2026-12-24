@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -10,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +25,7 @@ import (
 	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/ledger"
 	"github.com/Mohith-c7/quittance/internal/recipes/netguard"
+	"github.com/Mohith-c7/quittance/internal/scheduler"
 	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/testutil"
 	"github.com/Mohith-c7/quittance/internal/testutil/fakenet"
@@ -29,17 +33,53 @@ import (
 )
 
 // A test can run `quittance server` and `quittance vantage` as processes of their own: this test binary, started again with
-// processVar. They are the real commands with one difference: their guard, still the strict policy, may reach the fake name
-// servers of the test on loopback.
+// processVar. They are the real commands with these differences: their guard, still the strict policy, may reach the fakes of the
+// test on loopback, they wait less between two questions, and a test can move their clock. "command" is any other command, with
+// nothing replaced.
 const (
-	processVar = "QUITTANCE_TEST_PROCESS"
-	networkVar = "QUITTANCE_TEST_NETWORK"
+	processVar   = "QUITTANCE_TEST_PROCESS"
+	networkVar   = "QUITTANCE_TEST_NETWORK"
+	argumentsVar = "QUITTANCE_TEST_ARGUMENTS"
 )
 
 // network is what a process has to know of the fake network.
 type network struct {
 	NameServers    []netip.AddrPort
 	NameServerPort uint16
+	// Targets are the other addresses that may be reached.
+	Targets []netip.AddrPort
+	// Clock is the file of a movedClock, or empty for that of the operating system.
+	Clock string
+	// Round is the time between two rounds of the scheduler, or 0 for that of the product.
+	Round time.Duration
+}
+
+// movedClock is the clock of the operating system plus what a file says. All processes of a test read the same file, so the
+// test can let a month pass for all of them at once.
+type movedClock struct{ file string }
+
+func (c movedClock) Now() time.Time {
+	for range 1000 {
+		content, err := os.ReadFile(c.file)
+		// The number is there twice, so that a reader notices if it is being written.
+		first, second, ok := strings.Cut(string(content), " ")
+		moved, parseErr := strconv.ParseInt(first, 10, 64)
+		if err == nil && ok && first == second && parseErr == nil {
+			return time.Now().UTC().Add(time.Duration(moved))
+		}
+		time.Sleep(time.Millisecond)
+	}
+	panic("the clock of the test cannot be read") // Any other time would make the test lie.
+}
+
+// set makes the clock differ by d from now on.
+func (c movedClock) set(d time.Duration) error {
+	f, err := os.OpenFile(c.file, os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(f, "%019d %019d", int64(d), int64(d))
+	return errors.Join(err, f.Close())
 }
 
 // testPoll makes vantage points ask often, so that the test does not wait for them.
@@ -56,17 +96,26 @@ func runTestProcess(name string) error {
 	if err := json.Unmarshal([]byte(os.Getenv(networkVar)), &n); err != nil {
 		return err
 	}
-	around := surroundings{poll: testPoll, newGuard: func(cfg config.Checks) (*netguard.Guard, error) {
+	if name == "command" {
+		if code := run(ctx, strings.Split(os.Getenv(argumentsVar), "\n"), os.Getenv, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
+		return nil
+	}
+	around := surroundings{poll: testPoll, clock: clock.Real{}, round: cmp.Or(n.Round, scheduler.Interval), newGuard: func(cfg config.Checks) (*netguard.Guard, error) {
 		resolver, err := netguard.NewResolver(cfg.DNSResolvers)
 		if err != nil {
 			return nil, err
 		}
-		guard, err := netguard.New(fakenet.StrictWithAllow(n.NameServers...), resolver)
+		guard, err := netguard.New(fakenet.StrictWithAllow(slices.Concat(n.NameServers, n.Targets)...), resolver)
 		if err != nil {
 			return nil, err
 		}
 		return guard.WithHooksForTest(netguard.HooksForTest{NameServerPort: n.NameServerPort}), nil
 	}}
+	if n.Clock != "" {
+		around.clock = movedClock{n.Clock}
+	}
 	switch name {
 	case "server":
 		cfg, err := config.LoadServer(os.Getenv)

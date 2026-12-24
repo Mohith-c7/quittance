@@ -1,6 +1,8 @@
 package httpx
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -173,5 +175,24 @@ func TestStandardStackLogsTheClientAddress(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), r)
 	if !slices.ContainsFunc(strings.Split(logs.String(), ","), func(s string) bool { return s == `"client_ip":"203.0.113.9"` || s == `"client_ip":"203.0.113.9"}`+"\n" }) {
 		t.Errorf("log = %s", &logs)
+	}
+}
+
+// A request that did not get its turn can be repeated, which the caller has to be able to tell from a fault of the server.
+func TestServerErrorWhenBusy(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	for err, want := range map[error]struct {
+		status           int
+		code, retryAfter string
+	}{
+		fmt.Errorf("store: %w", ErrBusy): {http.StatusServiceUnavailable, CodeBusy, "10"},
+		errors.New("canary"):             {http.StatusInternalServerError, CodeInternal, ""},
+	} {
+		w := httptest.NewRecorder()
+		ServerError(w, httptest.NewRequest(http.MethodPost, "/", nil), logger, err)
+		wantProblem(t, w, want.status, want.code)
+		if got := w.Header().Get("Retry-After"); got != want.retryAfter {
+			t.Errorf("%v: Retry-After = %q, want %q", err, got, want.retryAfter)
+		}
 	}
 }

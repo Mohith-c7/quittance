@@ -255,7 +255,8 @@ no `from`. An event MUST NOT carry a member that this section defines only for o
 - An attested closure is a statement by a person. `closed_attested` MUST NOT be shown or counted as verified anywhere,
   whichever state it was attested from.
 - **Severity.** The severity of a case is the highest in its `created` and `finding_added` events so far. It never falls. A
-  `finding_added` without the member leaves it unchanged. Signers SHOULD write the member; entries from before it existed
+  `finding_added` without the member leaves it unchanged. The number of these events is not the number of findings: a signer may
+  leave out findings that repeat the source and do not exceed the severity of the case. Signers SHOULD write the member; entries from before it existed
   do not have it.
 
 **Closure block:**

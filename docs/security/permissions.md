@@ -30,8 +30,12 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `domain.manage` | Add domains, check their proofs now, add and remove host names | yes | yes | yes | - | - | - |
 | `domain.remove` | Remove a domain with its host names | yes | - | - | - | - | yes |
 | `run.read` | Read runs and the signed observations in them | yes | yes | yes | yes | - | - |
+| `case.read` | Read cases with their findings, runs and entries | yes | yes | yes | yes | - | - |
+| `case.work` | Start and withdraw work on a case, claim a fix, check a new case again | yes | yes | yes | - | - | - |
+| `finding.create` | Add findings by hand and by upload | yes | yes | yes | - | - | - |
 | `vantage.read` | See the vantage points of the installation and what they did for the organisation | yes | yes | yes | yes | - | - |
 | `vantage.manage` | Create enrolment tokens and revoke vantage points | - | - | - | - | yes | yes |
+| `pack.export` | Create, list and download evidence packs | yes | yes | - | - | - | - |
 | `action.approve` | Approve a proposed action (phase 6) | yes | yes | - | - | - | yes |
 | `case.accept_risk` | Accept the risk of a case (phase 5) | yes | yes | - | - | - | yes |
 | `case.attest_closure` | Attest the closure of a case (phase 5) | yes | yes | - | - | - | yes |
@@ -77,6 +81,19 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `DELETE /api/v1/domains/{domainId}/hostnames/{hostnameId}` | `domain.manage` |
 | `GET /api/v1/runs/{runId}` | `run.read` |
 | `GET /api/v1/observations/{observationId}/envelope` | `run.read` |
+| `GET /api/v1/cases` | `case.read` |
+| `GET /api/v1/cases/counts` | `case.read` |
+| `GET /api/v1/cases/{caseId}` | `case.read` |
+| `GET /api/v1/cases/{caseId}/findings` | `case.read` |
+| `GET /api/v1/cases/{caseId}/runs` | `case.read` |
+| `GET /api/v1/cases/{caseId}/timeline` | `case.read` |
+| `POST /api/v1/cases/{caseId}/work` | `case.work` |
+| `POST /api/v1/cases/{caseId}/work-withdrawals` | `case.work` |
+| `POST /api/v1/cases/{caseId}/fix-claims` | `case.work` |
+| `POST /api/v1/cases/{caseId}/reproductions` | `case.work` |
+| `POST /api/v1/findings` | `finding.create` |
+| `POST /api/v1/findings/preview` | `finding.create` |
+| `POST /api/v1/findings/nuclei` | `finding.create` |
 | `GET /api/v1/vantages` | `vantage.read` |
 | `POST /api/v1/vantage-enrolment-tokens` | `vantage.manage` |
 | `DELETE /api/v1/vantages/{vantageId}` | `vantage.manage` |
@@ -85,3 +102,6 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `POST /vantage/v1/leases` | credential of a vantage point |
 | `POST /vantage/v1/lease-returns` | credential of a vantage point |
 | `POST /vantage/v1/observations` | credential of a vantage point |
+| `GET /api/v1/packs` | `pack.export` |
+| `POST /api/v1/packs` | `pack.export` |
+| `GET /api/v1/packs/{packId}/download` | `pack.export` |

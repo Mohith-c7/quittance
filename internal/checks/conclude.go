@@ -8,8 +8,13 @@ import (
 
 	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/evidence/rules"
+	"github.com/Mohith-c7/quittance/internal/ledger"
 	"github.com/Mohith-c7/quittance/internal/store"
 )
+
+// sweepLimit bounds how many runs one Sweep concludes, so that an organisation with many of them does not keep the others waiting.
+// Usually Accept has concluded them already.
+const sweepLimit = 200
 
 // Sweep does what is due for the runs of one organisation: it gives up jobs from which nothing can come any more, and
 // concludes the runs that have no open job or no time left. It can run in several servers at once.
@@ -25,11 +30,19 @@ func (s *Service) Sweep(ctx context.Context, orgID uuid.UUID) error {
 		return err
 	}
 	var problems []error
+	concluded := 0
 	for _, runID := range ready {
-		if err := s.conclude(ctx, orgID, runID); err != nil { // One that fails must not hold up the others.
+		if concluded == s.limit || ctx.Err() != nil {
+			break
+		}
+		// One that fails must not hold up the others, now or in the next sweep, so it does not count.
+		if err := s.conclude(ctx, orgID, runID); err != nil {
 			problems = append(problems, fmt.Errorf("run %s: %w", runID, err))
+		} else {
+			concluded++
 		}
 	}
+	problems = append(problems, ctx.Err())
 	return errors.Join(problems...)
 }
 
@@ -43,14 +56,15 @@ func (s *Service) concludeSoon(ctx context.Context, orgID, runID uuid.UUID) {
 // conclude turns the observations of a run into a verdict and hands it to whoever asked for it, all in one transaction. It
 // does nothing if the run is not ready, or if somebody else was faster.
 func (s *Service) conclude(ctx context.Context, orgID, runID uuid.UUID) error {
-	return s.st.TenantTx(ctx, orgID, func(ctx context.Context, tx store.Tx) error {
-		if ready, err := isReady(ctx, tx, orgID, runID, s.now()); err != nil || !ready {
-			return err
-		}
-		w, err := s.ledger.Lock(ctx, tx, orgID)
-		if err != nil {
-			return err
-		}
+	// A run that is ready stays so until it is concluded. Usually it is not, and then nobody has to wait for the ledger.
+	var ready bool
+	if err := s.st.TenantTx(ctx, orgID, func(ctx context.Context, tx store.Tx) (err error) {
+		ready, err = isReady(ctx, tx, orgID, runID, s.now())
+		return err
+	}); err != nil || !ready {
+		return err
+	}
+	return s.ledger.Write(ctx, s.st, orgID, func(ctx context.Context, tx store.Tx, w *ledger.Writer) error {
 		// Accept may be adding a result to a run whose time is up. After this it cannot any more.
 		r, err := getRun(ctx, tx, orgID, runID, "for update")
 		if err != nil {
@@ -93,7 +107,7 @@ func (s *Service) conclude(ctx context.Context, orgID, runID uuid.UUID) error {
 			if o.Netguard == evidence.NetguardRelaxed {
 				netguard = evidence.NetguardRelaxed
 			}
-			counted = append(counted, result.JobID)
+			counted, c.Statements = append(counted, result.JobID), append(c.Statements, o)
 			votes = append(votes, rules.Vote{Vantage: o.VantageID, Outcome: o.Outcome})
 			c.verdict.Observations = append(c.verdict.Observations, evidence.ObservationRef{
 				EnvelopeDigest: env.Digest(), VantageID: o.VantageID, OperatorClass: v.Class, Outcome: o.Outcome,

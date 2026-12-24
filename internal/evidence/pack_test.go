@@ -104,6 +104,61 @@ func TestBuildPackSelectsWhatTheRangeNeeds(t *testing.T) {
 	}
 }
 
+// A server that has only the outlines of the entries, and the envelopes of those that they select, makes the same pack.
+func TestBuildPackFromPartOfTheLedger(t *testing.T) {
+	l, _ := evidencetest.FullScenario(t)
+	var chain []evidence.Digest
+	var outlines []evidence.Predicate
+	for _, env := range l.Entries {
+		p, err := env.Statement()
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain, outlines = append(chain, env.Digest()), append(outlines, evidence.Outline(p))
+	}
+	source := func(from, to uint64) evidence.PackSource {
+		src := evidence.PackSource{
+			OrgID: l.OrgID, Ledger: make([]*evidence.Envelope, len(chain)), Chain: slices.Clone(chain), FromSeq: from, ToSeq: to,
+			Checkpoint: l.Checkpoint(), Observation: func(d evidence.Digest) ([]byte, error) { return l.Observations[d], nil },
+			Info: evidence.PackInfo{GeneratedAt: evidence.At(l.Now).String(), Generator: "evidencetest"},
+		}
+		for i, ok := range evidence.SelectEntries(outlines, from, to) {
+			if ok {
+				src.Ledger[i] = l.Entries[i]
+			}
+		}
+		return src
+	}
+	head := uint64(len(chain))
+	for from := uint64(1); from <= head; from++ {
+		for _, to := range []uint64{from, min(from+3, head), head} {
+			src := source(from, to)
+			got, err := evidence.BuildPack(src)
+			if err != nil {
+				t.Fatalf("%d to %d: %v", from, to, err)
+			}
+			a, err1 := got.Marshal()
+			b, err2 := l.Pack(from, to).Marshal()
+			if err1 != nil || err2 != nil || string(a) != string(b) {
+				t.Errorf("%d to %d: the pack differs from that of the whole ledger (%v, %v)", from, to, err1, err2)
+			}
+		}
+	}
+	for name, spoil := range map[string]func(*evidence.PackSource){
+		"entry of the range missing":   func(s *evidence.PackSource) { s.Ledger[6] = nil },
+		"entry missing without chain":  func(s *evidence.PackSource) { s.Chain = nil },
+		"chain too short":              func(s *evidence.PackSource) { s.Chain = s.Chain[1:] },
+		"another digest in the chain":  func(s *evidence.PackSource) { s.Chain[6] = evidence.Digest{} },
+		"another entry than the chain": func(s *evidence.PackSource) { s.Ledger[6] = s.Ledger[5] },
+	} {
+		src := source(6, 7)
+		spoil(&src)
+		if _, err := evidence.BuildPack(src); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 // An attestation rests on the created entry, and that of a case that is new also on the attempts to reproduce it since it
 // last became so.
 func TestBuildPackDisclosesWhatAnAttestationRestsOn(t *testing.T) {

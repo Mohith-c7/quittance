@@ -13,6 +13,7 @@ import (
 	"github.com/Mohith-c7/quittance/internal/config"
 	"github.com/Mohith-c7/quittance/internal/recipes"
 	"github.com/Mohith-c7/quittance/internal/recipes/netguard"
+	"github.com/Mohith-c7/quittance/internal/scheduler"
 	"github.com/Mohith-c7/quittance/internal/vantage"
 )
 
@@ -28,30 +29,33 @@ func strictGuard(cfg config.Checks) (*netguard.Guard, error) {
 	return netguard.New(netguard.Strict(), resolver)
 }
 
-// surroundings are what tests replace to lead a vantage point to fake targets and to make it ask for work more often. No
-// configuration leads here.
+// surroundings are what tests replace to lead a vantage point to fake targets, to let months pass, and to wait less.
+// `quittance dev`, which no production binary has, replaces the guard. No configuration of a production binary leads here.
 type surroundings struct {
 	newGuard guardMaker
+	clock    clock.Clock
 	poll     time.Duration // 0 for the interval of internal/vantage.
+	round    time.Duration // Between two rounds of the scheduler.
 }
 
-var realSurroundings = surroundings{newGuard: strictGuard}
+var realSurroundings = surroundings{newGuard: strictGuard, clock: clock.Real{}, round: scheduler.Interval}
 
 // checking is what a vantage point needs to run recipes.
 type checking struct {
 	guard   *netguard.Guard
+	clock   clock.Clock
 	env     *recipes.Env
 	recipes *recipes.Registry
 	poll    time.Duration
 }
 
 func newChecking(cfg config.Checks, around surroundings) (c checking, err error) {
-	c.poll = around.poll
+	c.poll, c.clock = around.poll, around.clock
 	if c.guard, err = around.newGuard(cfg); err != nil {
 		return c, err
 	}
 	if c.env, err = recipes.NewEnv(recipes.EnvConfig{
-		Guard: c.guard, ControlEndpoint: cfg.VantageControlAddr, Version: buildInfo().Version, Clock: clock.Real{},
+		Guard: c.guard, ControlEndpoint: cfg.VantageControlAddr, Version: buildInfo().Version, Clock: c.clock,
 	}); err != nil {
 		return c, err
 	}
@@ -62,7 +66,7 @@ func newChecking(cfg config.Checks, around surroundings) (c checking, err error)
 func (c checking) agent(source vantage.Source, logger *slog.Logger) *vantage.Agent {
 	return &vantage.Agent{
 		Source: source, Recipes: c.recipes, Env: c.env, Families: c.guard.RoutedFamilies,
-		Version: buildInfo().Version, Now: clock.Real{}.Now, Logger: logger, Poll: c.poll,
+		Version: buildInfo().Version, Now: c.clock.Now, Logger: logger, Poll: c.poll,
 	}
 }
 

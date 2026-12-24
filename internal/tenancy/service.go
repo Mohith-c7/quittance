@@ -153,11 +153,7 @@ func (s *Service) newOrganization(name, slug string) organization {
 
 func (s *Service) createOrganization(ctx context.Context, actor auth.Principal, name, slug string) (organization, error) {
 	org := s.newOrganization(name, slug)
-	err := s.st.TenantTx(ctx, org.ID, func(ctx context.Context, tx store.Tx) error {
-		w, err := s.ledger.Lock(ctx, tx, org.ID)
-		if err != nil {
-			return err
-		}
+	err := s.ledger.Write(ctx, s.st, org.ID, func(ctx context.Context, tx store.Tx, w *ledger.Writer) error {
 		if err := insertOrganization(ctx, tx, org); err != nil {
 			return err
 		}

@@ -114,7 +114,7 @@ netguard exposes a `Policy` value passed to its constructors; there is no global
 |---|---|---|
 | `Strict` | recipes in `server` and `vantage` mode | deny table enforced, no exceptions |
 | `StrictWithAllow(addrs…)` | tests only | deny table enforced except for an explicit list of exact `ip:port` pairs (the fake targets a test started) |
-| `Development` | nothing at present (ADR 0010, item 17); intended for recipes when `QUITTANCE_ENV=development` | loopback and private ranges permitted (`127.0.0.0/8`, `::1`, RFC 1918 and `fc00::/7` except the metadata range `fd00:ec2::/32`; nothing else, in particular not `169.254.0.0/16`); every observation made under it carries `netguard: relaxed`; a warning is logged at start-up |
+| `Development` | the vantage point inside `quittance dev` when `QUITTANCE_DEV_LAB_DOMAIN` is set, and nothing else (ADR 0014, section 4). No production binary can use it | loopback and private ranges permitted (`127.0.0.0/8`, `::1`, RFC 1918 and `fc00::/7` except the metadata range `fd00:ec2::/32`; nothing else, in particular not `169.254.0.0/16`); every observation made under it carries `netguard: relaxed`; a warning is logged at start-up |
 | `Connector(cidrs…)` | connectors | deny table enforced except for operator-configured `QUITTANCE_CONNECTOR_ALLOWED_CIDRS` (empty by default) |
 
 `StrictWithAllow` exists only in `internal/testutil/fakenet`. It needs a hook in netguard, because Go cannot

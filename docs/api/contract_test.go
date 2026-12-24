@@ -1,4 +1,4 @@
-// Package api_test checks the draft contract and the invented answers in examples/ that the web tests use as fixtures.
+// Package api_test checks the contract and the invented answers in examples/ that the web tests use as fixtures.
 package api_test
 
 import (
@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -31,9 +30,8 @@ import (
 )
 
 const (
-	draftFile   = "draft-phases-3-4.yaml"
-	currentFile = "openapi.yaml"
-	exampleNote = "Invented example on example.com names. No real host, person, key or signature."
+	contractFile = "openapi.yaml"
+	exampleNote  = "Invented example on example.com names. No real host, person, key or signature."
 )
 
 // example is a file in examples/.
@@ -82,10 +80,20 @@ func operationsOf(doc *openapi3.T) map[string]operation {
 	return ops
 }
 
-// allOperations includes those of openapi.yaml, because an example outlives the move of its operation.
 func allOperations(t *testing.T) map[string]operation {
-	ops := operationsOf(readContract(t, currentFile))
-	maps.Copy(ops, operationsOf(readContract(t, draftFile)))
+	return operationsOf(readContract(t, contractFile))
+}
+
+// caseOperations are those on cases and findings, whose descriptions follow the rules of ADR 0012.
+func caseOperations(t *testing.T) map[string]operation {
+	t.Helper()
+	ops := allOperations(t)
+	maps.DeleteFunc(ops, func(_ string, op operation) bool {
+		return !slices.Contains(op.Tags, "cases") && !slices.Contains(op.Tags, "findings")
+	})
+	if len(ops) != 13 {
+		t.Errorf("%d operations on cases and findings", len(ops))
+	}
 	return ops
 }
 
@@ -426,7 +434,7 @@ func checkVerdict(run map[string]any) error {
 	return err
 }
 
-func TestDraftExamplesMatchTheContract(t *testing.T) {
+func TestExamplesMatchTheContract(t *testing.T) {
 	ops := allOperations(t)
 	shown := map[string]bool{}
 	for name, data := range examples(t) {
@@ -440,7 +448,7 @@ func TestDraftExamplesMatchTheContract(t *testing.T) {
 		}
 		shown[ex.OperationID] = shown[ex.OperationID] || ex.Status < 300
 	}
-	for id, op := range operationsOf(readContract(t, draftFile)) {
+	for id, op := range caseOperations(t) {
 		if op.Responses.Value("204") == nil && !shown[id] {
 			t.Errorf("no example shows a successful answer of %s", id)
 		}
@@ -448,7 +456,7 @@ func TestDraftExamplesMatchTheContract(t *testing.T) {
 }
 
 // A test that accepts everything would look the same as one that finds nothing.
-func TestDraftCheckFindsBrokenExamples(t *testing.T) {
+func TestCheckFindsBrokenExamples(t *testing.T) {
 	ops, all := allOperations(t), examples(t)
 	tests := []struct{ name, file, old, new string }{
 		{"undocumented member", "domains-list.json", `"blockedCases":`, `"blocked": 1, "blockedCases":`},
@@ -496,8 +504,8 @@ func TestDraftCheckFindsBrokenExamples(t *testing.T) {
 	}
 }
 
-func TestDraftCheckFindsABrokenContract(t *testing.T) {
-	data, err := os.ReadFile(draftFile)
+func TestCheckFindsABrokenContract(t *testing.T) {
+	data, err := os.ReadFile(contractFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,44 +527,6 @@ func TestDraftCheckFindsABrokenContract(t *testing.T) {
 	}
 }
 
-// While both documents exist they must not contradict each other.
-func TestDraftAgreesWithTheCurrentContract(t *testing.T) {
-	draft, current := readContract(t, draftFile), readContract(t, currentFile)
-	for id, op := range operationsOf(draft) {
-		if _, ok := operationsOf(current)[id]; ok {
-			t.Errorf("%s is in both documents: remove it from the draft", id)
-		}
-		if item := current.Paths.Value(op.path); item != nil && item.GetOperation(op.method) != nil {
-			t.Errorf("%s %s is in both documents: remove it from the draft", op.method, op.path)
-		}
-	}
-	components := func(doc *openapi3.T) map[string]map[string]any {
-		data, err := json.Marshal(doc.Components)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var kinds map[string]map[string]any
-		if err := json.Unmarshal(data, &kinds); err != nil {
-			t.Fatal(err)
-		}
-		return kinds
-	}
-	inCurrent := components(current)
-	compared := 0
-	for kind, named := range components(draft) {
-		for name, component := range named {
-			if other, ok := inCurrent[kind][name]; ok {
-				if compared++; !reflect.DeepEqual(component, other) {
-					t.Errorf("%s %s differs between the documents", kind, name)
-				}
-			}
-		}
-	}
-	if compared == 0 {
-		t.Error("no component was compared")
-	}
-}
-
 func enum(t *testing.T, doc *openapi3.T, name string) []string {
 	t.Helper()
 	ref := doc.Components.Schemas[name]
@@ -572,8 +542,8 @@ func enum(t *testing.T, doc *openapi3.T, name string) []string {
 }
 
 // The codes that are in the evidence have to be those of the code that signs and verifies it.
-func TestDraftEnumerationsMatchTheEvidence(t *testing.T) {
-	doc := readContract(t, draftFile)
+func TestEnumerationsMatchTheEvidence(t *testing.T) {
+	doc := readContract(t, contractFile)
 	for name, want := range map[string][]string{
 		"CaseState": text(evidence.States()),
 		"Outcome":   text([]evidence.Outcome{evidence.Exposed, evidence.NotExposed, evidence.Inconclusive}),
@@ -603,8 +573,8 @@ func TestDraftEnumerationsMatchTheEvidence(t *testing.T) {
 
 // The specifications can name more codes than the code of this package's imports has. Every one has to be in the contract, or
 // the server could get a value that it cannot return.
-func TestDraftHasTheCodesOfTheSpecifications(t *testing.T) {
-	doc := readContract(t, draftFile)
+func TestContractHasTheCodesOfTheSpecifications(t *testing.T) {
+	doc := readContract(t, contractFile)
 	read := func(name string) string {
 		data, err := os.ReadFile(filepath.Join("..", "architecture", name))
 		if err != nil {
@@ -654,13 +624,13 @@ func text[T ~string](values []T) []string {
 	return out
 }
 
-// Every operation names its permission and its errors, and the closed lists have exactly what the operations name.
-func TestDraftOperationsNamePermissionsAndCodes(t *testing.T) {
-	doc := readContract(t, draftFile)
+// Every operation on cases and findings names its permission and its errors. The codes are those that the application
+// translates, so a new one has to be added there too.
+func TestCaseOperationsNamePermissionsAndCodes(t *testing.T) {
 	needs := regexp.MustCompile("Needs\\s+`([a-z_.]+)`\\.$")
 	var permissions []string
 	codes := map[string]bool{}
-	for id, op := range operationsOf(doc) {
+	for id, op := range caseOperations(t) {
 		m := needs.FindStringSubmatch(strings.TrimSpace(op.Description))
 		if m == nil {
 			t.Errorf("%s does not end with the permission that it needs", id)
@@ -675,10 +645,21 @@ func TestDraftOperationsNamePermissionsAndCodes(t *testing.T) {
 		}
 	}
 	slices.Sort(permissions)
-	if got, want := enum(t, doc, "AddedPermission"), slices.Compact(permissions); !slices.Equal(got, want) {
-		t.Errorf("AddedPermission = %q, the operations need %q", got, want)
+	want := []string{"case.read", "case.work", "finding.create"}
+	if got := slices.Compact(permissions); !slices.Equal(got, want) {
+		t.Errorf("the operations need %q, want %q", got, want)
 	}
-	if got, want := enum(t, doc, "ProblemCode"), slices.Sorted(maps.Keys(codes)); !slices.Equal(got, want) {
-		t.Errorf("ProblemCode = %q, the operations name %q", got, want)
+	known := enum(t, readContract(t, contractFile), "Permission")
+	for _, p := range want {
+		if !slices.Contains(known, p) {
+			t.Errorf("Permission lacks %s", p)
+		}
+	}
+	if got, want := slices.Sorted(maps.Keys(codes)), []string{
+		"automatic_retries_left", "body_too_large", "case_changed", "check_running", "check_spacing", "hostname_quota_exceeded",
+		"illegal_transition", "no_ownership_proof", "not_found", "open_case_quota_exceeded", "rate_limited", "run_quota_exceeded",
+		"too_many_lines", "validation_failed",
+	}; !slices.Equal(got, want) {
+		t.Errorf("the operations name %q, want %q", got, want)
 	}
 }

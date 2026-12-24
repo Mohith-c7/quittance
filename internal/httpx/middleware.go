@@ -33,6 +33,8 @@ type Options struct {
 	Logger       *slog.Logger
 	Clock        clock.Clock
 	MaxBodyBytes int64
+	// BodyLimits has the routes with another limit, by method and path, as in "POST /api/v1/x".
+	BodyLimits map[string]int64
 	// HSTS tells browsers to use HTTPS only. Enable it wherever users reach the server through TLS.
 	HSTS bool
 	// TrustedProxies are the peers whose X-Forwarded-For header is believed.
@@ -48,7 +50,12 @@ func Standard(h http.Handler, o Options) http.Handler {
 		AccessLog(o.Logger, o.Clock),
 		Recover(o.Logger),
 		SecurityHeaders(o.HSTS),
-		LimitBody(o.MaxBodyBytes),
+		limitBody(func(r *http.Request) int64 {
+			if limit, ok := o.BodyLimits[r.Method+" "+r.URL.Path]; ok {
+				return limit
+			}
+			return o.MaxBodyBytes
+		}),
 	)
 }
 
@@ -165,8 +172,13 @@ func SecurityHeaders(hsts bool) Middleware {
 // LimitBody rejects a request whose declared length exceeds limit, and makes reading beyond limit fail
 // with *http.MaxBytesError when the length was not declared.
 func LimitBody(limit int64) Middleware {
+	return limitBody(func(*http.Request) int64 { return limit })
+}
+
+func limitBody(limitOf func(*http.Request) int64) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			limit := limitOf(r)
 			if r.ContentLength > limit {
 				w.Header().Set("Connection", "close")
 				WriteProblem(w, r, http.StatusRequestEntityTooLarge, CodeBodyTooLarge,

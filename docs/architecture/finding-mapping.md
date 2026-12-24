@@ -329,6 +329,10 @@ In full, with the ledger events in the order in which they are appended:
 | `closed_verified` | `finding_added` | `regression` |
 | `new`, `confirmed`, `remediating`, `verifying`, `unverifiable`, `risk_accepted` | `finding_added` | none |
 
+Every finding is stored with its case. Once findings have brought an organisation 1,000 entries within 24 hours, one that tells the ledger nothing new gets
+no entry of its own: its source and a severity at least as high are recorded for the case, and it neither moves the case nor asks for a check that is
+not wanted already. It then refers to the last entry that stated a finding of the case (ADR 0016, section 7).
+
 ## 6. Severity
 
 The case takes the highest severity among its findings. `created` records that of the first finding and `finding_added` that of

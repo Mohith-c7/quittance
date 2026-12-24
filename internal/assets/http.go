@@ -26,6 +26,7 @@ const (
 	codeDomainQuota    = "domain_quota_exceeded"
 	codeHostnameExists = "hostname_exists"
 	codeHostnameQuota  = "hostname_quota_exceeded"
+	codeHostnameInUse  = "hostname_in_use"
 	codeCheckRunning   = "check_running"
 )
 
@@ -54,19 +55,18 @@ type proofBody struct {
 }
 
 type domainBody struct {
-	ID        uuid.UUID       `json:"id"`
-	Name      string          `json:"name"`
-	Proof     proofBody       `json:"proof"`
-	LastCheck *checks.Summary `json:"lastCheck,omitempty"`
-	Hostnames int             `json:"hostnames"`
-	// BlockedCases is 0 as long as there are no cases, which internal/cases adds.
-	BlockedCases int       `json:"blockedCases"`
-	AddedAt      time.Time `json:"addedAt"`
+	ID           uuid.UUID       `json:"id"`
+	Name         string          `json:"name"`
+	Proof        proofBody       `json:"proof"`
+	LastCheck    *checks.Summary `json:"lastCheck,omitempty"`
+	Hostnames    int             `json:"hostnames"`
+	BlockedCases int             `json:"blockedCases"`
+	AddedAt      time.Time       `json:"addedAt"`
 }
 
-func newDomainBody(d domainRow, now time.Time, last *checks.Summary) domainBody {
+func newDomainBody(d domainRow, now time.Time, last *checks.Summary, blocked int) domainBody {
 	b := domainBody{
-		ID: d.DomainID, Name: d.Domain, LastCheck: last, Hostnames: d.Hostnames, AddedAt: d.AddedAt.UTC(),
+		ID: d.DomainID, Name: d.Domain, LastCheck: last, Hostnames: d.Hostnames, BlockedCases: blocked, AddedAt: d.AddedAt.UTC(),
 		Proof: proofBody{State: d.Shown, ChecksAllowed: d.checksAllowed(now), Entry: d.DecidedSeq},
 	}
 	if d.ExpiresAt != nil && d.State != failed { // One that has failed did not last that long. Its entry has the time.
@@ -120,9 +120,13 @@ func (a *API) detail(ctx context.Context, orgID, id uuid.UUID) (d domainDetail, 
 		if err != nil {
 			return err
 		}
+		blocked, err := a.cases.BlockedCases(ctx, tx, orgID, now, []uuid.UUID{id})
+		if err != nil {
+			return err
+		}
 		runs := all[id]
 		d = domainDetail{
-			Domain:      newDomainBody(row, now, runs.Last),
+			Domain:      newDomainBody(row, now, runs.Last, blocked[id]),
 			Record:      recordBody{"TXT", challengeLabel + row.Domain, row.Challenge},
 			IssuedEntry: row.IssuedSeq, AddedBy: row.AddedBy, RunningCheck: runs.Running,
 		}
@@ -180,6 +184,8 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, http.StatusConflict, codeHostnameExists, "The organisation has this host name already.")
 	case errors.Is(err, errHostnameQuota):
 		httpx.WriteProblem(w, r, http.StatusConflict, codeHostnameQuota, "The organisation has as many host names as its policy allows.")
+	case errors.Is(err, errHostnameInUse):
+		httpx.WriteProblem(w, r, http.StatusConflict, codeHostnameInUse, "There is a case about this host name.")
 	case errors.Is(err, checks.ErrRunning):
 		httpx.WriteProblem(w, r, http.StatusConflict, codeCheckRunning, "A check of this domain is under way.")
 	case limited:
@@ -219,6 +225,7 @@ func (a *API) ListDomains(w http.ResponseWriter, r *http.Request) {
 	orgID, now := a.caller(r.Context()).OrgID, a.clk.Now()
 	var domains []domainRow
 	var runs map[uuid.UUID]checks.DomainRuns
+	var blocked map[uuid.UUID]int
 	if err := a.st.TenantTx(r.Context(), orgID, func(ctx context.Context, tx store.Tx) (err error) {
 		if domains, err = listDomains(ctx, tx, orgID, now, proofState(state), search, page); err != nil {
 			return err
@@ -227,7 +234,10 @@ func (a *API) ListDomains(w http.ResponseWriter, r *http.Request) {
 		for _, d := range domains {
 			ids = append(ids, d.DomainID)
 		}
-		runs, err = checks.OwnershipRuns(ctx, tx, orgID, ids)
+		if runs, err = checks.OwnershipRuns(ctx, tx, orgID, ids); err != nil {
+			return err
+		}
+		blocked, err = a.cases.BlockedCases(ctx, tx, orgID, now, ids)
 		return err
 	}); err != nil {
 		httpx.ServerError(w, r, a.logger, err)
@@ -236,7 +246,7 @@ func (a *API) ListDomains(w http.ResponseWriter, r *http.Request) {
 	list := httpx.NewKeyList(domains, page.Limit, domainRow.listKey)
 	body := httpx.List[domainBody]{Items: []domainBody{}, NextCursor: list.NextCursor}
 	for _, d := range list.Items {
-		body.Items = append(body.Items, newDomainBody(d, now, runs[d.DomainID].Last))
+		body.Items = append(body.Items, newDomainBody(d, now, runs[d.DomainID].Last, blocked[d.DomainID]))
 	}
 	httpx.WriteJSON(w, http.StatusOK, body)
 }
@@ -297,18 +307,17 @@ func (a *API) CheckDomain(w http.ResponseWriter, r *http.Request) {
 }
 
 type hostnameBody struct {
-	ID      uuid.UUID `json:"id"`
-	Name    string    `json:"name"`
-	Origin  string    `json:"origin"`
-	AddedBy actor     `json:"addedBy"`
-	AddedAt time.Time `json:"addedAt"`
-	// OpenCases is 0 as long as there are no cases, which internal/cases adds.
+	ID            uuid.UUID  `json:"id"`
+	Name          string     `json:"name"`
+	Origin        string     `json:"origin"`
+	AddedBy       actor      `json:"addedBy"`
+	AddedAt       time.Time  `json:"addedAt"`
 	OpenCases     int        `json:"openCases"`
 	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
 }
 
-func newHostnameBody(h hostnameRow, last map[string]time.Time) hostnameBody {
-	b := hostnameBody{ID: h.ID, Name: h.Name, Origin: h.Origin, AddedBy: h.AddedBy, AddedAt: h.AddedAt.UTC()}
+func newHostnameBody(h hostnameRow, last map[string]time.Time, open map[string]int) hostnameBody {
+	b := hostnameBody{ID: h.ID, Name: h.Name, Origin: h.Origin, AddedBy: h.AddedBy, AddedAt: h.AddedAt.UTC(), OpenCases: open[h.Name]}
 	if at, ok := last[h.Name]; ok {
 		b.LastCheckedAt = &at
 	}
@@ -328,6 +337,7 @@ func (a *API) ListHostnames(w http.ResponseWriter, r *http.Request) {
 	orgID := a.caller(r.Context()).OrgID
 	var hostnames []hostnameRow
 	var last map[string]time.Time
+	var open map[string]int
 	if err := a.st.TenantTx(r.Context(), orgID, func(ctx context.Context, tx store.Tx) error {
 		if _, err := getProof(ctx, tx, orgID, domainID); err != nil {
 			return err
@@ -340,7 +350,10 @@ func (a *API) ListHostnames(w http.ResponseWriter, r *http.Request) {
 		for _, h := range hostnames {
 			names = append(names, h.Name)
 		}
-		last, err = checks.LastChecked(ctx, tx, orgID, names)
+		if last, err = checks.LastChecked(ctx, tx, orgID, names); err != nil {
+			return err
+		}
+		open, err = a.cases.OpenCases(ctx, tx, orgID, names)
 		return err
 	}); err != nil {
 		a.fail(w, r, err)
@@ -349,7 +362,7 @@ func (a *API) ListHostnames(w http.ResponseWriter, r *http.Request) {
 	list := httpx.NewKeyList(hostnames, page.Limit, func(h hostnameRow) string { return h.Name })
 	body := httpx.List[hostnameBody]{Items: []hostnameBody{}, NextCursor: list.NextCursor}
 	for _, h := range list.Items {
-		body.Items = append(body.Items, newHostnameBody(h, last))
+		body.Items = append(body.Items, newHostnameBody(h, last, open))
 	}
 	httpx.WriteJSON(w, http.StatusOK, body)
 }
@@ -386,12 +399,16 @@ func (a *API) AddHostname(w http.ResponseWriter, r *http.Request) {
 	}
 	var row hostnameRow
 	var last map[string]time.Time
+	var open map[string]int
 	if err == nil {
 		err = a.st.TenantTx(r.Context(), c.OrgID, func(ctx context.Context, tx store.Tx) (err error) {
 			if row, err = getHostname(ctx, tx, c.OrgID, domainID, id); err != nil {
 				return err
 			}
-			last, err = checks.LastChecked(ctx, tx, c.OrgID, []string{name})
+			if last, err = checks.LastChecked(ctx, tx, c.OrgID, []string{name}); err != nil {
+				return err
+			}
+			open, err = a.cases.OpenCases(ctx, tx, c.OrgID, []string{name})
 			return err
 		})
 	}
@@ -399,7 +416,7 @@ func (a *API) AddHostname(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, newHostnameBody(row, last))
+	httpx.WriteJSON(w, http.StatusCreated, newHostnameBody(row, last, open))
 }
 
 // RemoveHostname removes a host name.

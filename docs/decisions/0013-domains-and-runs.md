@@ -39,7 +39,7 @@
 8. **An organisation can have 1,000 domains.** Adding one needs no proof, and an API key can do it, but each costs a permanent entry and repeated checks. The number is fixed and not a quota of the
    policy, because the re-checks of valid proofs are not held up by the quotas (item 17) and need a bound that the organisation cannot move. An admin in a session can
    still write entries without a limit, by adding and removing domains again and again. An API key cannot, because it may not remove any.
-9. **Numbers about cases** (`blockedCases`, `openCases`) are 0 and `hostname_in_use` does not occur, because there are no cases yet. Phase 4 adds them.
+9. **Numbers about cases** (`blockedCases`, `openCases`) are 0 and `hostname_in_use` does not occur, because there are no cases yet. Phase 4 has added them (ADR 0016).
 
 ## 2. Runs
 

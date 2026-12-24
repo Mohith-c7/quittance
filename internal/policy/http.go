@@ -96,11 +96,7 @@ func (a *API) Put(w http.ResponseWriter, r *http.Request) {
 
 	c := a.caller(r.Context())
 	var changed Current
-	err := a.st.TenantTx(r.Context(), c.OrgID, func(ctx context.Context, tx store.Tx) error {
-		writer, err := a.ledger.Lock(ctx, tx, c.OrgID)
-		if err != nil {
-			return err
-		}
+	err := a.ledger.Write(r.Context(), a.st, c.OrgID, func(ctx context.Context, tx store.Tx, writer *ledger.Writer) (err error) {
 		var changes map[string]string
 		if changed, changes, err = Change(ctx, tx, writer, c.OrgID, c.Actor, in.Version, s); err != nil || len(changes) == 0 {
 			return err

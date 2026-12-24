@@ -17,14 +17,17 @@ import (
 
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
+	"github.com/Mohith-c7/quittance/internal/recipes/netguard"
 	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/store"
+	"github.com/Mohith-c7/quittance/internal/testutil/devlab"
 	"github.com/Mohith-c7/quittance/internal/testutil/localpg"
 )
 
 const (
 	allowPrivilegedRoleVar = "QUITTANCE_DEV_ALLOW_PRIVILEGED_ROLE"
 	devDirVar              = "QUITTANCE_DEV_DIR"
+	labDomainVar           = "QUITTANCE_DEV_LAB_DOMAIN"
 )
 
 func allowPrivilegedRole(getenv config.Getenv) bool { return getenv(allowPrivilegedRoleVar) == "true" }
@@ -61,11 +64,30 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	if err != nil {
 		return err
 	}
+	logger := newLogger(stdout, common.LogLevel)
+	around := realSurroundings
+	if domain := getenv(labDomainVar); domain != "" {
+		zoneFile := filepath.Join(devDir, "lab.zone")
+		var lab *devlab.Lab
+		if lab, err = devlab.Start(domain, zoneFile, logger); err != nil {
+			return fmt.Errorf("%s: %w", labDomainVar, err)
+		}
+		defer func() { err = errors.Join(err, lab.Stop()) }()
+		around.newGuard = func(config.Checks) (*netguard.Guard, error) { return lab.Guard() }
+		outer := getenv
+		getenv = func(name string) string {
+			if name == config.DNSResolversVar {
+				return lab.Addr().String()
+			}
+			return outer(name)
+		}
+		logger.Warn("the lab is on: the vantage point inside the server reaches this machine and private networks, and every observation is marked as relaxed",
+			"domain", domain, "zone_file", zoneFile, "name_server", lab.Addr().String())
+	}
 	checks, err := config.LoadChecks(getenv)
 	if err != nil {
 		return err
 	}
-	logger := newLogger(stdout, common.LogLevel)
 
 	dataDir := filepath.Join(devDir, "data")
 	password, err := keptSecret(devDir, "superuser-password", rand.Text)
@@ -112,7 +134,9 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	if err != nil {
 		return err
 	}
-	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), MasterKey: masterKey, Access: access, Checks: checks}, logger, false)
+	return runServerWithin(ctx, startLimits{database: startupTimeout, ledgers: ledgerCheckTimeout}, config.Server{
+		Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), MasterKey: masterKey, Access: access, Checks: checks,
+	}, logger, false, around)
 }
 
 func newMasterKey() string {
