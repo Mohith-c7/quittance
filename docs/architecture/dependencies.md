@@ -16,8 +16,17 @@ As listed by `go version -m` for a binary built without tags.
 | `github.com/jackc/pgpassfile` | v1.0.0 | MIT | Needed by pgx |
 | `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT | Needed by pgx |
 | `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Needed by pgx (pool) |
-| `golang.org/x/sync` | v0.22.0 | BSD-3-Clause | Needed by puddle |
-| `golang.org/x/text` | v0.41.0 | BSD-3-Clause | Needed by pgx |
+| `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Needed by puddle |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Needed by pgx |
+
+Used by the check recipes; linked as soon as a subcommand runs them:
+
+| Module | Version | Licence | Used for |
+|---|---|---|---|
+| `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
+| `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
+| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Needed by miekg/dns on Linux |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Needed by miekg/dns and x/net except on Windows |
 
 ## Tests and the `dev` build only
 
@@ -73,6 +82,15 @@ They are kept in `QUITTANCE_PG_CACHE_DIR`, are never committed and are not part 
 | embedded-postgres supervisor | v2.0.1 | MIT | Compiled from the source in the Go module by `internal/testutil/localpg` | `go.sum` |
 
 ## Decisions
+
+- **`github.com/miekg/dns` for messages only.** netguard opens every connection itself and gives it to the
+  library's codec, so the library's own client, which dials, is not used. The versions of `golang.org/x/sync`
+  and `golang.org/x/text` rose with it, because the module graph asks for them.
+
+- **`golang.org/x/crypto/x509roots/fallback`, package `bundle` only.** The root store of Windows is incomplete by
+  design (netguard.md, rule 11). The module has no dependencies and no tagged versions; its certificates are
+  generated from the NSS trust store. The parent package is not imported, because it changes the roots of the whole
+  process. Update it with every release: its authors ask for that, and `govulncheck` reports outdated versions.
 
 - **TypeScript 5.9.3, not 7.1.2.** openapi-typescript 7.13.0 supports only TypeScript 5, and
   typescript-eslint 8.77.0 only versions below 6.1.
