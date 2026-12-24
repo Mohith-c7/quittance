@@ -18,6 +18,10 @@ const (
 	DatabaseURLVar        = "QUITTANCE_DATABASE_URL"
 	MigrateDatabaseURLVar = "QUITTANCE_MIGRATE_DATABASE_URL"
 	LogLevelVar           = "QUITTANCE_LOG_LEVEL"
+
+	DNSResolversVar          = "QUITTANCE_DNS_RESOLVERS"
+	VantageControlAddrVar    = "QUITTANCE_VANTAGE_CONTROL_ADDR"
+	ConnectorAllowedCIDRsVar = "QUITTANCE_CONNECTOR_ALLOWED_CIDRS"
 )
 
 const defaultListenAddr = "127.0.0.1:8080"
