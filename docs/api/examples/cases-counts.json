@@ -1,0 +1,39 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "countCases",
+  "status": 200,
+  "body": {
+    "matching": 7,
+    "views": {
+      "open": 7,
+      "yours": 4,
+      "overdue": 1,
+      "on_watch": 1,
+      "all": 9
+    },
+    "states": {
+      "new": 2,
+      "confirmed": 2,
+      "not_reproduced": 0,
+      "unverifiable": 1,
+      "remediating": 1,
+      "verifying": 1,
+      "closed_verified": 0,
+      "closed_attested": 0,
+      "risk_accepted": 0
+    },
+    "severities": {
+      "critical": 2,
+      "high": 4,
+      "medium": 1,
+      "low": 0,
+      "info": 0
+    },
+    "nextActors": {
+      "you": 4,
+      "check": 1,
+      "other": 1,
+      "nobody": 1
+    }
+  }
+}

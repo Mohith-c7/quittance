@@ -1,0 +1,13 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "revokeVantage",
+  "status": 409,
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "code": "built_in_vantage",
+    "detail": "The vantage point inside the server cannot be revoked.",
+    "requestId": "req-fbb1f66d9f74"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listHostnames",
+  "status": 200,
+  "body": {
+    "items": []
+  }
+}

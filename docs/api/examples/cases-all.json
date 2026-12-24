@@ -1,0 +1,1343 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listCases",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b45a2-21e1-78f0-8373-013aea63097b",
+        "version": 1790,
+        "title": "Redis Service - Detect",
+        "severity": "critical",
+        "state": "confirmed",
+        "stateChange": {
+          "entry": 1790,
+          "at": "2026-12-16T18:42:12Z",
+          "event": "reproduction_verdict",
+          "runId": "019b46ae-d3c7-7a64-8056-cf61790870ae"
+        },
+        "hostname": "cache-eu.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "nuclei",
+          "manual"
+        ],
+        "findings": 2,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "tcp.port_open",
+            "version": 1,
+            "target": "cache-eu.example.com",
+            "params": {
+              "port": 6379,
+              "controlPorts": [
+                80,
+                443
+              ]
+            }
+          }
+        },
+        "dueAt": "2026-12-23T18:42:12Z",
+        "overdue": true,
+        "createdAt": "2026-12-16T18:30:00Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1788,
+            "at": "2026-12-16T18:30:00Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "exposed",
+            "holds": true,
+            "entry": 1790,
+            "at": "2026-12-16T18:42:12Z"
+          },
+          {
+            "link": "action",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "lastRun": {
+          "id": "019b46ae-d3c7-7a64-8056-cf61790870ae",
+          "purpose": "reproduce",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-16T18:42:00Z",
+          "concludedAt": "2026-12-16T18:42:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "exposed",
+          "reason": "quorum",
+          "applied": true,
+          "entry": 1790,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "filtered"
+            }
+          ]
+        },
+        "fixAttempts": 0,
+        "nextStep": {
+          "actor": "you",
+          "move": "claim_fix"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": true
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": true
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      },
+      {
+        "id": "019b4564-2fc8-7b90-86df-81ab66059a75",
+        "version": 2090,
+        "title": "MongoDB port open to the internet",
+        "severity": "high",
+        "state": "confirmed",
+        "stateChange": {
+          "entry": 2090,
+          "at": "2026-12-23T16:00:12Z",
+          "event": "regression",
+          "runId": "019b482b-f353-7017-8f06-ef4401b0adaa"
+        },
+        "hostname": "reports.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "manual",
+          "nuclei"
+        ],
+        "findings": 2,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "tcp.port_open",
+            "version": 1,
+            "target": "reports.example.com",
+            "params": {
+              "port": 27017,
+              "controlPorts": [
+                80,
+                443
+              ]
+            }
+          }
+        },
+        "dueAt": "2027-01-06T16:00:12Z",
+        "overdue": false,
+        "createdAt": "2026-11-24T08:20:00Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1301,
+            "at": "2026-11-24T08:20:00Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "exposed",
+            "holds": true,
+            "entry": 2090,
+            "at": "2026-12-23T16:00:12Z"
+          },
+          {
+            "link": "action",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "lastRun": {
+          "id": "019b482b-f353-7017-8f06-ef4401b0adaa",
+          "purpose": "regression",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-23T16:00:00Z",
+          "concludedAt": "2026-12-23T16:00:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "exposed",
+          "reason": "quorum",
+          "applied": true,
+          "entry": 2090,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "inconclusive",
+              "outcomeReason": "host_unreachable"
+            }
+          ]
+        },
+        "fixAttempts": 1,
+        "nextStep": {
+          "actor": "you",
+          "move": "claim_fix"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": true
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": true
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      },
+      {
+        "id": "019b455d-1ab4-79fc-81de-bb24705c9593",
+        "version": 2107,
+        "title": "Backup archive readable",
+        "severity": "high",
+        "state": "new",
+        "stateChange": {
+          "entry": 2105,
+          "at": "2026-12-24T01:43:18Z",
+          "event": "created"
+        },
+        "hostname": "files.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "manual"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "http.path_exposed",
+            "version": 1,
+            "target": "files.example.com",
+            "params": {
+              "scheme": "https",
+              "port": 443,
+              "path": "/backup/",
+              "expectStatus": [
+                200
+              ],
+              "matcher": {
+                "id": "custom",
+                "kind": "contains",
+                "pattern": "backup.tar.gz"
+              },
+              "controlPorts": [
+                80
+              ]
+            }
+          }
+        },
+        "reproduceStatus": "partially_observed",
+        "overdue": false,
+        "createdAt": "2026-12-24T01:43:18Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2105,
+            "at": "2026-12-24T01:43:18Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "undecided",
+            "holds": false,
+            "entry": 2107,
+            "at": "2026-12-24T02:14:12Z"
+          },
+          {
+            "link": "action",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "lastRun": {
+          "id": "019b4047-55ee-7643-8e34-911a975bd20b",
+          "purpose": "reproduce",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-24T02:14:00Z",
+          "concludedAt": "2026-12-24T02:14:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "inconclusive",
+          "reason": "split",
+          "applied": true,
+          "entry": 2107,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "content_matched"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "access_denied"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "inconclusive",
+              "outcomeReason": "host_unreachable"
+            }
+          ]
+        },
+        "fixAttempts": 0,
+        "nextStep": {
+          "actor": "you",
+          "move": "check_again"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": true
+          }
+        ]
+      },
+      {
+        "id": "019b49e3-0a01-75a1-816f-db7b943ac64d",
+        "version": 2112,
+        "title": "API description readable",
+        "severity": "medium",
+        "state": "new",
+        "stateChange": {
+          "entry": 2112,
+          "at": "2026-12-24T07:02:30Z",
+          "event": "created"
+        },
+        "hostname": "api.example.org",
+        "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+        "sources": [
+          "manual"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "http.path_exposed",
+            "version": 1,
+            "target": "api.example.org",
+            "params": {
+              "scheme": "https",
+              "port": 443,
+              "path": "/openapi.json",
+              "expectStatus": [
+                200
+              ],
+              "matcher": {
+                "id": "custom",
+                "kind": "contains",
+                "pattern": "\"openapi\""
+              },
+              "controlPorts": [
+                80
+              ]
+            }
+          }
+        },
+        "reproduceStatus": "blocked_no_ownership_proof",
+        "block": {
+          "reason": "no_ownership_proof",
+          "since": "2026-12-24T07:02:30Z",
+          "ownership": {
+            "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+            "domain": "example.org",
+            "state": "not_proven",
+            "checksAllowed": false
+          }
+        },
+        "overdue": false,
+        "createdAt": "2026-12-24T07:02:30Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2112,
+            "at": "2026-12-24T07:02:30Z"
+          },
+          {
+            "link": "ownership",
+            "state": "blocked",
+            "holds": false
+          },
+          {
+            "link": "reproduction",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "action",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "fixAttempts": 0,
+        "nextStep": {
+          "actor": "you",
+          "move": "prove_domain"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "no_ownership_proof"
+          }
+        ]
+      },
+      {
+        "id": "019b4257-8227-7994-8a71-630196e2b1b5",
+        "version": 2101,
+        "title": "Git Config File - Detect",
+        "severity": "high",
+        "state": "verifying",
+        "stateChange": {
+          "entry": 1990,
+          "at": "2026-12-22T08:30:20Z",
+          "event": "fix_claimed"
+        },
+        "hostname": "shop.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "nuclei"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "http.path_exposed",
+            "version": 1,
+            "target": "shop.example.com",
+            "params": {
+              "scheme": "https",
+              "port": 443,
+              "path": "/.git/config",
+              "expectStatus": [
+                200
+              ],
+              "matcher": {
+                "id": "git-config",
+                "kind": "regex",
+                "pattern": "\\[(core|credentials)\\]"
+              },
+              "controlPorts": [
+                80
+              ]
+            }
+          }
+        },
+        "dueAt": "2027-01-01T09:31:12Z",
+        "overdue": false,
+        "createdAt": "2026-12-18T09:12:04Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1841,
+            "at": "2026-12-18T09:12:04Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "exposed",
+            "holds": true,
+            "entry": 1846,
+            "at": "2026-12-18T09:31:12Z"
+          },
+          {
+            "link": "action",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1990,
+            "at": "2026-12-22T08:30:20Z"
+          },
+          {
+            "link": "verification",
+            "state": "counting",
+            "holds": false,
+            "entry": 2101,
+            "at": "2026-12-23T21:00:12Z"
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "lastRun": {
+          "id": "019b4bf9-8c40-7eb2-8f01-a5bdc4d41b9e",
+          "purpose": "verify_fix",
+          "attempt": 2,
+          "state": "concluded",
+          "createdAt": "2026-12-23T21:00:00Z",
+          "concludedAt": "2026-12-23T21:00:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "inconclusive",
+          "reason": "insufficient_results",
+          "applied": true,
+          "entry": 2101,
+          "cleanStreak": 2,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "inconclusive",
+              "outcomeReason": "server_error"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "not_found"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "inconclusive",
+              "outcomeReason": "host_unreachable"
+            }
+          ]
+        },
+        "verification": {
+          "attempt": 2,
+          "claimEntry": 1990,
+          "claimedAt": "2026-12-22T08:30:20Z",
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          },
+          "cleanRuns": 2,
+          "firstCleanAt": "2026-12-22T09:00:07Z",
+          "nextRunAt": "2026-12-24T09:01:00Z",
+          "closesIfNextIsClean": true,
+          "endsAt": "2026-12-29T08:30:20Z"
+        },
+        "fixAttempts": 2,
+        "nextStep": {
+          "actor": "check",
+          "purpose": "verify_fix",
+          "running": false,
+          "at": "2026-12-24T09:01:00Z"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      },
+      {
+        "id": "019b439f-5e1a-7736-8296-a41ddff78d99",
+        "version": 2084,
+        "title": "FTP port open to the internet",
+        "severity": "medium",
+        "state": "closed_verified",
+        "stateChange": {
+          "entry": 1823,
+          "at": "2026-12-17T13:30:12Z",
+          "event": "closed_verified",
+          "runId": "019b4043-5e5e-7a63-8911-0bd3e2eac9e8"
+        },
+        "hostname": "ftp.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "manual"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "tcp.port_open",
+            "version": 1,
+            "target": "ftp.example.com",
+            "params": {
+              "port": 21,
+              "controlPorts": [
+                80,
+                443
+              ]
+            }
+          }
+        },
+        "overdue": false,
+        "createdAt": "2026-12-14T09:58:00Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1720,
+            "at": "2026-12-14T09:58:00Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "exposed",
+            "holds": true,
+            "entry": 1722,
+            "at": "2026-12-14T10:00:12Z"
+          },
+          {
+            "link": "action",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1755,
+            "at": "2026-12-15T13:20:00Z"
+          },
+          {
+            "link": "verification",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1822,
+            "at": "2026-12-17T13:30:12Z"
+          },
+          {
+            "link": "closure",
+            "state": "closed_verified",
+            "holds": true,
+            "entry": 1823,
+            "at": "2026-12-17T13:30:12Z"
+          }
+        ],
+        "lastRun": {
+          "id": "019b4841-d36a-7872-89c6-3af6bf9e5846",
+          "purpose": "regression",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-23T13:30:00Z",
+          "concludedAt": "2026-12-23T13:30:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "not_exposed",
+          "reason": "quorum",
+          "applied": true,
+          "entry": 2084,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "connection_refused"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "connection_refused"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "connection_refused"
+            }
+          ]
+        },
+        "fixAttempts": 1,
+        "nextStep": {
+          "actor": "check",
+          "purpose": "regression",
+          "running": false,
+          "at": "2026-12-24T13:30:00Z"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      },
+      {
+        "id": "019b4dc9-bf6b-70da-8820-64f193c740bd",
+        "version": 1960,
+        "title": "Remote Desktop port open to the internet",
+        "severity": "high",
+        "state": "remediating",
+        "stateChange": {
+          "entry": 1960,
+          "at": "2026-12-20T15:10:00Z",
+          "event": "state_changed",
+          "reason": "work_started"
+        },
+        "hostname": "vpn-old.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "manual"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "tcp.port_open",
+            "version": 1,
+            "target": "vpn-old.example.com",
+            "params": {
+              "port": 3389,
+              "controlPorts": [
+                80,
+                443
+              ]
+            }
+          }
+        },
+        "dueAt": "2027-01-03T14:22:12Z",
+        "overdue": false,
+        "createdAt": "2026-12-20T14:20:00Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1949,
+            "at": "2026-12-20T14:20:00Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "exposed",
+            "holds": true,
+            "entry": 1951,
+            "at": "2026-12-20T14:22:12Z"
+          },
+          {
+            "link": "action",
+            "state": "in_progress",
+            "holds": false,
+            "entry": 1960,
+            "at": "2026-12-20T15:10:00Z"
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "lastRun": {
+          "id": "019b42aa-208e-7e73-83a6-c8d8028c2f42",
+          "purpose": "reproduce",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-20T14:22:00Z",
+          "concludedAt": "2026-12-20T14:22:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "exposed",
+          "reason": "quorum",
+          "applied": true,
+          "entry": 1951,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "exposed",
+              "outcomeReason": "connection_accepted"
+            }
+          ]
+        },
+        "fixAttempts": 0,
+        "nextStep": {
+          "actor": "other",
+          "move": "claim_fix",
+          "who": "person",
+          "person": {
+            "type": "user",
+            "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+            "name": "Daniel Okafor"
+          }
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": true
+          },
+          {
+            "action": "claim_fix",
+            "allowed": true
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      },
+      {
+        "id": "019b4b8c-f066-790f-80c9-6a3374dbd0f9",
+        "version": 1843,
+        "title": "Jenkins Script Console - Detect",
+        "severity": "critical",
+        "state": "unverifiable",
+        "stateChange": {
+          "entry": 1843,
+          "at": "2026-12-18T09:12:04Z",
+          "event": "created"
+        },
+        "hostname": "build.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "nuclei"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": false,
+          "mappingVersion": 1,
+          "cause": "no_mapping"
+        },
+        "overdue": false,
+        "createdAt": "2026-12-18T09:12:04Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1843,
+            "at": "2026-12-18T09:12:04Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "action",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "fixAttempts": 0,
+        "nextStep": {
+          "actor": "nobody",
+          "reason": "no_recipe"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      },
+      {
+        "id": "019b42bf-a656-76bb-8954-f19f94a45174",
+        "version": 1899,
+        "title": "PHP Info - Detect",
+        "severity": "medium",
+        "state": "not_reproduced",
+        "stateChange": {
+          "entry": 1899,
+          "at": "2026-12-19T08:05:12Z",
+          "event": "reproduction_verdict",
+          "runId": "019b4bb4-3382-7137-89dd-2cb599c0662c"
+        },
+        "hostname": "blog.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "nuclei"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "http.path_exposed",
+            "version": 1,
+            "target": "blog.example.com",
+            "params": {
+              "scheme": "https",
+              "port": 443,
+              "path": "/info.php",
+              "expectStatus": [
+                200
+              ],
+              "matcher": {
+                "id": "phpinfo",
+                "kind": "regex",
+                "pattern": "PHP Version"
+              },
+              "controlPorts": [
+                80
+              ]
+            }
+          }
+        },
+        "overdue": false,
+        "createdAt": "2026-12-19T08:04:00Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1897,
+            "at": "2026-12-19T08:04:00Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "recorded",
+            "holds": false,
+            "entry": 1899,
+            "at": "2026-12-19T08:05:12Z"
+          },
+          {
+            "link": "action",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "verification",
+            "state": "not_reached",
+            "holds": false
+          },
+          {
+            "link": "closure",
+            "state": "not_reached",
+            "holds": false
+          }
+        ],
+        "lastRun": {
+          "id": "019b4bb4-3382-7137-89dd-2cb599c0662c",
+          "purpose": "reproduce",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-19T08:05:00Z",
+          "concludedAt": "2026-12-19T08:05:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "not_exposed",
+          "reason": "quorum",
+          "applied": true,
+          "entry": 1899,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "not_found"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "not_found"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "not_found"
+            }
+          ]
+        },
+        "fixAttempts": 0,
+        "nextStep": {
+          "actor": "nobody",
+          "reason": "not_reproduced"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      }
+    ]
+  }
+}

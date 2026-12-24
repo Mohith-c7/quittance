@@ -1,0 +1,48 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listHostnames",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b4913-91ce-70fe-8d09-e7f45407de7d",
+        "name": "build.example.com",
+        "origin": "finding",
+        "addedBy": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "addedAt": "2026-12-18T09:12:04Z",
+        "openCases": 1
+      },
+      {
+        "id": "019b400e-2568-7041-8081-3eceb75f6177",
+        "name": "cache-eu.example.com",
+        "origin": "finding",
+        "addedBy": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "addedAt": "2026-12-16T18:30:00Z",
+        "openCases": 1,
+        "lastCheckedAt": "2026-12-23T18:42:12Z"
+      },
+      {
+        "id": "019b4274-96c0-74a4-85af-767fed73aed6",
+        "name": "shop.example.com",
+        "origin": "manual",
+        "addedBy": {
+          "type": "user",
+          "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+          "name": "Daniel Okafor"
+        },
+        "addedAt": "2026-12-01T10:15:00Z",
+        "openCases": 1,
+        "lastCheckedAt": "2026-12-23T21:00:12Z"
+      }
+    ],
+    "nextCursor": "c2hvcC5leGFtcGxlLmNvbQ"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "addDomain",
+  "request": {
+    "name": "example.com"
+  },
+  "status": 409,
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "code": "domain_exists",
+    "detail": "The organisation has this domain already.",
+    "requestId": "req-606c23de03b8"
+  }
+}

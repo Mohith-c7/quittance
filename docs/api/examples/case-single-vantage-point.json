@@ -1,0 +1,388 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b46ca-f1c9-7aad-8018-f3d6ad788b8a",
+      "version": 94,
+      "title": "Telnet port open to the internet",
+      "severity": "low",
+      "state": "verifying",
+      "stateChange": {
+        "entry": 92,
+        "at": "2026-12-24T06:44:30Z",
+        "event": "fix_claimed"
+      },
+      "hostname": "lab.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "manual"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "tcp.port_open",
+          "version": 1,
+          "target": "lab.example.com",
+          "params": {
+            "port": 23,
+            "controlPorts": [
+              80,
+              443
+            ]
+          }
+        }
+      },
+      "dueAt": "2027-03-23T10:05:12Z",
+      "overdue": false,
+      "createdAt": "2026-12-23T10:04:00Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 59,
+          "at": "2026-12-23T10:04:00Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 88,
+          "at": "2026-12-24T04:30:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "exposed",
+          "holds": true,
+          "entry": 61,
+          "at": "2026-12-23T10:05:12Z"
+        },
+        {
+          "link": "action",
+          "state": "recorded",
+          "holds": true,
+          "entry": 92,
+          "at": "2026-12-24T06:44:30Z"
+        },
+        {
+          "link": "verification",
+          "state": "counting",
+          "holds": false,
+          "entry": 94,
+          "at": "2026-12-24T06:45:12Z"
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "lastRun": {
+        "id": "019b495b-be5b-7fce-8c1b-b47f78663474",
+        "purpose": "verify_fix",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-24T06:45:00Z",
+        "concludedAt": "2026-12-24T06:45:12Z",
+        "policy": {
+          "m": 1,
+          "n": 1
+        },
+        "eligibleVantages": 1,
+        "verdict": "not_exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 94,
+        "cleanStreak": 1,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "connection_refused"
+          }
+        ]
+      },
+      "verification": {
+        "attempt": 1,
+        "claimEntry": 92,
+        "claimedAt": "2026-12-24T06:44:30Z",
+        "rule": {
+          "m": 1,
+          "n": 1,
+          "k": 3,
+          "minIntervalSeconds": 3600,
+          "windowSeconds": 604800
+        },
+        "cleanRuns": 1,
+        "firstCleanAt": "2026-12-24T06:45:05Z",
+        "nextRunAt": "2026-12-24T07:45:00Z",
+        "closesIfNextIsClean": false,
+        "endsAt": "2026-12-31T06:44:30Z"
+      },
+      "fixAttempts": 1,
+      "nextStep": {
+        "actor": "check",
+        "purpose": "verify_fix",
+        "running": false,
+        "at": "2026-12-24T07:45:00Z"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ]
+    },
+    "fingerprint": "92937c089640759120cc2d8a6802cb27c7c46dd7c0c3469b513a38cee6077a45",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-01-23T04:30:12Z",
+      "entry": 88
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b45e7-46c2-7204-8fb3-b0144f03be3b",
+          "source": "manual",
+          "title": "Telnet port open to the internet",
+          "severity": "low",
+          "matchedAt": {
+            "host": "lab.example.com",
+            "port": 23
+          },
+          "receivedAt": "2026-12-23T10:04:00Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entry": 59
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "reproduce",
+        "attempt": 1,
+        "end": {
+          "entry": 61,
+          "at": "2026-12-23T10:05:12Z",
+          "event": "reproduction_verdict",
+          "runId": "019b4afb-eabc-7e6d-8c9f-43343957c24a"
+        },
+        "runs": [
+          {
+            "id": "019b4afb-eabc-7e6d-8c9f-43343957c24a",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-23T10:05:00Z",
+            "concludedAt": "2026-12-23T10:05:12Z",
+            "policy": {
+              "m": 1,
+              "n": 1
+            },
+            "eligibleVantages": 1,
+            "verdict": "exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 61,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "connection_accepted"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "purpose": "verify_fix",
+        "attempt": 1,
+        "claim": {
+          "entry": 92,
+          "at": "2026-12-24T06:44:30Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "rule": {
+            "m": 1,
+            "n": 1,
+            "k": 3,
+            "minIntervalSeconds": 3600,
+            "windowSeconds": 604800
+          },
+          "endsAt": "2026-12-31T06:44:30Z"
+        },
+        "runs": [
+          {
+            "id": "019b495b-be5b-7fce-8c1b-b47f78663474",
+            "purpose": "verify_fix",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-24T06:45:00Z",
+            "concludedAt": "2026-12-24T06:45:12Z",
+            "policy": {
+              "m": 1,
+              "n": 1
+            },
+            "eligibleVantages": 1,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 94,
+            "cleanStreak": 1,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "earlierRuns": 0,
+    "limits": [
+      "single_vantage_point",
+      "vantage_points_of_installation",
+      "port_only",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 94,
+          "event": "verification_run",
+          "at": "2026-12-24T06:45:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "94bd8f1dfe6e2e1a39063285eead0c7cfdb7a1fb874999b64e3a8cd69206257b",
+          "run": {
+            "id": "019b495b-be5b-7fce-8c1b-b47f78663474",
+            "policy": {
+              "m": 1,
+              "n": 1
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 1,
+              "inconclusive": 0
+            },
+            "cleanStreak": 1
+          }
+        },
+        {
+          "entry": 92,
+          "event": "fix_claimed",
+          "at": "2026-12-24T06:44:30Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "f81042c8dbd132b305f29686a2bebc2ed7c101168ba389e822a8706780575ac9",
+          "from": "confirmed",
+          "to": "verifying",
+          "rule": {
+            "m": 1,
+            "n": 1,
+            "k": 3,
+            "minIntervalSeconds": 3600,
+            "windowSeconds": 604800
+          }
+        },
+        {
+          "entry": 61,
+          "event": "reproduction_verdict",
+          "at": "2026-12-23T10:05:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "6c0f4e1490650635915fe6311a227cac27c93c55ccee68cf0baac514e1e37d05",
+          "from": "new",
+          "to": "confirmed",
+          "run": {
+            "id": "019b4afb-eabc-7e6d-8c9f-43343957c24a",
+            "policy": {
+              "m": 1,
+              "n": 1
+            },
+            "verdict": "exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 1,
+              "not_exposed": 0,
+              "inconclusive": 0
+            }
+          }
+        },
+        {
+          "entry": 59,
+          "event": "created",
+          "at": "2026-12-23T10:04:00Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "db924ad862fd2dd6cc20500dd8cac61382ecf057c121cb7683a812adcf699147",
+          "to": "new",
+          "source": "manual",
+          "severity": "low"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,800 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b4564-2fc8-7b90-86df-81ab66059a75",
+      "version": 2090,
+      "title": "MongoDB port open to the internet",
+      "severity": "high",
+      "state": "confirmed",
+      "stateChange": {
+        "entry": 2090,
+        "at": "2026-12-23T16:00:12Z",
+        "event": "regression",
+        "runId": "019b482b-f353-7017-8f06-ef4401b0adaa"
+      },
+      "hostname": "reports.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "manual",
+        "nuclei"
+      ],
+      "findings": 2,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "tcp.port_open",
+          "version": 1,
+          "target": "reports.example.com",
+          "params": {
+            "port": 27017,
+            "controlPorts": [
+              80,
+              443
+            ]
+          }
+        }
+      },
+      "dueAt": "2027-01-06T16:00:12Z",
+      "overdue": false,
+      "createdAt": "2026-11-24T08:20:00Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1301,
+          "at": "2026-11-24T08:20:00Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "exposed",
+          "holds": true,
+          "entry": 2090,
+          "at": "2026-12-23T16:00:12Z"
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "lastRun": {
+        "id": "019b482b-f353-7017-8f06-ef4401b0adaa",
+        "purpose": "regression",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-23T16:00:00Z",
+        "concludedAt": "2026-12-23T16:00:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 2090,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "connection_accepted"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "connection_accepted"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "host_unreachable"
+          }
+        ]
+      },
+      "fixAttempts": 1,
+      "nextStep": {
+        "actor": "you",
+        "move": "claim_fix"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": true
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": true
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ]
+    },
+    "fingerprint": "05fbe3c1eae82ef27a6bfa428ae124b51ca89fd098672f39df65b7554eca61a8",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b4862-6dd4-7112-8eda-1a372a3d3b7c",
+          "source": "nuclei",
+          "sourceRuleId": "mongodb-detect",
+          "type": "tcp",
+          "title": "MongoDB Service - Detect",
+          "severity": "info",
+          "matchedAt": {
+            "host": "reports.example.com",
+            "port": 27017
+          },
+          "observedAt": "2026-12-23T15:41:08Z",
+          "receivedAt": "2026-12-23T15:59:58Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "fileSha256": "4ea007fdd86cfc21c782c7d4504678c7038ccc62a273b446cfd5818b6024e161",
+          "entry": 2089
+        },
+        {
+          "id": "019b4d31-377e-7b0a-8e15-50e8b0727c4a",
+          "source": "manual",
+          "title": "MongoDB port open to the internet",
+          "severity": "high",
+          "matchedAt": {
+            "host": "reports.example.com",
+            "port": 27017
+          },
+          "receivedAt": "2026-11-24T08:20:00Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+            "name": "Daniel Okafor"
+          },
+          "entry": 1301
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "regression",
+        "attempt": 1,
+        "end": {
+          "entry": 2090,
+          "at": "2026-12-23T16:00:12Z",
+          "event": "regression",
+          "runId": "019b482b-f353-7017-8f06-ef4401b0adaa"
+        },
+        "runs": [
+          {
+            "id": "019b4e9d-9f19-7cc0-81f5-f3f8bd0ce57d",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-18T14:10:00Z",
+            "concludedAt": "2026-12-18T14:10:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1868,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b4e7a-dcb3-733a-88c3-aa37cc55377a",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-19T14:10:00Z",
+            "concludedAt": "2026-12-19T14:10:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1904,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b4606-d6bb-7d7f-8f25-d293fca1ac4b",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-20T14:10:00Z",
+            "concludedAt": "2026-12-20T14:10:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1935,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b43ce-580b-711d-8e45-71603b1b4ba5",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-21T14:10:00Z",
+            "concludedAt": "2026-12-21T14:10:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1970,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b48ec-a2a6-7594-8c04-6e2d17d3a6a2",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-22T14:10:00Z",
+            "concludedAt": "2026-12-22T14:10:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 2024,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b4902-b8dc-7747-8d3b-f451f66a04c4",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-23T14:10:00Z",
+            "concludedAt": "2026-12-23T14:10:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 2086,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b482b-f353-7017-8f06-ef4401b0adaa",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-23T16:00:00Z",
+            "concludedAt": "2026-12-23T16:00:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 2090,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "connection_accepted"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "connection_accepted"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "earlierRuns": 24,
+    "limits": [
+      "vantage_points_of_installation",
+      "port_only",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 2090,
+          "event": "regression",
+          "at": "2026-12-23T16:00:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "06f797f7e47d2b9558810d6a3b98655a80efa875739182c256634102a82c9bb5",
+          "from": "closed_verified",
+          "to": "confirmed",
+          "run": {
+            "id": "019b482b-f353-7017-8f06-ef4401b0adaa",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 2,
+              "not_exposed": 0,
+              "inconclusive": 1
+            }
+          }
+        },
+        {
+          "entry": 2089,
+          "event": "finding_added",
+          "at": "2026-12-23T15:59:58Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "9fa03def968cb5be5a0085e7e141aebea70ce533c235b9a45ad8abf7149786db",
+          "source": "nuclei",
+          "severity": "info"
+        },
+        {
+          "entry": 2086,
+          "event": "recheck_clean",
+          "at": "2026-12-23T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "ae963718d6660a057d35cccd2011999172a65ac1d80f516578832956721e995b",
+          "run": {
+            "id": "019b4902-b8dc-7747-8d3b-f451f66a04c4",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-24T14:10:00Z"
+        },
+        {
+          "entry": 2024,
+          "event": "recheck_clean",
+          "at": "2026-12-22T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "87fca3e6ff016e654ce81af63a676f951ee61f46e18006f638fef98a395fb054",
+          "run": {
+            "id": "019b48ec-a2a6-7594-8c04-6e2d17d3a6a2",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-23T14:10:00Z"
+        },
+        {
+          "entry": 1970,
+          "event": "recheck_clean",
+          "at": "2026-12-21T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "60184237e1fe12a6c117992fb5d7a48c15fee7870dd10f6c58b6c578d6338698",
+          "run": {
+            "id": "019b43ce-580b-711d-8e45-71603b1b4ba5",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-22T14:10:00Z"
+        },
+        {
+          "entry": 1935,
+          "event": "recheck_clean",
+          "at": "2026-12-20T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "974368529b3eee4825c830ef7339422be917a7a13f672a85da29068ba9367926",
+          "run": {
+            "id": "019b4606-d6bb-7d7f-8f25-d293fca1ac4b",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-21T14:10:00Z"
+        },
+        {
+          "entry": 1904,
+          "event": "recheck_clean",
+          "at": "2026-12-19T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "df11c019d65f5218d383c52cb9dea9a66c908cad20f3fa3ebc0b3d1a6fd53fee",
+          "run": {
+            "id": "019b4e7a-dcb3-733a-88c3-aa37cc55377a",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-20T14:10:00Z"
+        },
+        {
+          "entry": 1868,
+          "event": "recheck_clean",
+          "at": "2026-12-18T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "76d1ff116e093c72bb0938bfb02cf6cb5902c7559fe9f7d2765cf05920e6fbcb",
+          "run": {
+            "id": "019b4e9d-9f19-7cc0-81f5-f3f8bd0ce57d",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-19T14:10:00Z"
+        },
+        {
+          "entry": 1825,
+          "event": "recheck_clean",
+          "at": "2026-12-17T14:10:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "a3e9c4c396a1849651c57bf77f4103a5ccbe63ca53425eaaf64bb1628cf3b0f3",
+          "run": {
+            "id": "019b4121-7873-7dab-8bf0-62ca54742d45",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-18T14:10:00Z"
+        }
+      ],
+      "nextCursor": "MTgyNQ"
+    }
+  }
+}

@@ -1,0 +1,428 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "checkAgain",
+  "request": {
+    "version": 2107
+  },
+  "status": 202,
+  "body": {
+    "case": {
+      "id": "019b455d-1ab4-79fc-81de-bb24705c9593",
+      "version": 2107,
+      "title": "Backup archive readable",
+      "severity": "high",
+      "state": "new",
+      "stateChange": {
+        "entry": 2105,
+        "at": "2026-12-24T01:43:18Z",
+        "event": "created"
+      },
+      "hostname": "files.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "manual"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "http.path_exposed",
+          "version": 1,
+          "target": "files.example.com",
+          "params": {
+            "scheme": "https",
+            "port": 443,
+            "path": "/backup/",
+            "expectStatus": [
+              200
+            ],
+            "matcher": {
+              "id": "custom",
+              "kind": "contains",
+              "pattern": "backup.tar.gz"
+            },
+            "controlPorts": [
+              80
+            ]
+          }
+        }
+      },
+      "reproduceStatus": "retrying",
+      "overdue": false,
+      "createdAt": "2026-12-24T01:43:18Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2105,
+          "at": "2026-12-24T01:43:18Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "in_progress",
+          "holds": false,
+          "entry": 2107,
+          "at": "2026-12-24T02:14:12Z"
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "lastRun": {
+        "id": "019b4047-55ee-7643-8e34-911a975bd20b",
+        "purpose": "reproduce",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-24T02:14:00Z",
+        "concludedAt": "2026-12-24T02:14:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "inconclusive",
+        "reason": "split",
+        "applied": true,
+        "entry": 2107,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "access_denied"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "host_unreachable"
+          }
+        ]
+      },
+      "fixAttempts": 0,
+      "nextStep": {
+        "actor": "check",
+        "purpose": "reproduce",
+        "running": true
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "automatic_retries_left"
+        }
+      ]
+    },
+    "fingerprint": "5c4172ec33fdafafacb6fb609aefbc61621ab962cd9733453ad2f839ebcc1f8c",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b43c3-b012-7fa3-8a4e-3f1fedcdaac4",
+          "source": "manual",
+          "title": "Backup archive readable",
+          "severity": "high",
+          "matchedAt": {
+            "scheme": "https",
+            "host": "files.example.com",
+            "port": 443,
+            "path": "/backup/"
+          },
+          "receivedAt": "2026-12-24T01:43:18Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+            "name": "Daniel Okafor"
+          },
+          "entry": 2105
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "reproduce",
+        "attempt": 1,
+        "runs": [
+          {
+            "id": "019b4104-db47-75cf-8277-b3ac5a5a12b6",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-24T01:44:00Z",
+            "concludedAt": "2026-12-24T01:44:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "inconclusive",
+            "reason": "insufficient_results",
+            "applied": true,
+            "entry": 2106,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              }
+            ]
+          },
+          {
+            "id": "019b4047-55ee-7643-8e34-911a975bd20b",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-24T02:14:00Z",
+            "concludedAt": "2026-12-24T02:14:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "inconclusive",
+            "reason": "split",
+            "applied": true,
+            "entry": 2107,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "access_denied"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              }
+            ]
+          },
+          {
+            "id": "019b4fdd-24fc-7ea2-8bd7-d63f1904a86c",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "running",
+            "createdAt": "2026-12-24T07:41:00Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "not_found"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "waiting"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "waiting"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "earlierRuns": 0,
+    "limits": [
+      "vantage_points_of_installation",
+      "refused_may_be_public_elsewhere",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 2107,
+          "event": "reproduction_verdict",
+          "at": "2026-12-24T02:14:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "483fa8597c96abbb2c4e9a92e682ec4996eba166b76939e131ae93913b6344d4",
+          "from": "new",
+          "to": "new",
+          "run": {
+            "id": "019b4047-55ee-7643-8e34-911a975bd20b",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "inconclusive",
+            "reason": "split",
+            "outcomes": {
+              "exposed": 1,
+              "not_exposed": 1,
+              "inconclusive": 1
+            }
+          }
+        },
+        {
+          "entry": 2106,
+          "event": "reproduction_verdict",
+          "at": "2026-12-24T01:44:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "7ede0680571d8c16ab012b54ebbdab3e694136e78e7ae2b42a3b4b16cc93ffa3",
+          "from": "new",
+          "to": "new",
+          "run": {
+            "id": "019b4104-db47-75cf-8277-b3ac5a5a12b6",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "inconclusive",
+            "reason": "insufficient_results",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 0,
+              "inconclusive": 3
+            }
+          }
+        },
+        {
+          "entry": 2105,
+          "event": "created",
+          "at": "2026-12-24T01:43:18Z",
+          "actor": {
+            "type": "user",
+            "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+            "name": "Daniel Okafor"
+          },
+          "entryHash": "a2c1226d1b94d89217d66957cec8ff5a17136b770fd2bc916b3d8413b1337c89",
+          "to": "new",
+          "source": "manual",
+          "severity": "high"
+        }
+      ]
+    }
+  }
+}

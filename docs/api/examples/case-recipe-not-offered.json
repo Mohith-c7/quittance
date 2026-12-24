@@ -1,0 +1,154 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b4ffc-d40e-7a98-86df-e0f136b7bb51",
+      "version": 313,
+      "title": "Expired SSL Certificate",
+      "severity": "low",
+      "state": "unverifiable",
+      "stateChange": {
+        "entry": 313,
+        "at": "2026-12-23T09:40:18Z",
+        "event": "created"
+      },
+      "hostname": "portal.example.com",
+      "domainId": "019b4065-fb11-75f3-876d-8a650c806029",
+      "sources": [
+        "nuclei"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": false,
+        "mappingVersion": 1,
+        "cause": "recipe_not_offered"
+      },
+      "overdue": false,
+      "createdAt": "2026-12-23T09:40:18Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 313,
+          "at": "2026-12-23T09:40:18Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 344,
+          "at": "2026-12-24T04:30:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "fixAttempts": 0,
+      "nextStep": {
+        "actor": "nobody",
+        "reason": "no_recipe"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ]
+    },
+    "fingerprint": "af6970012828ee4500f62e8b5ff0eece9b627ade670ee55fccb3b8332ce595eb",
+    "ownership": {
+      "domainId": "019b4065-fb11-75f3-876d-8a650c806029",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:30:09Z",
+      "entry": 344
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b4079-c281-7d02-82f2-88263f64cbd4",
+          "source": "nuclei",
+          "sourceRuleId": "expired-ssl",
+          "type": "ssl",
+          "title": "Expired SSL Certificate",
+          "severity": "low",
+          "matchedAt": {
+            "host": "portal.example.com",
+            "port": 443
+          },
+          "observedAt": "2026-12-23T09:22:44Z",
+          "receivedAt": "2026-12-23T09:40:18Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "fileSha256": "5fa452fe12c210fed278fc870c8c97f3d021fe8987370af328843765b769389a",
+          "entry": 313
+        }
+      ]
+    },
+    "runGroups": [],
+    "earlierRuns": 0,
+    "limits": [
+      "no_check",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 313,
+          "event": "created",
+          "at": "2026-12-23T09:40:18Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "241218458f9b903a836c4adea58597015e26a72598fbac8d095487389cb02643",
+          "to": "unverifiable",
+          "source": "nuclei",
+          "severity": "low"
+        }
+      ]
+    }
+  }
+}

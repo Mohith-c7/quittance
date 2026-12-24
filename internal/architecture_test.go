@@ -40,11 +40,14 @@ var layers = [][]string{
 	{"cmd/quittance"},
 }
 
-// Packages outside the order: the embedded web files, the offline verifier and the evidence builder for tests.
+// Packages outside the order: the embedded web files, the offline verifier, the evidence builder for tests and the
+// test of the API documents.
 var allowedImports = map[string][]string{
 	"web":          {},
 	"pkg/verifier": {"internal/evidence", "internal/evidence/rules"},
 	evidencetest:   {"internal/evidence", "internal/evidence/rules"},
+	// Only a test, which checks the draft contract and its examples.
+	"docs/api": {"internal/evidence", "internal/evidence/rules"},
 }
 
 // evidencetest is outside internal/testutil because the tests of the verifier use it, and the verifier must

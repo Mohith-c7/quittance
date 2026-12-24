@@ -1,0 +1,34 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "uploadNuclei",
+  "status": 200,
+  "body": {
+    "sha256": "c31b1b96ba2935494dcfef2bd8f575ff8638ea42b958558500afd9ae8e6e5976",
+    "accepted": 11,
+    "openedCases": 8,
+    "joined": 3,
+    "rejected": 5,
+    "rejections": [
+      {
+        "line": 3,
+        "reason": "outside_organisation_domains"
+      },
+      {
+        "line": 7,
+        "reason": "ip_target_not_supported"
+      },
+      {
+        "line": 8,
+        "reason": "line_too_long"
+      },
+      {
+        "line": 15,
+        "reason": "not_a_match"
+      },
+      {
+        "line": 16,
+        "reason": "invalid_json"
+      }
+    ]
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "createFinding",
+  "request": {
+    "target": "mail.example.com:25",
+    "title": "Mail server reachable from everywhere",
+    "severity": "low",
+    "check": {
+      "kind": "port",
+      "port": 25
+    }
+  },
+  "status": 201,
+  "body": {
+    "finding": {
+      "id": "019b412a-dae9-78ac-8b45-40eeb813115e",
+      "source": "manual",
+      "title": "Mail server reachable from everywhere",
+      "severity": "low",
+      "matchedAt": {
+        "host": "mail.example.com",
+        "port": 25
+      },
+      "receivedAt": "2026-12-24T07:44:09Z",
+      "receivedBy": {
+        "type": "user",
+        "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+        "name": "Asha Rao"
+      },
+      "entry": 2120
+    },
+    "case": {
+      "id": "019b476b-1414-7f1f-8bc0-94f07f579fb3",
+      "version": 2120,
+      "title": "Mail server reachable from everywhere",
+      "severity": "low",
+      "state": "new",
+      "stateChange": {
+        "entry": 2120,
+        "at": "2026-12-24T07:44:09Z",
+        "event": "created"
+      },
+      "hostname": "mail.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "manual"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "tcp.port_open",
+          "version": 1,
+          "target": "mail.example.com",
+          "params": {
+            "port": 25,
+            "controlPorts": [
+              80,
+              443
+            ]
+          }
+        }
+      },
+      "reproduceStatus": "retrying",
+      "overdue": false,
+      "createdAt": "2026-12-24T07:44:09Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2120,
+          "at": "2026-12-24T07:44:09Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "in_progress",
+          "holds": false
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "fixAttempts": 0,
+      "nextStep": {
+        "actor": "check",
+        "purpose": "reproduce",
+        "running": false,
+        "at": "2026-12-24T07:44:15Z"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "automatic_retries_left"
+        }
+      ]
+    }
+  }
+}

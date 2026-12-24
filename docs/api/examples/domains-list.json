@@ -1,0 +1,80 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listDomains",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b48da-4b0f-7a63-8903-a2c6300c25bb",
+        "name": "example.net",
+        "proof": {
+          "state": "failing",
+          "checksAllowed": true,
+          "validUntil": "2027-03-21T05:01:40Z",
+          "misses": {
+            "count": 1,
+            "limit": 3
+          },
+          "entry": 1702
+        },
+        "lastCheck": {
+          "runId": "019b4ae2-61ca-7702-83a7-d07729d22abf",
+          "checkedAt": "2026-12-24T05:02:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "not_exposed",
+          "reason": "quorum"
+        },
+        "hostnames": 4,
+        "blockedCases": 0,
+        "addedAt": "2026-12-01T10:00:00Z"
+      },
+      {
+        "id": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+        "name": "example.org",
+        "proof": {
+          "state": "not_proven",
+          "checksAllowed": false
+        },
+        "lastCheck": {
+          "runId": "019b4df2-6724-745a-8cbc-926fe5fd2fbf",
+          "checkedAt": "2026-12-24T07:36:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "inconclusive",
+          "reason": "split"
+        },
+        "hostnames": 1,
+        "blockedCases": 1,
+        "addedAt": "2026-12-24T06:52:00Z"
+      },
+      {
+        "id": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "name": "example.com",
+        "proof": {
+          "state": "proven",
+          "checksAllowed": true,
+          "validUntil": "2027-03-24T04:10:09Z",
+          "entry": 2109
+        },
+        "lastCheck": {
+          "runId": "019b4610-0be7-7938-8d82-d2cc18de7cb5",
+          "checkedAt": "2026-12-24T04:10:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "exposed",
+          "reason": "quorum"
+        },
+        "hostnames": 9,
+        "blockedCases": 0,
+        "addedAt": "2026-12-01T10:00:00Z"
+      }
+    ]
+  }
+}
