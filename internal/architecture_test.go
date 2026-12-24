@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,7 +149,11 @@ func violations(pkg, filename string, file *ast.File) []string {
 		}
 	}
 
+	mayContainSQL := mayUsePool || isTest || path.Base(filename) == "store.go"
 	ast.Inspect(file, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && !mayContainSQL && runsSQL(call) {
+			report("%s runs SQL, which belongs in store.go of the package", path.Base(filename))
+		}
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true
@@ -164,6 +169,13 @@ func violations(pkg, filename string, file *ast.File) []string {
 		return true
 	})
 	return out
+}
+
+// runsSQL recognises the methods of store.Tx by their name and their two or more arguments, a context and the
+// statement. Query of a URL has none.
+func runsSQL(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && len(call.Args) >= 2 && slices.Contains([]string{"Exec", "Query", "QueryRow"}, sel.Sel.Name)
 }
 
 // requiresDevTag reports whether the file is compiled only with the dev build tag.
@@ -268,6 +280,13 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 		{"SystemTx allowed", "internal/auth", "a.go", `var _ = s.SystemTx`, false},
 		{"SystemTx denied", "internal/cases", "a.go", `var _ = s.SystemTx`, true},
 
+		{"SQL in store.go", "internal/audit", "internal/audit/store.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
+		{"SQL in another file", "internal/audit", "internal/audit/audit.go", `var _, _ = tx.Exec(ctx, "insert")`, true},
+		{"SQL query in another file", "internal/audit", "internal/audit/audit.go", `var _, _ = tx.Query(ctx, "select", 1)`, true},
+		{"SQL row in another file", "internal/audit", "internal/audit/audit.go", `var _ = tx.QueryRow(ctx, "select")`, true},
+		{"SQL in a test", "internal/audit", "internal/audit/audit_test.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
+		{"query of a URL", "internal/audit", "internal/audit/http.go", `var _ = r.URL.Query()`, false},
+
 		{"testutil in a test", "internal/cases", "a_test.go", `import ` + m + `internal/testutil"`, false},
 		{"testutil in shipped code", "internal/cases", "a.go", `import ` + m + `internal/testutil"`, true},
 		{"localpg behind dev", "cmd/quittance", "a.go", "//go:build dev\n\npackage p\n" + `import ` + m + `internal/testutil/localpg"`, false},
@@ -321,6 +340,104 @@ func TestGitIgnoresNoPackage(t *testing.T) {
 			t.Errorf("%s is not ignored: %v", file, err)
 		}
 	}
+}
+
+// Four documents state the licence rule. One that lags behind makes a dependency look forbidden or allowed.
+func TestLicenceRuleIsTheSameEverywhere(t *testing.T) {
+	rule := regexp.MustCompile(`MIT,\s+BSD,\s+Apache-2\.0,\s+ISC,\s+0BSD(?:\s+\([^)]*\))?\s+or\s+MPL-2\.0`)
+	for _, name := range []string{
+		"AGENTS.md", "ARCHITECTURE.md", "docs/requirements/PRODUCT_REQUIREMENTS.md", "docs/architecture/dependencies.md",
+	} {
+		doc, err := os.ReadFile("../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(rule.FindAll(doc, -1)); n != 1 {
+			t.Errorf("%s states the licence rule %d times, want once", name, n)
+		}
+	}
+}
+
+// scripts/check.sh runs with the dev tag only the tests that the tag adds and those that can fail because of the code
+// behind it. Which these are was found by breaking that code and running every test with the tag. Whoever changes a
+// function that has two versions, or adds one, must do that again.
+func TestDevTagChangesOnlyWhatTheGateTests(t *testing.T) {
+	dev, production := map[string]bool{}, map[string]bool{} // Functions, with their package.
+	var files []string
+	err := filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && p != ".." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+			return filepath.SkipDir
+		}
+		if filepath.Ext(p) != ".go" {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		withTag, without := compiles(file, true), compiles(file, false)
+		if withTag == without {
+			return nil
+		}
+		files = append(files, filepath.ToSlash(p))
+		functions := production
+		if withTag {
+			functions = dev
+		}
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				functions[filepath.ToSlash(filepath.Dir(p))+"."+fn.Name.Name] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{
+		"../cmd/quittance/dev.go", "../cmd/quittance/dev_absent.go", "../cmd/quittance/dev_test.go", "../cmd/quittance/privileged_test.go",
+	}; !slices.Equal(files, want) {
+		t.Errorf("files that depend on the dev tag = %q, want %q", files, want)
+	}
+	var both []string
+	for name := range production {
+		if dev[name] {
+			both = append(both, name)
+		}
+	}
+	slices.Sort(both)
+	if want := []string{"../cmd/quittance.allowPrivilegedRole", "../cmd/quittance.devCommands"}; !slices.Equal(both, want) {
+		t.Errorf("functions with a version for each tag = %q, want %q", both, want)
+	}
+	script, err := os.ReadFile("../scripts/check.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const list = `tests_changed_by_dev_tag="TestReadinessFollowsTheDatabase TestRunCommandLine TestServerStartFailures"`
+	if !strings.Contains(string(script), "\n"+list+"\n") {
+		t.Errorf("scripts/check.sh does not contain %s", list)
+	}
+}
+
+// compiles reports whether the build constraint of the file is met with or without the dev tag, on this system.
+func compiles(file *ast.File, dev bool) bool {
+	for _, group := range file.Comments {
+		if group.Pos() > file.Package {
+			break
+		}
+		for _, c := range group.List {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			if expr, err := constraint.Parse(c.Text); err == nil {
+				return expr.Eval(func(tag string) bool { return tag == runtime.GOOS || tag == "dev" && dev })
+			}
+		}
+	}
+	return true
 }
 
 // The threat model promises a named test for every delivered control. Renaming a test must not leave the

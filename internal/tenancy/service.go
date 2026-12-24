@@ -246,7 +246,8 @@ func (s *Service) addMember(ctx context.Context, p auth.Principal, n newMember) 
 	return created, err
 }
 
-// updateMember changes the role, the disabled state, or both. A new role and disabling end the user's sessions.
+// updateMember changes the role, the disabled state, or both. A new role and disabling end the user's sessions in
+// this organisation.
 func (s *Service) updateMember(ctx context.Context, tx store.Tx, p auth.Principal, userID uuid.UUID, role *auth.Role, disabled *bool) (member, error) {
 	// Every update locks the admins first, in one order. Two admins who demote each other at the same time
 	// then act one after the other, and the second sees what the first did.
@@ -304,7 +305,7 @@ func (s *Service) updateMember(ctx context.Context, tx store.Tx, p auth.Principa
 		}
 	}
 	if reason != "" {
-		if err := auth.RevokeSessions(ctx, tx, p, userID, now, reason); err != nil {
+		if err := auth.RevokeSessionsInOrg(ctx, tx, p, userID, now, reason); err != nil {
 			return member{}, err
 		}
 	}

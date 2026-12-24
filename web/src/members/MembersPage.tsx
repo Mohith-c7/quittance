@@ -166,7 +166,7 @@ function ChangeRoleDialog(props: MemberDialogProps) {
   return (
     <Dialog
       title={`Change the role of ${member.displayName}`}
-      description={`A new role ends all their sessions, so they must sign in again.${keysThatRemain(member)}`}
+      description={`A new role ends their sessions in this organisation, so they must sign in again.${keysThatRemain(member)}`}
       onClose={onClose}
     >
       <Form
@@ -200,7 +200,7 @@ function DisableDialog(props: MemberDialogProps & { disable: boolean }) {
       title={`${disable ? "Disable" : "Enable"} ${member.displayName}?`}
       description={
         disable
-          ? `They are signed out and lose access to this organisation. They keep access to other organisations.${keysThatRemain(member)}`
+          ? `Their sessions in this organisation end, and they lose access to it. They keep access to other organisations.${keysThatRemain(member)}`
           : "They can sign in to this organisation again, with the role they had."
       }
       action={disable ? "Disable" : "Enable"}

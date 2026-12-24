@@ -136,6 +136,44 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     return password;
   });
 
+  await test.step("neither Back nor a reload loses a temporary password that may be in use", async () => {
+    await page.route("**/api/v1/members", (route) =>
+      route.request().method() === "POST" ? route.abort("connectionreset") : route.fallback(),
+    );
+    await page.getByRole("button", { name: "Add member" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name").fill("Lou Lost");
+    await dialog.getByLabel("Email address").fill("lou@example.com");
+    await dialog.getByRole("button", { name: "Add member" }).click();
+    const secret = dialog.getByLabel("Temporary password for lou@example.com");
+    const password = await secret.inputValue();
+
+    await page.evaluate(() => {
+      history.back();
+    });
+    await expect(dialog.getByText("cannot be shown again")).toBeVisible();
+    await inspect(page, "the question before closing");
+    const question = page.waitForEvent("dialog");
+    await page.evaluate(() => {
+      // Later, because the page stands still while the browser asks.
+      setTimeout(() => {
+        location.reload();
+      });
+    });
+    expect((await question).type()).toBe("beforeunload");
+    await (await question).dismiss();
+    await expect(secret).toHaveValue(password);
+    expect(new URL(page.url()).pathname).toBe("/members");
+
+    await dialog.getByRole("button", { name: "Close and lose the password" }).click();
+    await expect(dialog).toBeHidden();
+    await page.unroute("**/api/v1/members");
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole("row", { name: member.name })).toBeVisible();
+  });
+
   await test.step("the last admin can be neither demoted nor disabled", async () => {
     await page.getByRole("button", { name: `Actions for ${admin.name}` }).click();
     await inspect(page, "menu");

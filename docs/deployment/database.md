@@ -114,8 +114,9 @@ back in for the only admin, and for someone whose temporary password was lost be
 
 Run these as a superuser; row-level security hides the rows from `quittance_owner`.
 
-Lock a person out of the whole installation. An admin can only disable them in one organisation. The sessions end at
-once, and the API keys that the person created stop working in every organisation.
+Lock a person out of the whole installation. An admin can only disable them in one organisation, which leaves their
+sessions in others alone. This ends all sessions at once, and the API keys that the person created stop working in
+every organisation.
 
 ```sql
 update users set disabled_at = now() where lower(email) = lower('person@example.com');

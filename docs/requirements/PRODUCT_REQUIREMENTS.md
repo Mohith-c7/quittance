@@ -80,8 +80,11 @@ operated by us; regulator acceptance of the record format.
 - E1.1 First-run setup requires the one-time setup token from the server log (or `QUITTANCE_SETUP_TOKEN`),
   creates the first organisation and an operator-admin exactly once, and is disabled for good afterwards.
 - E1.2 Sign-in with email and password; Argon2id; server-side sessions with idle and absolute expiry,
-  revocation, a new token at sign-in, and revocation of all sessions on password or role change; CSRF token
-  plus same-origin check on state-changing cookie requests.
+  revocation and a new token at sign-in; CSRF token plus same-origin check on state-changing cookie requests.
+  A password change or reset, and locking a person out of the installation (`users.disabled_at`), end all sessions
+  of the person. A change of role, or disabling a membership, ends only the sessions whose active organisation is
+  the organisation in which the admin acted; sessions active in another organisation continue. Role and membership
+  are read anew on every request.
 - E1.3 Roles `admin`, `approver`, `analyst`, `viewer`, plus the `operator` flag. A documented permission
   table is enforced server-side on every endpoint and tested (endpoint × role × organisation × credential type).
   `action.approve`, `case.accept_risk`, `case.attest_closure` belong to approver and admin and are session-only.
@@ -210,7 +213,7 @@ operated by us; regulator acceptance of the record format.
   single node. Measured before release at whatever scale the build machine allows, and reported as measured.
 - Deployability: one Go binary with embedded web assets plus PostgreSQL 16; container image and compose
   file provided; no Docker needed for local development or tests.
-- Licensing: only permissively licensed runtime dependencies.
+- Licensing: runtime dependencies only under MIT, BSD, Apache-2.0, ISC, 0BSD or MPL-2.0 (unmodified).
 
 ## 8. Out-of-band dependencies
 

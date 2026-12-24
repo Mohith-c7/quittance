@@ -1,6 +1,6 @@
 # ADR 0004 — Architecture changes made in phase 1
 
-- Status: Proposed, except section 1, which the CTO decided before the phase
+- Status: Accepted (CTO, phase 1 gate, 2026-12-24)
 - Date: 2026-12-24
 - Deciders: CTO, Backend Engineer
 - Input: the implementation of phase 1 (epic E1)
@@ -37,12 +37,22 @@ sign in, unless they are an operator.
 `users.disabled_at` locks a person out of the whole installation. The server obeys it, but nothing in the API sets
 it in this phase; `docs/deployment/database.md` gives the SQL. The server's role may not write the column.
 
-A new role or disabling in one organisation ends all sessions of the person, as section 7 requires, so they must
-sign in again for their other organisations too. The reviews of phase 1 found that an admin could use this against anyone,
-because they could add any account to their organisation. Section 9 prevents that. It remains possible for a person
-whom an operator has added to both organisations (accepted risk 11). Ending only the sessions that are active in
-the admin's organisation would remove it, and would be safe because the role is read anew for every request, but
-it changes the wording of E1.2, so it is **left to the CTO**.
+A change of role, or disabling a membership, ends only the sessions whose active organisation is the one in which the
+admin acted. Sessions that are active in another organisation continue. A password change or reset, and
+`users.disabled_at`, concern the person and end all their sessions. The CTO decided this at the gate of phase 1, and E1.2 and
+section 7 say so. Before, every change ended all sessions, which an admin could use to sign a person out of another
+organisation to which an operator had added them.
+
+This is safe because the role and the membership are read anew for every request. A session that continues has only the
+new role as soon as it switches into the organisation, and cannot switch into it after the membership was disabled. A
+switch and a change at the same time lock the same membership row: if the switch is first, the change ends the
+session; if the change is first, the switch sees its result. `TestSwitchDuringMembershipChange` covers both orders.
+Sign-in and a password change, which begin a session in an organisation, lock the row in the same way. A password change
+that comes just after the member was disabled gets `401` and changes nothing, because its session has ended
+(`TestPasswordChangeDuringMembershipChange`).
+
+Consequence: sessions of an account that is no longer trusted can continue in other organisations (accepted risk 11). Reset
+the password or lock the person out of the installation to end them all.
 
 ## 4. How the look-up functions pass row-level security (section 4)
 
@@ -118,11 +128,11 @@ A key still outlives the membership of its creator (see below), but:
 - the API returns with each member how many active keys they created, and the web application says so before and after a
   member is disabled or gets another role.
 
-## 12. The licence 0BSD (section 2): awaits the CTO
+## 12. The licence 0BSD (section 2)
 
-`tslib`, which the Radix packages need, has the licence 0BSD. It is the ISC licence without its only condition,
-but the rule in section 2 and in `AGENTS.md` does not name it. This ADR proposes an exception for `tslib`. The rule
-itself has not been changed.
+`tslib`, which the Radix packages need, has the licence 0BSD. It is the ISC licence without its only condition, so
+whatever the rule allows under ISC it can allow under 0BSD. The rule in section 2, in `AGENTS.md` and in the requirements
+now names 0BSD. `tslib` therefore complies and needs no exception.
 
 ## Decisions within the architecture
 

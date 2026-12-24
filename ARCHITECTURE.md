@@ -50,8 +50,9 @@ tag, so the production binary does not contain the embedded-database code.
 | Web tests | Vitest + Testing Library; Playwright for the end-to-end journey | |
 | CI | GitHub Actions with a `postgres:16` service container | |
 
-Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0 (unmodified), with the
-licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the standard library.
+Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD (ISC without its only condition) or MPL-2.0
+(unmodified), with the licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the
+standard library.
 
 ## 3. Repository layout and dependency direction
 
@@ -316,8 +317,10 @@ are shown only if they follow from the signed key events. Ciphertext format:
   everything below `/healthz` and `/readyz`). As a pattern on `/` it would match every method and turn a 405
   into the web page.
 - Sessions: 256-bit random tokens; cookie `__Host-quittance_session` (`HttpOnly`, `Secure`, `SameSite=Lax`,
-  no `Domain`); new token at sign-in; idle and absolute timeouts; all sessions revoked on password or role
-  change. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
+  no `Domain`); new token at sign-in; idle and absolute timeouts. A password change or reset, and
+  `users.disabled_at`, end all sessions of the person. A change of role, or disabling a membership, ends only the
+  sessions whose active organisation is the one in which the admin acted; sessions active in another continue. Role and
+  membership are read anew on every request. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
   and state-changing requests must also be same-origin (`Origin` / `Sec-Fetch-Site`). In development the cookie
   is `quittance_session` without `Secure`, so that `http://localhost` works.
 - API keys: 256-bit random, `Authorization: Bearer`, exempt from CSRF, never combined with cookies. The

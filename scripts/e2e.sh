@@ -7,6 +7,8 @@
 # By default the server is `quittance dev` with an embedded PostgreSQL. If QUITTANCE_E2E_ADMIN_DATABASE_URL is
 # the superuser URL of an empty PostgreSQL 16 cluster, the production binary runs against that instead, with
 # roles made as docs/deployment/database.md describes. That needs psql, and leaves the roles and the database.
+#
+# QUITTANCE_E2E_WEB_BUILT=1 says that web/dist is up to date, as it is when scripts/check.sh calls this.
 
 set -euo pipefail
 
@@ -72,7 +74,9 @@ trap stop EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-(cd web && pnpm run build)
+if [ "${QUITTANCE_E2E_WEB_BUILT:-}" != 1 ]; then
+  (cd web && pnpm run build)
+fi
 
 binary="${work}/quittance$(go env GOEXE)"
 export QUITTANCE_LISTEN_ADDR="127.0.0.1:0"

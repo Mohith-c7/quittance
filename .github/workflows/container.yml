@@ -1,6 +1,7 @@
 name: Container
 
-# Builds the image and runs the compose stack with throwaway passwords and a throwaway key. Nothing is published.
+# Builds the image, runs the compose stack with throwaway passwords and a throwaway key and uses it like an operator:
+# setup, sign-in, restart, lost password, backup and restore. Nothing is published.
 
 on:
   pull_request:
@@ -9,6 +10,7 @@ on:
       - .dockerignore
       - deploy/**
       - scripts/lint-deploy.sh
+      - scripts/stack-journey.sh
       - scripts/env.sh
       - cmd/**
       - internal/**
@@ -42,6 +44,8 @@ jobs:
     env:
       IMAGE: quittance:local
       BASE_URL: http://127.0.0.1:8080
+      # Where scripts/stack-journey.sh keeps its throwaway credentials between the steps.
+      STATE_DIR: /tmp/quittance-journey
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,6 +182,39 @@ jobs:
           docker compose run --rm -T bootstrap
           docker compose run --rm -T migrate
 
+      - name: Set up the installation with the token from the log, and sign in
+        run: bash ../scripts/stack-journey.sh first-run
+
+      # Before the setting, the server must see the gateway of the network, as docs/deployment/self-hosting.md says, and
+      # ignore the header. Afterwards the address that the proxy reports counts.
+      - name: The server believes X-Forwarded-For from the configured proxy only
+        run: |
+          gateway="$(docker network inspect quittance_web --format '{{(index .IPAM.Config 0).Gateway}}')"
+          seen="$(bash ../scripts/stack-journey.sh client-address 203.0.113.7)"
+          echo "gateway: ${gateway}, client before: ${seen}"
+          [ "${seen}" = "${gateway}" ]
+          echo "QUITTANCE_TRUSTED_PROXIES=${gateway}" >> .env
+          docker compose up --detach
+          curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"
+          seen="$(bash ../scripts/stack-journey.sh client-address 203.0.113.7)"
+          echo "client after: ${seen}"
+          [ "${seen}" = 203.0.113.7 ]
+
+      # `down` removes the containers and networks, so what remains can only come from the volume.
+      - name: The data survives a restart and new containers
+        run: |
+          ready() { curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"; echo; }
+          docker compose restart database server
+          ready
+          bash ../scripts/stack-journey.sh again
+          docker compose down
+          docker compose up --detach
+          ready
+          bash ../scripts/stack-journey.sh again
+
+      - name: A lost password can be reset in the container
+        run: bash ../scripts/stack-journey.sh reset-password
+
       # The commands of docs/deployment/self-hosting.md. The extra table shows that content comes back: if the
       # restore did nothing, `up` would create the tables of Quittance again and the server would be ready.
       - name: Back up and restore
@@ -192,6 +229,9 @@ jobs:
           [ "${restored}" = kept ]
           docker compose up --detach
           curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"
+
+      - name: The restored installation still knows its operator
+        run: bash ../scripts/stack-journey.sh again
 
       - name: The server stops cleanly
         run: |
@@ -208,4 +248,4 @@ jobs:
         if: always()
         run: |
           if [ -f .env ]; then docker compose down --volumes --remove-orphans; fi
-          rm -f .env "${RUNNER_TEMP}/quittance.dump"
+          rm -rf .env "${RUNNER_TEMP}/quittance.dump" "${STATE_DIR}"

@@ -1,11 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
 
 import type { Member, Meta, Permission, Readiness, Session } from "../api/client";
-import { App } from "../app/App";
 import { createQueryClient } from "../app/queryClient";
+import { routes as appRoutes } from "../app/routes";
 
 export type Answer = (request: Request) => Response | Promise<Response>;
 
@@ -122,12 +122,11 @@ export function renderApp(path: string, routes: Routes = {}) {
   };
   const sent = serve(all);
   const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { routes: all, sent, client };
+  return { routes: all, sent, client, router };
 }
