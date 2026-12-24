@@ -236,9 +236,20 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await memberPage.getByRole("button", { name: "Change password" }).click();
 
     await expect(memberPage.getByRole("heading", { name: "Example Ltd" })).toBeVisible();
-    await expect(memberPage.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(0);
+    // Every member may read the ledger and the policy (docs/security/permissions.md), and nothing else yet.
+    const destinations = memberPage.getByRole("navigation", { name: "Main" }).getByRole("link");
+    await expect(destinations).toHaveText(["Evidence", "Settings"]);
     await expect(memberPage.getByRole("region", { name: "Server" })).toHaveCount(0);
     await inspect(memberPage, "home of a viewer");
+    await destinations.filter({ hasText: "Evidence" }).click();
+    await expect(memberPage.getByRole("heading", { name: "Ledger", level: 1 })).toBeVisible();
+    await expect(memberPage.getByRole("contentinfo")).toContainText("Ledger head #");
+    await inspect(memberPage, "ledger of a viewer");
+    await destinations.filter({ hasText: "Settings" }).click();
+    await expect(memberPage.getByRole("heading", { name: "Policy", level: 1 })).toBeVisible();
+    await expect(memberPage.getByText("Only an admin can change the policy.")).toBeVisible();
+    await expect(memberPage.getByRole("link", { name: "Change the policy" })).toHaveCount(0);
+    await inspect(memberPage, "policy of a viewer");
     await memberPage.goto("/members");
     await expect(memberPage.getByText("You cannot open this page")).toBeVisible();
     await inspect(memberPage, "no permission");

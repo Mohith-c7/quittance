@@ -5,6 +5,8 @@
 #
 #   bash scripts/e2e.sh
 #
+# Arguments go to Playwright, to run a part while working on it: bash scripts/e2e.sh journey
+#
 # By default the server is `quittance dev` with an embedded PostgreSQL. If QUITTANCE_E2E_ADMIN_DATABASE_URL is
 # the superuser URL of an empty PostgreSQL 16 cluster, the production binary runs against that instead, with
 # roles made as docs/deployment/database.md describes. That needs psql, and leaves the roles and the database.
@@ -137,4 +139,4 @@ cd web
 # Does nothing if this version of the browser is there already.
 pnpm exec playwright install --only-shell chromium
 QUITTANCE_E2E_URL="http://${address}" QUITTANCE_E2E_SETUP_TOKEN="${token}" QUITTANCE_E2E_COOKIE="${cookie}" \
-  pnpm exec playwright test --config e2e
+  pnpm exec playwright test --config e2e "$@"
