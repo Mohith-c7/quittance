@@ -52,7 +52,7 @@ ADR 0013 has the decisions on domains, runs and quorum. This one has those on va
 16. **It decides for itself what it does.** Recipe and version must be in its own program, the parameters must pass the recipe's own validation, and netguard judges every address. It signs only observations
     that it has made. A server that has been taken over can still choose which public hosts are checked with these recipes; that is the purpose of the job.
 17. **Always the policy `Strict`,** as the task for this step demands, also with `QUITTANCE_ENV=development`. `netguard.md` allows `Development` there. Nothing uses that policy now, so no observation of this version is
-    marked as relaxed.
+    marked as relaxed. (Changed by ADR 0014, section 4, for the lab of `quittance dev`.)
 18. **Stopping** ends the recipes and gives their leases back. The lease still counts as one of three attempts, so a job is not handed out for ever. Its number goes with it: a return that comes late does not end a newer lease
     of the same job, which the same vantage point can have, or for the one inside the server another server. Requests that are under way are finished, because one that is cut off could
     have leased a job that nobody knows of.

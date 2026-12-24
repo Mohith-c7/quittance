@@ -663,10 +663,10 @@ func TestEnvelopeBytesSurviveTheRoundTrip(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return insertEntry(ctx, tx, org, Entry{
+		return insertEntries(ctx, tx, org, []Entry{{
 			Seq: 3, Kind: KindPolicyEvent, RecordedAt: start, Envelope: parsed,
 			Hash: evidence.EntryHash(evidence.ID(org), 3, w.head.Hash, parsed.Digest()),
-		})
+		}})
 	}))
 	e.read(org, func(ctx context.Context, tx store.Tx) error {
 		entry, err := ReadEntry(ctx, tx, org, 3)
@@ -853,6 +853,71 @@ func TestReadRange(t *testing.T) {
 	}
 }
 
+func TestReadEntries(t *testing.T) {
+	e := newEnv(t)
+	org, other := e.newOrg(), e.newOrg()
+	for range 3 {
+		_, err := e.append(org, policyOf(1))
+		e.must(err)
+	}
+	read := func(org uuid.UUID, seqs ...uint64) (got []uint64, err error) {
+		err = e.db.Store.TenantTx(testContext(t), org, func(ctx context.Context, tx store.Tx) error {
+			return ReadEntries(ctx, tx, org, seqs, func(entry Entry) error {
+				got = append(got, entry.Seq)
+				return nil
+			})
+		})
+		return got, err
+	}
+	for want, seqs := range map[string][]uint64{"[]": nil, "[2 4 5]": {5, 2, 4}, "[1]": {1}} {
+		if got, err := read(org, seqs...); err != nil || fmt.Sprint(got) != want {
+			t.Errorf("%v = %v, %v", seqs, got, err)
+		}
+	}
+	if _, err := read(org, 2, 6); err == nil || !strings.Contains(err.Error(), "1 of 2 entries") {
+		t.Errorf("an entry that does not exist: %v", err)
+	}
+	if _, err := read(other, 3); err == nil {
+		t.Error("an entry of another organisation was read")
+	}
+	stop := errors.New("stop")
+	e.read(org, func(ctx context.Context, tx store.Tx) error {
+		n := 0
+		if err := ReadEntries(ctx, tx, org, []uint64{1, 2, 3}, func(Entry) error { n++; return stop }); !errors.Is(err, stop) || n != 1 {
+			t.Errorf("%d calls, %v", n, err)
+		}
+		return nil
+	})
+}
+
+func TestReadPeriod(t *testing.T) {
+	e := newEnv(t)
+	org := e.newOrg() // Entries 1 and 2 at the start.
+	for _, wait := range []time.Duration{time.Hour, 0, 0, time.Hour} {
+		e.clk.Advance(wait)
+		_, err := e.append(org, policyOf(1))
+		e.must(err)
+	}
+	empty := e.emptyOrg()
+	at := func(hours float64) time.Time { return start.Add(time.Duration(hours * float64(time.Hour))) }
+	for _, tt := range []struct {
+		org         uuid.UUID
+		from, to    float64
+		first, last uint64
+	}{
+		{org, -1, 9, 1, 6}, {org, 0, 1, 1, 2}, {org, 1, 2, 3, 5}, {org, 2, 3, 6, 6}, {org, 0.5, 1.5, 3, 5}, {org, 0, 1.5, 1, 5},
+		{org, -2, -1, 0, 0}, {org, -1, 0, 0, 0}, {org, 0.5, 1, 0, 0}, {org, 1.2, 1.3, 0, 0}, {org, 2.5, 9, 0, 0}, {empty, -1, 9, 0, 0},
+	} {
+		e.read(tt.org, func(ctx context.Context, tx store.Tx) error {
+			first, last, err := ReadPeriod(ctx, tx, tt.org, at(tt.from), at(tt.to))
+			if err != nil || first != tt.first || last != tt.last {
+				t.Errorf("hours %v to %v: entries %d to %d, %v, want %d to %d", tt.from, tt.to, first, last, err, tt.first, tt.last)
+			}
+			return err
+		})
+	}
+}
+
 func TestCheckpointIsGivenOutAgainForAMinute(t *testing.T) {
 	e := newEnv(t)
 	org := e.newOrg()
@@ -911,4 +976,31 @@ func TestTamperingWithTheRuntimeRole(t *testing.T) {
 		}
 	}
 	e.verify(org)
+}
+
+// Thousands of entries at once make the same chain as one after the other, and all of a held transaction has one time.
+func TestEntriesTogether(t *testing.T) {
+	e := newEnv(t)
+	org := e.newOrg()
+	const n = 2*entriesPerStatement + 7
+	before := len(e.verify(org))
+	e.must(e.write(org, func(ctx context.Context, _ store.Tx, w *Writer) error {
+		held := w.Hold()
+		if err := w.Together(ctx, func() error {
+			for i := range n {
+				e.clk.Advance(time.Second)
+				if entry, err := w.Append(ctx, evidence.SystemActor(), policyOf(1+i%2)); err != nil || !entry.RecordedAt.Equal(held) {
+					return fmt.Errorf("entry %d at %s, held at %s: %w", entry.Seq, entry.RecordedAt, held, err)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		_, err := w.Append(ctx, evidence.SystemActor(), policyOf(2))
+		return err
+	}))
+	if got := len(e.verify(org)); got != before+n+1 {
+		t.Errorf("%d entries, want %d", got, before+n+1)
+	}
 }

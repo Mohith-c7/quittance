@@ -1,7 +1,7 @@
 import { at, client, csrf, everyPage, hasStrings, isPageOf, isRecord, take, takeNothing, type Cursor, type Page } from "./client";
-import type { components } from "./draft.gen";
+import type { components } from "./schema.gen";
 
-/* Domains, host names and vantage points: the operations of docs/api/draft-phases-3-4.yaml that the screens use. */
+/* Domains, host names and vantage points: the operations of docs/api/openapi.yaml that the screens use. */
 
 type Schemas = components["schemas"];
 export type Domain = Schemas["Domain"];

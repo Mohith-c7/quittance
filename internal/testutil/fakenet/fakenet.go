@@ -200,7 +200,28 @@ func (n *Network) dial(ctx context.Context, network, address string) (net.Conn, 
 	case behaviour.to.IsValid():
 		address = behaviour.to.String()
 	}
+	if network == "tcp" {
+		// Only Drop is for steps that run out of time. A server on loopback answers, but a busy machine may let it wait longer
+		// than the short timeouts of a test, which would then blame the target.
+		var cancel context.CancelFunc
+		ctx, cancel = patiently(ctx)
+		defer cancel()
+	}
 	return new(net.Dialer).DialContext(ctx, network, address)
+}
+
+// patiently returns a context that is cancelled with ctx but ignores its deadline, for at most connectPatience.
+func patiently(ctx context.Context) (context.Context, context.CancelFunc) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return context.WithCancel(ctx) // AfterFunc would cancel it only a moment later.
+	}
+	patient, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectPatience)
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			cancel()
+		}
+	})
+	return patient, func() { stop(); cancel() }
 }
 
 func (n *Network) listen(addr netip.AddrPort) net.Listener {
@@ -225,12 +246,16 @@ const (
 	// server for some hundred milliseconds, and a shorter timeout then turns its answer into a failure. A query
 	// to a silent server takes two of these.
 	DefaultDNSTimeout = 2 * time.Second
+
+	// connectPatience bounds a connection attempt to a server of the network, whatever the timeouts of the test are.
+	connectPatience = 15 * time.Second
 )
 
-// DefaultTimeouts are the timeouts of recipes in tests: short for steps that tests let run out, long for the
-// job, which bounds a test that hangs.
+// DefaultTimeouts are the timeouts of recipes in tests. Connect is short, because many tests let it run out with Drop; attempts
+// that reach a server are not subject to it. The others are as long as in production: a busy machine may need
+// seconds for a handshake. A test that lets one of them run out sets it.
 var DefaultTimeouts = recipes.Timeouts{
-	Connect: 400 * time.Millisecond, TLSHandshake: 2 * time.Second, ResponseHeader: 2 * time.Second, Job: 20 * time.Second,
+	Connect: 400 * time.Millisecond, TLSHandshake: 10 * time.Second, ResponseHeader: 10 * time.Second, Job: 45 * time.Second,
 }
 
 // Guard returns a guard that may reach what the network contains now, through the resolvers given or, without

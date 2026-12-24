@@ -1,17 +1,14 @@
 import createClient from "openapi-fetch";
 
-import type { components as draftComponents, paths as draftPaths } from "./draft.gen";
 import type { components, paths } from "./schema.gen";
 
 type Schemas = components["schemas"];
-/** The contract of phases 3 and 4 (ADR 0012). Its operations move to the other document when the server has them. */
-type Draft = draftComponents["schemas"];
 export type Meta = Schemas["Meta"];
 export type Readiness = Schemas["Readiness"];
 export type SetupStatus = Schemas["SetupStatus"];
 export type SetupRequest = Schemas["SetupRequest"];
-export type Permission = Schemas["Permission"] | Draft["AddedPermission"];
-export type Session = Omit<Schemas["Session"], "permissions"> & { permissions: Permission[] };
+export type Permission = Schemas["Permission"];
+export type Session = Schemas["Session"];
 export type SignInRequest = Schemas["SignInRequest"];
 export type ChangePasswordRequest = Schemas["ChangePasswordRequest"];
 export type Role = Schemas["Role"];
@@ -23,13 +20,8 @@ export type CreateApiKeyRequest = Schemas["CreateApiKeyRequest"];
 export type CreatedApiKey = Schemas["CreatedApiKey"];
 export type Organization = Schemas["Organization"];
 export type CreateOrganizationRequest = Schemas["CreateOrganizationRequest"];
-export type AuditAction = Schemas["AuditAction"] | Draft["AddedAuditAction"];
-type AuditTarget = NonNullable<Schemas["AuditEvent"]["target"]>;
-/** The events of phases 3 and 4 also concern domains, vantage points and packs (ADR 0012, decision 3). */
-export type AuditEvent = Omit<Schemas["AuditEvent"], "action" | "target"> & {
-  action: AuditAction;
-  target?: Omit<AuditTarget, "type"> & { type: AuditTarget["type"] | "domain" | "vantage" | "pack" };
-};
+export type AuditAction = Schemas["AuditAction"];
+export type AuditEvent = Schemas["AuditEvent"];
 export type OrganizationPolicy = Schemas["OrganizationPolicy"];
 type Problem = Schemas["Problem"];
 
@@ -53,7 +45,7 @@ export interface AuditFilter {
 export const fetchWithin = (timeoutMs: number) => (request: Request) =>
   fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]) });
 
-export const client = createClient<paths & draftPaths>({
+export const client = createClient<paths>({
   baseUrl: window.location.origin,
   fetch: fetchWithin(10_000),
 });

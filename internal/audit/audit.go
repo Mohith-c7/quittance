@@ -38,6 +38,9 @@ const (
 	VantageTokenCreated  Action = "vantage.token_created"
 	VantageEnrolled      Action = "vantage.enrolled"
 	VantageRevoked       Action = "vantage.revoked"
+	PackCreated          Action = "pack.created"
+	PackDownloaded       Action = "pack.downloaded"
+	FindingFileUploaded  Action = "finding.file_uploaded"
 )
 
 var actions = []Action{
@@ -45,7 +48,7 @@ var actions = []Action{
 	PasswordChanged, PasswordChangeFailed, PasswordReset,
 	MemberCreated, MemberRoleChanged, MemberDisabled, MemberEnabled, APIKeyCreated, APIKeyRevoked, OrganizationCreated,
 	LedgerKeyRotated, CheckpointIssued, PolicyChanged, DomainAdded, DomainRemoved, HostnameAdded, HostnameRemoved,
-	VantageTokenCreated, VantageEnrolled, VantageRevoked,
+	VantageTokenCreated, VantageEnrolled, VantageRevoked, PackCreated, PackDownloaded, FindingFileUploaded,
 }
 
 // Actions returns every action.
@@ -61,6 +64,7 @@ const (
 	// TargetDomain is the target of events about host names too. The details name the host name.
 	TargetDomain  TargetType = "domain"
 	TargetVantage TargetType = "vantage"
+	TargetPack    TargetType = "pack"
 )
 
 // Event is one thing that happened. The address of the client and the request id come from the context.

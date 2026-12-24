@@ -192,3 +192,54 @@ func (r HTTPReply) handler() http.Handler {
 		_, _ = w.Write(body)
 	})
 }
+
+// Door is a TCP port that a test opens and closes while recipes look at it.
+type Door struct {
+	n    *Network
+	addr netip.AddrPort
+	mu   sync.Mutex
+	stop func()
+}
+
+// Door returns a free port of 127.0.0.host that is closed.
+func (n *Network) Door(host byte) *Door {
+	n.t.Helper()
+	d := &Door{n: n, addr: n.ClosedPort(host)}
+	n.t.Cleanup(d.Close)
+	return d
+}
+
+// Addr returns the address of the door.
+func (d *Door) Addr() netip.AddrPort { return d.addr }
+
+// Open accepts connections until Close.
+func (d *Door) Open() {
+	d.n.t.Helper()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.stop != nil {
+		return
+	}
+	ln := d.n.listen(d.addr)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return // The listener was closed.
+			}
+			_ = conn.Close() // Whoever could connect has seen what there is to see.
+		}
+	})
+	d.stop = func() { _ = ln.Close(); wg.Wait() }
+}
+
+// Close makes the operating system refuse connections.
+func (d *Door) Close() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.stop != nil {
+		d.stop()
+		d.stop = nil
+	}
+}

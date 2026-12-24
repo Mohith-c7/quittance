@@ -164,7 +164,7 @@
         {
           "action": "check_again",
           "allowed": false,
-          "reason": "automatic_retries_left"
+          "reason": "check_running"
         }
       ]
     },

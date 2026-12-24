@@ -12,10 +12,10 @@ import {
   type Cursor,
   type Page,
 } from "./client";
-import type { components, operations } from "./draft.gen";
+import type { components, operations } from "./schema.gen";
 import { WrongFileError } from "./errors";
 
-/* Cases, findings, runs and evidence packs: the operations of docs/api/draft-phases-3-4.yaml that the screens use. */
+/* Cases, findings, runs and evidence packs: the operations of docs/api/openapi.yaml that the screens use. */
 
 type Schemas = components["schemas"];
 export type Case = Schemas["Case"];

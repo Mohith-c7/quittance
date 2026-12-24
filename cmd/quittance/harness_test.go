@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -22,11 +24,15 @@ import (
 	"github.com/Mohith-c7/quittance/internal/auth"
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
+	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/httpx"
 	"github.com/Mohith-c7/quittance/internal/ledger"
+	"github.com/Mohith-c7/quittance/internal/packs"
 	"github.com/Mohith-c7/quittance/internal/secrets"
+	"github.com/Mohith-c7/quittance/internal/store"
 	"github.com/Mohith-c7/quittance/internal/testutil"
 	"github.com/Mohith-c7/quittance/internal/testutil/fakevantage"
+	"github.com/Mohith-c7/quittance/internal/testutil/ledgertest"
 )
 
 const (
@@ -45,11 +51,27 @@ type app struct {
 	work   work
 	doc    *openapi3.T
 	routes *auth.Routes
-	url    string
-	logs   *syncBuffer
-	nextIP int
+	master *secrets.MasterKey
+	// observations has those of the organisations whose ledger a test has stored.
+	observations ledgertest.Observations
+	url          string
+	logs         *syncBuffer
+	nextIP       int
 	// answers has every response so far, headers included.
 	answers syncBuffer
+}
+
+// eitherStore has the observations of the server, and those that belong to ledgers which a test has stored.
+type eitherStore struct{ server, added packs.Observations }
+
+func (e eitherStore) Envelopes(ctx context.Context, tx store.Tx, orgID uuid.UUID, digests []evidence.Digest) (map[evidence.Digest][]byte, error) {
+	found, err := e.server.Envelopes(ctx, tx, orgID, digests)
+	if err != nil {
+		return nil, err
+	}
+	added, err := e.added.Envelopes(ctx, tx, orgID, digests)
+	maps.Copy(found, added)
+	return found, err
 }
 
 func (a *app) recordAnswer(r *response) {
@@ -62,7 +84,7 @@ func newAppIn(t *testing.T, environment config.Environment) *app {
 	t.Helper()
 	a := &app{
 		t: t, db: testutil.NewDB(t), clk: clock.NewFake(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)),
-		doc: loadContract(t), logs: &syncBuffer{},
+		doc: loadContract(t), logs: &syncBuffer{}, observations: ledgertest.Observations{},
 	}
 	cfg := config.Server{
 		Common: config.Common{Environment: environment},
@@ -81,13 +103,14 @@ func newAppIn(t *testing.T, environment config.Environment) *app {
 	if a.work, err = newWork(a.db.Store, a.clk, ledgers, master, logger); err != nil {
 		t.Fatal(err)
 	}
+	a.master = master
 	a.fake = &fakevantage.Installation{T: t, DB: a.db, Clock: a.clk, Ledger: ledgers, Checks: a.work.checks, Logs: &fakevantage.Buffer{}}
 	a.routes = newRoutes(services{
 		store: a.db.Store, clock: a.clk, logger: logger, cfg: cfg,
 		hasher:     auth.NewHasher(auth.HashParams{MemoryKiB: 64, Iterations: 1, Parallelism: 1}),
 		ledger:     ledgers,
 		work:       a.work,
-		setupToken: setupToken,
+		setupToken: setupToken, observations: eitherStore{a.work.checks, a.observations},
 		ready: []httpx.ReadinessCheck{
 			{Name: "database", Check: a.db.Store.Ping},
 			{Name: "migrations", Check: a.db.Store.CheckMigrations},
@@ -225,7 +248,7 @@ func (c *client) do(method, target string, body any) *response {
 			t.Errorf("%s: body %q: %v", r.what, r.raw, err)
 		}
 	}
-	c.a.checkContract(method, target, encoded, r)
+	c.a.checkContract(method, target, req.Header.Get("Content-Type"), encoded, r)
 	c.a.recordAnswer(r)
 	return r
 }
@@ -233,6 +256,11 @@ func (c *client) do(method, target string, body any) *response {
 // operation finds the documented operation for a request.
 func (a *app) operation(method, target string) (string, *openapi3.Operation) {
 	path, _, _ := strings.Cut(target, "?")
+	if item := a.doc.Paths.Value(path); item != nil { // As the router does: /cases/counts is not /cases/{caseId}.
+		if op := item.GetOperation(method); op != nil {
+			return path, op
+		}
+	}
 	want := strings.Split(path, "/")
 	for template, item := range a.doc.Paths.Map() {
 		parts := strings.Split(template, "/")
@@ -245,7 +273,7 @@ func (a *app) operation(method, target string) (string, *openapi3.Operation) {
 	return "", nil
 }
 
-func (a *app) checkContract(method, target string, body []byte, r *response) {
+func (a *app) checkContract(method, target, contentType string, body []byte, r *response) {
 	a.t.Helper()
 	template, op := a.operation(method, target)
 	if op == nil {
@@ -262,7 +290,7 @@ func (a *app) checkContract(method, target string, body []byte, r *response) {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	if err := openapi3filter.ValidateRequestBody(context.Background(), &openapi3filter.RequestValidationInput{
 		Request: req, Route: &routers.Route{Spec: a.doc, Path: template, PathItem: a.doc.Paths.Value(template), Method: method, Operation: op},
 	}, op.RequestBody.Value); err != nil {

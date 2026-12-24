@@ -114,8 +114,11 @@ func ParsePack(data []byte) (*Pack, error) {
 // PackSource is what BuildPack selects from.
 type PackSource struct {
 	OrgID ID
-	// Ledger holds the envelope of every entry, starting with entry 1.
+	// Ledger holds the envelope of every entry, starting with entry 1. With Chain it may have nil for those that
+	// SelectEntries does not select, so that a pack for a short period does not need a long ledger in memory.
 	Ledger []*Envelope
+	// Chain is the envelope digest of every entry of Ledger. It may be left out if Ledger is complete.
+	Chain []Digest
 	// Observation returns the envelope bytes of an observation.
 	Observation    func(Digest) ([]byte, error)
 	FromSeq, ToSeq uint64
@@ -138,9 +141,22 @@ func BuildPack(src PackSource) (*Pack, error) {
 		OrgID: src.OrgID, FromSeq: src.FromSeq, ToSeq: src.ToSeq, HeadSeq: head,
 		Checkpoint: src.Checkpoint.Bytes(), Info: src.Info,
 	}
+	if src.Chain != nil && uint64(len(src.Chain)) != head {
+		return nil, fmt.Errorf("%d digests for a ledger of %d entries", len(src.Chain), head)
+	}
 	predicates := make([]Predicate, head)
 	for i, env := range src.Ledger {
+		if env == nil && src.Chain != nil {
+			p.Chain = append(p.Chain, src.Chain[i])
+			continue
+		}
+		if env == nil {
+			return nil, fmt.Errorf("ledger entry %d is missing", i+1)
+		}
 		p.Chain = append(p.Chain, env.Digest())
+		if src.Chain != nil && src.Chain[i] != p.Chain[i] {
+			return nil, fmt.Errorf("ledger entry %d has another digest than the chain says", i+1)
+		}
 		var err error
 		if predicates[i], err = env.Statement(); err != nil {
 			return nil, fmt.Errorf("ledger entry %d: %w", i+1, err)
@@ -151,6 +167,9 @@ func BuildPack(src PackSource) (*Pack, error) {
 	for i, env := range src.Ledger {
 		if !selected[i] {
 			continue
+		}
+		if env == nil {
+			return nil, fmt.Errorf("ledger entry %d is needed for the pack, but missing", i+1)
 		}
 		p.Entries = append(p.Entries, PackEntry{uint64(i + 1), env.Bytes()})
 		verdict := VerdictOf(predicates[i])
@@ -227,6 +246,24 @@ func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 		selected[i] = selected[i] || inRange
 	}
 	return selected
+}
+
+// Outline returns as much of an entry as SelectEntries looks at. The outlines of a whole ledger take far less memory than
+// its entries. For an entry that is selected only if it is in the range, that is nil.
+func Outline(p Predicate) Predicate {
+	switch e := p.(type) {
+	case *KeyEvent:
+		return &KeyEvent{}
+	case *PolicyEvent:
+		return &PolicyEvent{}
+	case *CaseEvent:
+		outline := &CaseEvent{CaseID: e.CaseID, Event: e.Event, From: e.From, To: e.To}
+		if e.Verdict != nil {
+			outline.Verdict = &Verdict{}
+		}
+		return outline
+	}
+	return nil
 }
 
 // verificationHistory returns the events from the one that confirmed the case, before its latest fix

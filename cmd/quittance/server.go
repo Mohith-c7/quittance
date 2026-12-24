@@ -15,12 +15,14 @@ import (
 	"github.com/Mohith-c7/quittance/internal/assets"
 	"github.com/Mohith-c7/quittance/internal/audit"
 	"github.com/Mohith-c7/quittance/internal/auth"
+	"github.com/Mohith-c7/quittance/internal/cases"
 	"github.com/Mohith-c7/quittance/internal/checks"
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
 	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/httpx"
 	"github.com/Mohith-c7/quittance/internal/ledger"
+	"github.com/Mohith-c7/quittance/internal/packs"
 	"github.com/Mohith-c7/quittance/internal/policy"
 	"github.com/Mohith-c7/quittance/internal/recipes"
 	"github.com/Mohith-c7/quittance/internal/scheduler"
@@ -78,7 +80,7 @@ func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server,
 		return fmt.Errorf("refusing to start: %w", err)
 	}
 
-	ledgers := ledger.New(clock.Real{}, cfg.MasterKey, logger)
+	ledgers := ledger.New(around.clock, cfg.MasterKey, logger)
 	serveCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	prepared := &preparation{stop: stop, run: func() error {
@@ -111,13 +113,14 @@ func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server,
 	if err != nil {
 		return err
 	}
-	work, err := newWork(st, clock.Real{}, ledgers, cfg.MasterKey, logger)
+	work, err := newWork(st, around.clock, ledgers, cfg.MasterKey, logger)
 	if err != nil {
 		return err
 	}
 	router := newRoutes(services{
-		store: st, clock: clock.Real{}, logger: logger, cfg: cfg, work: work,
+		store: st, clock: around.clock, logger: logger, cfg: cfg, work: work,
 		hasher: auth.NewHasher(auth.ProductionHashParams), ledger: ledgers, setupToken: setupToken,
+		observations: work.checks,
 		ready: []httpx.ReadinessCheck{
 			{Name: "database", Check: st.Ping},
 			{Name: "migrations", Check: func(ctx context.Context) error {
@@ -130,7 +133,7 @@ func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server,
 		},
 	}).Router()
 	router.SetFallback(webApp)
-	handler := newHandler(cfg, logger, clock.Real{}, prepared.guard(router))
+	handler := newHandler(cfg, logger, around.clock, prepared.guard(router))
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
@@ -141,7 +144,7 @@ func runServerWithin(ctx context.Context, limits startLimits, cfg config.Server,
 	}
 	logger.Info("server started", "addr", ln.Addr().String(), "environment", string(cfg.Environment), "version", buildInfo().Version)
 	var background sync.WaitGroup
-	background.Go(func() { work.scheduler.Run(serveCtx, scheduler.Interval, prepared.ensure) })
+	background.Go(func() { work.scheduler.Run(serveCtx, around.round, prepared.ensure) })
 	background.Go(func() { runBuiltInVantage(serveCtx, work, checking, prepared.ensure, logger) })
 	err = serve(serveCtx, ln, handler, logger)
 	stop()
@@ -167,6 +170,7 @@ func newHandler(cfg config.Server, logger *slog.Logger, clk clock.Clock, router 
 		Logger:       logger,
 		Clock:        clk,
 		MaxBodyBytes: httpx.DefaultMaxBodyBytes,
+		BodyLimits:   map[string]int64{cases.UploadRoute: cases.MaxUploadBytes},
 		HSTS:         cfg.Environment == config.Production,
 
 		TrustedProxies: cfg.TrustedProxies,
@@ -190,11 +194,12 @@ func prepareSetup(ctx context.Context, st *store.Store, chosen string, logger *s
 	return token, nil
 }
 
-// work is what goes on without a request: domains, runs and the scheduler that drives them.
+// work is what goes on without a request: domains, runs, cases and the scheduler that drives them.
 type work struct {
 	checks    *checks.Service
 	vantages  *vantage.Service
 	assets    *assets.Service
+	cases     *cases.Service
 	scheduler *scheduler.Scheduler
 }
 
@@ -208,12 +213,23 @@ func newWork(st *store.Store, clk clock.Clock, ledgers *ledger.Ledger, master *s
 	domains := assets.New(assets.Options{Store: st, Clock: clk, Ledger: ledgers, Checks: runs, Logger: logger})
 	runs.SetAuthority(domains)
 	runs.Handle(evidence.PurposeOwnership, domains)
+	mapper, err := cases.NewMapper(registry)
+	if err != nil {
+		return work{}, err
+	}
+	exposures := cases.New(cases.Options{Store: st, Clock: clk, Ledger: ledgers, Checks: runs, Assets: domains, Mapper: mapper, Logger: logger})
+	domains.SetCases(exposures)
+	for _, purpose := range []evidence.Purpose{evidence.PurposeReproduce, evidence.PurposeVerifyFix, evidence.PurposeRegression} {
+		runs.Handle(purpose, exposures)
+	}
 	vantages := vantage.New(vantage.Options{Store: st, Clock: clk, Ledger: ledgers, Checks: runs, Master: master, Logger: logger})
-	return work{checks: runs, vantages: vantages, assets: domains, scheduler: scheduler.New(st, logger,
+	return work{checks: runs, vantages: vantages, assets: domains, cases: exposures, scheduler: scheduler.New(st, logger,
 		// First, because a run can count only on the vantage points that are on the ledger.
 		scheduler.Task{Name: "keys of vantage points", Do: vantages.Sync},
 		scheduler.Task{Name: "runs", Do: runs.Sweep},
 		scheduler.Task{Name: "ownership proofs", Do: domains.Sweep},
+		// After them, because what a case needs depends on both.
+		scheduler.Task{Name: "cases", Do: exposures.Sweep},
 	)}, nil
 }
 
@@ -227,7 +243,9 @@ type services struct {
 	ledger     *ledger.Ledger
 	work       work
 	setupToken string
-	ready      []httpx.ReadinessCheck
+	// observations are those that packs contain.
+	observations packs.Observations
+	ready        []httpx.ReadinessCheck
 }
 
 // newRoutes builds the complete route table of the API.
@@ -281,13 +299,35 @@ func newRoutes(s services) *auth.Routes {
 	rt.Handle("GET /api/v1/runs/{runId}", auth.Require(auth.RunRead), http.HandlerFunc(runs.GetRun))
 	rt.Handle("GET /api/v1/observations/{observationId}/envelope", auth.Require(auth.RunRead), http.HandlerFunc(runs.DownloadObservation))
 
+	exposures := s.work.cases
+	if exposures == nil {
+		exposures = cases.New(cases.Options{Clock: s.clock}) // Only the table is wanted, for the documents.
+	}
+	cases.NewAPI(exposures, caseCaller).Register(rt)
+
 	vantage.NewAPI(s.work.vantages, s.clock).Register(rt)
+
+	exports := packs.New(packs.Options{
+		Store: s.store, Ledger: s.ledger, Clock: s.clock, Logger: s.logger, Observations: s.observations, Verify: verifyPack,
+		Generator: "quittance " + buildInfo().Version, Caller: ledgerCaller,
+	})
+	rt.Handle("GET /api/v1/packs", auth.Require(auth.PackExport), http.HandlerFunc(exports.List))
+	rt.Handle("POST /api/v1/packs", auth.Require(auth.PackExport), http.HandlerFunc(exports.Create))
+	rt.Handle("GET /api/v1/packs/{packId}/download", auth.Require(auth.PackExport), http.HandlerFunc(exports.Download))
 	return rt
 }
 
 func ledgerCaller(ctx context.Context) ledger.Caller {
 	p := auth.PrincipalFrom(ctx)
 	return ledger.Caller{OrgID: p.OrgID, UserID: p.UserID, Actor: p.Actor()}
+}
+
+// caseCaller adds what the caller may do, on which it depends whose move a case is.
+func caseCaller(ctx context.Context) (ledger.Caller, cases.Caller) {
+	p := auth.PrincipalFrom(ctx)
+	return ledgerCaller(ctx), cases.Caller{
+		Actor: p.Actor(), MayWork: p.Can(auth.CaseWork), MayProve: p.Can(auth.DomainManage), Operator: p.Can(auth.VantageManage),
+	}
 }
 
 func serve(ctx context.Context, ln net.Listener, handler http.Handler, logger *slog.Logger) error {

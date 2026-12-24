@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Mohith-c7/quittance/internal/evidence"
+	"github.com/Mohith-c7/quittance/internal/evidence/rules"
 	"github.com/Mohith-c7/quittance/internal/store"
 )
 
@@ -517,4 +518,165 @@ func readEnvelope(ctx context.Context, tx store.Tx, orgID, jobID uuid.UUID) (env
 		return nil, fmt.Errorf("read observation: %w", err)
 	}
 	return envelope, nil
+}
+
+// LastStarted returns when the last run of a case with each of the targets was created, from which Create counts the
+// spacing. A target without one is not in the map.
+func LastStarted(ctx context.Context, tx store.Tx, orgID uuid.UUID, targets []string) (map[string]time.Time, error) {
+	rows, err := tx.Query(ctx, `
+		select t.target, r.created_at from unnest($2::text[]) t (target)
+		cross join lateral (select created_at from public.runs
+			where org_id = $1 and target = t.target and purpose <> 'ownership' order by created_at desc limit 1) r`, orgID, targets)
+	if err != nil {
+		return nil, fmt.Errorf("look for the last runs: %w", err)
+	}
+	last := map[string]time.Time{}
+	var target string
+	var at time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&target, &at}, func() error {
+		last[target] = at.UTC()
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("look for the last runs: %w", err)
+	}
+	return last, nil
+}
+
+// VerdictRuns returns runs of a case in the form that the rules on several runs need, in the order of the ledger: the one
+// that the entry confirmed records, and those that verified the fix with the number attempt. The observations are read from
+// what the vantage points signed, and their signatures are checked again.
+func VerdictRuns(ctx context.Context, tx store.Tx, orgID, caseID uuid.UUID, confirmed uint64, attempt int) ([]rules.Run, error) {
+	fail := func(err error) error { return fmt.Errorf("read the runs of case %s: %w", caseID, err) }
+	rows, err := tx.Query(ctx, `
+		select r.id, r.entry_seq, r.verdict, j.id, v.id, v.public_key, o.envelope
+		from public.runs r
+		left join public.jobs j on j.org_id = r.org_id and j.run_id = r.id and j.state = 'answered'
+		left join public.vantages v on v.id = j.vantage_id
+		left join public.observations o on o.org_id = j.org_id and o.job_id = j.id
+		where r.org_id = $1 and r.case_id = $2 and r.entry_seq is not null
+		  and (r.entry_seq = $3 or r.purpose = 'verify_fix' and r.attempt = $4)
+		order by r.entry_seq, v.name, v.id`, orgID, caseID, confirmed, attempt)
+	if err != nil {
+		return nil, fail(err)
+	}
+	defer rows.Close()
+	var runs []rules.Run
+	for rows.Next() {
+		var run rules.Run
+		var id uuid.UUID
+		var jobID, vantageID *uuid.UUID
+		var key, envelope []byte
+		if err := rows.Scan(&id, &run.Seq, &run.Verdict, &jobID, &vantageID, &key, &envelope); err != nil {
+			return nil, fail(err)
+		}
+		if run.ID = evidence.ID(id); len(runs) == 0 || runs[len(runs)-1].ID != run.ID {
+			runs = append(runs, run)
+		}
+		if jobID == nil {
+			continue
+		}
+		o, env, err := readObservation(result{JobID: *jobID, Vantage: Vantage{ID: *vantageID}, Envelope: envelope})
+		if err != nil {
+			return nil, fail(err)
+		}
+		if !env.SignedBy(key) || o.RunID != run.ID {
+			return nil, fail(fmt.Errorf("the stored observation of job %s is not the one that its vantage point signed", jobID))
+		}
+		last := &runs[len(runs)-1]
+		last.Observations = append(last.Observations, rules.Observation{
+			Digest: env.Digest(), JobID: o.JobID, Outcome: o.Outcome, StartedAt: o.StartedAt.Time(), FinishedAt: o.FinishedAt.Time(),
+			Check: rules.Check{Recipe: o.Recipe, Params: o.Params, Target: o.Target},
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fail(err)
+	}
+	return runs, nil
+}
+
+// CountRunsOfCase returns how many runs a case has.
+func CountRunsOfCase(ctx context.Context, tx store.Tx, orgID, caseID uuid.UUID) (n int, err error) {
+	if err := tx.QueryRow(ctx, `select count(*) from public.runs where org_id = $1 and case_id = $2`, orgID, caseID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count the runs of a case: %w", err)
+	}
+	return n, nil
+}
+
+func readRunBodies(ctx context.Context, tx store.Tx, orgID uuid.UUID, sql string, args ...any) ([]RunBody, error) {
+	rows, err := tx.Query(ctx, sql, append([]any{orgID}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("read runs: %w", err)
+	}
+	runs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r RunBody, err error) {
+		var attempt *int
+		err = row.Scan(&r.ID, &r.Purpose, &attempt, &r.CreatedAt, &r.ConcludedAt, &r.Policy.M, &r.Policy.N, &r.EligibleVantages, &r.Verdict,
+			&r.Reason, &r.Applied, &r.Entry, &r.CleanStreak, &r.Netguard)
+		r.Attempt, r.State, r.CreatedAt, r.Results = orZero(attempt), "running", r.CreatedAt.UTC(), []resultBody{}
+		if r.ConcludedAt != nil {
+			r.State, r.ConcludedAt = "concluded", new(r.ConcludedAt.UTC())
+		}
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read runs: %w", err)
+	}
+	ids, index := make([]uuid.UUID, len(runs)), map[uuid.UUID]int{}
+	for i, r := range runs {
+		ids[i], index[r.ID] = r.ID, i
+	}
+	if rows, err = tx.Query(ctx, `
+		select j.run_id, j.id, j.state, v.id, v.name, v.operator_class, o.envelope
+		from public.jobs j
+		join public.vantages v on v.id = j.vantage_id
+		left join public.observations o on o.org_id = j.org_id and o.job_id = j.id and j.state = 'answered'
+		where j.org_id = $1 and j.run_id = any ($2)
+		order by v.name, v.id`, orgID, ids); err != nil {
+		return nil, fmt.Errorf("read the results of runs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var runID uuid.UUID
+		var row result
+		if err := rows.Scan(&runID, &row.JobID, &row.State, &row.Vantage.ID, &row.Vantage.Name, &row.Vantage.Class, &row.Envelope); err != nil {
+			return nil, fmt.Errorf("read the results of runs: %w", err)
+		}
+		b := resultBody{Vantage: VantageReference{row.Vantage.ID, row.Vantage.Name, row.Vantage.Class}}
+		if b.State, err = resultState(row); err != nil {
+			return nil, err
+		}
+		if b.State == Observed {
+			o, _, err := readObservation(row)
+			if err != nil {
+				return nil, err
+			}
+			b.Outcome, b.OutcomeReason = o.Outcome, o.OutcomeReason
+		}
+		r := &runs[index[runID]]
+		r.Results = append(r.Results, b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the results of runs: %w", err)
+	}
+	return runs, nil
+}
+
+// Envelopes implements packs.Observations: the exact bytes that vantage points signed, by their digest.
+func (s *Service) Envelopes(ctx context.Context, tx store.Tx, orgID uuid.UUID, digests []evidence.Digest) (map[evidence.Digest][]byte, error) {
+	wanted := make([][]byte, len(digests))
+	for i, d := range digests {
+		wanted[i] = d[:]
+	}
+	rows, err := tx.Query(ctx, `select envelope from public.observations where org_id = $1 and envelope_digest = any ($2::bytea[])`, orgID, wanted)
+	if err != nil {
+		return nil, fmt.Errorf("read observations: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return nil, fmt.Errorf("read observations: %w", err)
+	}
+	found := map[evidence.Digest][]byte{}
+	for _, envelope := range all {
+		found[evidence.DigestOf(envelope)] = envelope
+	}
+	return found, nil
 }

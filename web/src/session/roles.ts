@@ -7,7 +7,7 @@ export const roleLabels: Record<Role, string> = {
   viewer: "Viewer",
 };
 
-// What a role may do, as docs/security/permissions.md and the permissions of docs/api/draft-phases-3-4.yaml say. A
+// What a role may do, as docs/security/permissions.md and the permissions of docs/api/openapi.yaml say. A
 // phase that gives a role more rights must change these sentences with it.
 
 /** For a person. */

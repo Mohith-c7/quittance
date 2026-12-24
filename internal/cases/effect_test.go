@@ -175,3 +175,34 @@ func TestStepsAreValidLedgerEntries(t *testing.T) {
 		t.Errorf("events %v", events)
 	}
 }
+
+// Which findings the ledger can do without, once there are very many (ADR 0016, section 7).
+func TestRepeats(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	sources := []string{SourceNuclei}
+	for _, state := range evidence.States() {
+		f := Facts{State: state, Severity: evidence.SeverityHigh}
+		want := state != evidence.StateNotReproduced && state != evidence.StateClosedAttested && state != evidence.StateClosedVerified
+		if state == evidence.StateClosedVerified {
+			f.Watch = &Watch{Since: at}
+		}
+		for _, severity := range []evidence.Severity{evidence.SeverityHigh, evidence.SeverityLow} {
+			if got := Repeats(f, sources, SourceNuclei, severity); got != want {
+				t.Errorf("%s, %s: %v", state, severity, got)
+			}
+		}
+		if Repeats(f, sources, SourceNuclei, evidence.SeverityCritical) || Repeats(f, sources, SourceManual, evidence.SeverityHigh) {
+			t.Errorf("%s: a higher severity or another source is news", state)
+		}
+	}
+	// A closed case is checked again after a finding. Until somebody has looked, another one changes nothing.
+	f := Facts{State: evidence.StateClosedVerified, Severity: evidence.SeverityHigh, Watch: &Watch{Since: at, FindingAt: at.Add(time.Hour)}}
+	if !Repeats(f, sources, SourceNuclei, evidence.SeverityHigh) {
+		t.Error("the check is wanted already")
+	}
+	f.Last = &LastRun{CreatedAt: at.Add(2 * time.Hour)}
+	if Repeats(f, sources, SourceNuclei, evidence.SeverityHigh) {
+		t.Error("somebody has looked since, so this asks for another check")
+	}
+}

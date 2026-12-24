@@ -95,6 +95,8 @@ type Conclusion struct {
 	Attempt      int
 	// Run has the verdict and the observations that count, for the rules on several runs. Its Seq is not set.
 	Run rules.Run
+	// Statements are what the vantage points signed, in the order of Run.Observations.
+	Statements []*evidence.Observation
 
 	verdict evidence.Verdict
 }
@@ -167,13 +169,14 @@ type Service struct {
 	logger    *slog.Logger
 	authority Authority
 	handlers  map[evidence.Purpose]VerdictHandler
+	limit     int // How many runs one Sweep concludes.
 }
 
 // New returns a service that makes no runs until it has an authority and a handler.
 func New(o Options) *Service {
 	return &Service{
 		st: o.Store, clk: o.Clock, ledger: o.Ledger, recipes: o.Recipes, logger: o.Logger,
-		handlers: map[evidence.Purpose]VerdictHandler{},
+		handlers: map[evidence.Purpose]VerdictHandler{}, limit: sweepLimit,
 	}
 }
 

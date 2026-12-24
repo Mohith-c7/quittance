@@ -10,7 +10,7 @@ import { reasonText } from "./Outcome";
  */
 
 const read = (path: string) => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
-const contract = read("../docs/api/draft-phases-3-4.yaml");
+const contract = read("../docs/api/openapi.yaml");
 const design = read("../docs/design/DESIGN.md");
 const section = design.slice(design.indexOf("### 5.3 "), design.indexOf("### 5.4 "));
 

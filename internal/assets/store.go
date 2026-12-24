@@ -12,6 +12,7 @@ import (
 	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/httpx"
 	"github.com/Mohith-c7/quittance/internal/ledger"
+	"github.com/Mohith-c7/quittance/internal/policy"
 	"github.com/Mohith-c7/quittance/internal/store"
 )
 
@@ -307,4 +308,87 @@ func deleteHostname(ctx context.Context, tx store.Tx, orgID, domainID, id uuid.U
 		return "", fmt.Errorf("remove host name: %w", err)
 	}
 	return name, nil
+}
+
+// Proofs returns the proofs of these domains at a time. A domain that the organisation does not have is missing.
+func Proofs(ctx context.Context, tx store.Tx, orgID uuid.UUID, now time.Time, domains []uuid.UUID) (map[uuid.UUID]Proof, error) {
+	rows, err := tx.Query(ctx, selectDomains+`where id = any ($3)`, orgID, now, domains)
+	if err != nil {
+		return nil, fmt.Errorf("read proofs: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, scanDomain)
+	if err != nil {
+		return nil, fmt.Errorf("read proofs: %w", err)
+	}
+	var entries []uint64
+	for _, d := range all {
+		if d.DecidedSeq != nil {
+			entries = append(entries, *d.DecidedSeq)
+		}
+	}
+	if rows, err = tx.Query(ctx, `select seq, recorded_at from public.ledger_entries where org_id = $1 and seq = any ($2::bigint[])`, orgID, entries); err != nil {
+		return nil, fmt.Errorf("read proofs: %w", err)
+	}
+	times := map[uint64]time.Time{}
+	var seq uint64
+	var at time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&seq, &at}, func() error {
+		times[seq] = at.UTC()
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("read proofs: %w", err)
+	}
+	proofs := map[uuid.UUID]Proof{}
+	for _, d := range all {
+		var entryAt time.Time
+		if d.DecidedSeq != nil {
+			entryAt = times[*d.DecidedSeq]
+		}
+		proofs[d.DomainID] = d.view(now, entryAt)
+	}
+	return proofs, nil
+}
+
+// Domains returns the ids of the domains of the organisation by their names.
+func Domains(ctx context.Context, tx store.Tx, orgID uuid.UUID) (map[string]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `select name, id from public.domains where org_id = $1`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("list domains: %w", err)
+	}
+	return collectNames(rows)
+}
+
+// Hostnames returns the domains of those of the names that the organisation has, and how many more it may add.
+func Hostnames(ctx context.Context, tx store.Tx, orgID uuid.UUID, names []string) (known map[string]uuid.UUID, room int64, err error) {
+	rows, err := tx.Query(ctx, `select name, domain_id from public.hostnames where org_id = $1 and name = any ($2)`, orgID, names)
+	if err != nil {
+		return nil, 0, fmt.Errorf("look for host names: %w", err)
+	}
+	if known, err = collectNames(rows); err != nil {
+		return nil, 0, err
+	}
+	_, count, err := countHostnames(ctx, tx, orgID, "")
+	if err != nil {
+		return nil, 0, err
+	}
+	current, err := policy.Get(ctx, tx, orgID)
+	if err != nil {
+		return nil, 0, err
+	}
+	return known, max(0, current.Quotas.MaxHostnames-count), nil
+}
+
+// addFromFindings adds host names that cases need, and gives the cases that lost them their domain back.
+func (s *Service) addFromFindings(ctx context.Context, tx store.Tx, c ledger.Caller, domainID uuid.UUID, domain string, names []string, now time.Time) error {
+	ids := make([]uuid.UUID, len(names))
+	for i := range ids {
+		ids[i] = uuid.NewV7()
+	}
+	if _, err := tx.Exec(ctx, `
+		insert into public.hostnames (id, org_id, domain_id, name, origin, added_by_type, added_by_id, added_at)
+		select x.id, $1, $2, x.name, 'finding', $3, $4, $5 from unnest($6::uuid[], $7::text[]) x (id, name)`,
+		c.OrgID, domainID, string(c.Actor.Type), c.Actor.ID, now, ids, names); err != nil {
+		return fmt.Errorf("add host names: %w", err)
+	}
+	return s.cases.HostnamesAdded(ctx, tx, c.OrgID, domainID, domain, names, now)
 }

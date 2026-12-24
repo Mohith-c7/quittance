@@ -53,6 +53,9 @@ as `setup_token`. The setup creates the first organisation and its admin; then s
 Ctrl+C. `QUITTANCE_LISTEN_ADDR` changes the address. The database stays in `.cache/embedded-postgres/dev`; delete that
 directory to begin with an empty installation, or set `QUITTANCE_DEV_DIR` to use another one.
 
+To try the closure loop on your own machine, without a domain or a public target, follow
+[docs/development/try-the-loop.md](docs/development/try-the-loop.md).
+
 The web application is embedded when the Go binary is compiled, so run `pnpm build` before `go build` or
 `go run`, and again after a change. A binary compiled without it works, but answers `/` with a `503` that says
 so.

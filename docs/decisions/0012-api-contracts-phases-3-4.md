@@ -1,13 +1,15 @@
 # ADR 0012 — API contracts for phases 3B and 4
 
-- Status: Accepted for building, to be confirmed at the phase 4 gate
+- Status: Accepted (CTO, phase 4 gate, 2026-12-25)
 - Date: 2026-12-24
 - Input: requirements E3, E4, E5 (core), E7, E8.1; `ARCHITECTURE.md` sections 4, 6 and 7; `evidence-spec.md` section 4;
   `recipes.md`; `finding-mapping.md` version 1 as merged on 2026-12-24, and ADR 0011; `DESIGN.md` sections 5 to 8 and ADR 0007; ADR 0008
 
 ## Decision
 
-`docs/api/draft-phases-3-4.yaml` is the agreement on domains, vantage points, runs, cases, findings and packs. Server and web
+**Update, phase 4:** every operation has been built and is in `openapi.yaml`, so the draft is deleted (ADR 0016).
+
+`docs/api/draft-phases-3-4.yaml` was the agreement on domains, vantage points, runs, cases, findings and packs. Server and web
 application are built against it at the same time. `docs/api/examples/` has invented answers for the states of each
 screen, which web tests use as fixtures (`body` is the answer, `request` the body of the request).
 
@@ -118,8 +120,31 @@ screen, which web tests use as fixtures (`body` is the answer, `request` the bod
 ### Packs
 
 36. **A pack is made during the request.** If measurements show that this takes too long, the contract needs a state.
-    A period that is too large is refused.
-37. **Creating, listing and downloading** need the same permission. A pack cannot be deleted through the API.
+    A period that is too large is refused. Measured on 2026-12-24 with `BenchmarkPack` in `internal/packs` (Core i5-1235U, Windows 11,
+    database on the same machine, other work running): a pack of 5,003 entries and 8,568 observations (27 MiB) takes about 10 to
+    11 seconds and up to 280 MiB of heap, its download 6 to 7 seconds before the first byte, because the server verifies it
+    again. One run near the limit, 11,702 entries and 63 MiB, took 21 to 23 seconds and up to 490 MiB. Hence the limit of 64 MiB, one
+    pack at a time for the whole server, and two minutes for the work on it. There is no state for a pack in the making. Others
+    cannot append for about 5 to 12 milliseconds, while the state of the pack is fixed.
+    The checkpoint is that of `POST /api/v1/ledger/checkpoints`: one from the last minute is used again if the ledger has not grown
+    (ADR 0008, section 6).
+    - **Turns.** Requests of one organisation wait for each other first, and only one of them among those that wait for the
+      server. So the others wait for one pack of an organisation, however many it asks for. A request that has waited for two
+      minutes gets `503` `packs_busy`. This still happens to an organisation if five or six others make packs of the largest
+      size at that moment.
+    - **Sending.** The turn ends before the file is sent, because a client can take minutes. The server then has 256 KiB of it in
+      memory and reads the rest from the database part by part. It compares the digest before it sends the last part. A
+      client has to take a part within 30 seconds and the file within 10 minutes.
+      Measured again on the same machine and day after this change, for 27 MiB: 3.6 seconds and up to 203 MiB of heap before the
+      first byte, and 0.7 seconds to send the file to a client on the same machine.
+    - **Quota.** An organisation that has stored 512 MiB of packs within 24 hours gets `429` `pack_quota_exceeded` until enough of
+      them are a day old. That is eight packs of the largest size. The last one may go beyond the limit, because its size is not
+      known before it is made. The number is a judgement.
+    - The limits are kept in the memory of one server process, except the quota.
+37. **Creating, listing and downloading** need the same permission. A pack cannot be deleted through the API. There is no limit
+    on all packs of an organisation: one that has reached it could not answer an auditor until the operator acts. An
+    organisation can therefore still fill the disk, but not faster than by 576 MiB a day. This risk is accepted
+    (`docs/security/threat-model.md`, section 5); the runbook says how an operator finds and removes old packs.
 
 ### Recipes
 

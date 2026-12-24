@@ -7,9 +7,10 @@ the reverse proxy, upgrades, backup and restore. For running it day to day see `
 
 Built: the server, the migrations, the health endpoints, the first-run setup, signing in, organisations, members with
 roles, API keys, the audit log, and the web application for these; and, in the API only, the signed ledger of each
-organisation with its keys and policy, domains with their proofs, and vantage points. **Not yet built:** findings, cases,
-connectors, evidence packs, and signing in through another system (SSO). The server sends no email. An installation can
-prove domains now, and no more. `PROJECT_STATUS.md` says what works.
+organisation with its keys and policy, domains with their proofs, vantage points, findings (one at a time or as a file of
+nuclei), cases with their scheduled checks, verified closures and the watch over them, and evidence packs. **Not yet
+built:** the pages for what is in the API only, connectors, risk acceptance, attested closures, and signing in through
+another system (SSO). The server sends no email. `PROJECT_STATUS.md` says what works.
 
 No release, binary or container image is published. Every installation is built from the source.
 
@@ -26,6 +27,7 @@ No release, binary or container image is published. Every installation is built 
 | The same in the compose stack: setup, signing in, data after a restart and after `docker compose down`, the address of a proxy on the host, resetting a password, accounts after a restore | New steps of `.github/workflows/container.yml` | **Not verified when this was written.** Look at the latest run of that workflow |
 | Installation on a Linux host without containers, the systemd unit, the nginx and Caddy examples, a real TLS certificate | — | **Not verified** |
 | `quittance vantage` enrols, works, survives a stop, a kill and a restart of the server, and ends when it is revoked | `TestVantageProcesses` in `cmd/quittance`: a server and three vantage points as processes on one Windows machine, with fake name servers | Passed 2026-12-24 |
+| The whole loop, from a proven domain to a pack that `quittance verify` accepts, goes on when the server or a vantage point is killed | `TestTheClosureLoopBetweenProcesses` in `cmd/quittance`: a server and two vantage points as processes on one Windows machine, with fake name servers and targets | Passed 2026-12-24 |
 | `deploy/compose.vantage.yaml` is valid, needs the address of the server, and gets no secret of it | `scripts/lint-deploy.sh` | Passed 2026-12-24 |
 | A vantage point in a container can write its state to the volume, and is the same after a restart | `.github/workflows/container.yml` | **Not verified when this was written**, for want of a Docker engine. Look at the latest run |
 | A vantage point on another machine, through a reverse proxy and TLS | — | **Not verified** |
@@ -323,6 +325,9 @@ A server with a private certificate authority: on Linux the variable `SSL_CERT_F
 Environment variables are the only configuration. `.env.example` in the root of the repository documents every
 variable that the program reads, with its default. The program does not read that file.
 
+Each server opens at most 20 connections to the database. Another number can be set with `pool_max_conns` in `QUITTANCE_DATABASE_URL`, for example
+`...?sslmode=verify-full&pool_max_conns=40`. PostgreSQL has to allow the connections of all servers together (`max_connections`, 100 by default).
+
 `deploy/.env` is something else: it holds the settings of the compose file, documented in
 `deploy/.env.example`. The compose file builds the connection URLs from it and passes the variables below to the
 server. To pass another one, add it under `environment` of the `server` service. After a change run
@@ -370,7 +375,9 @@ What the proxy must do:
 - Consider blocking `/readyz` from outside. It reveals which check failed, though not why.
 
 The server accepts bodies up to 1 MiB and ends requests that take longer than 30 seconds to arrive or 60
-seconds to answer.
+seconds to answer. Making or downloading an evidence pack is the exception: the answer can take a little more than four
+minutes to begin, because a request may have to wait for others, and a download up to ten minutes to arrive. The proxy must
+wait as long.
 
 Caddy obtains the certificate, redirects and sets the headers by itself:
 
@@ -403,6 +410,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
     }
 }
 ```
