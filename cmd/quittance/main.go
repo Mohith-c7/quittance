@@ -13,6 +13,7 @@ import (
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
 	"github.com/Mohith-c7/quittance/internal/store"
+	"github.com/Mohith-c7/quittance/pkg/verifier"
 )
 
 const (
@@ -42,6 +43,10 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
+	// verify is the only subcommand with arguments and exit codes of its own, and it needs no configuration.
+	if len(args) > 0 && args[0] == "verify" {
+		return verifier.Command(args[1:], stdout, stderr)
+	}
 	if len(args) == 1 {
 		switch args[0] {
 		case "help", "-h", "--help":
@@ -68,6 +73,7 @@ func usage(w io.Writer) {
 	for _, c := range commands() {
 		fmt.Fprintf(w, "  %-9s %s\n", c.name, c.summary)
 	}
+	fmt.Fprintf(w, "  %-9s %s\n", "verify", "check an evidence pack offline; see quittance verify --help")
 	fmt.Fprint(w, "\nConfiguration is read from environment variables; see .env.example.\n")
 }
 

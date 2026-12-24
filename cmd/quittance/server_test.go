@@ -230,6 +230,7 @@ func TestShutdownWaitsForRequestsInProgress(t *testing.T) {
 }
 
 func TestRunCommandLine(t *testing.T) {
+	const goldenPack, goldenKey = "../../pkg/verifier/testdata/golden-pack.json", "../../pkg/verifier/testdata/golden-key.txt"
 	none := func(string) string { return "" }
 	tests := []struct {
 		args   []string
@@ -243,6 +244,10 @@ func TestRunCommandLine(t *testing.T) {
 		{[]string{"nope"}, exitUsage, "", "Usage:"},
 		{[]string{"version", "extra"}, exitUsage, "", "Usage:"},
 		{[]string{"server"}, exitFailure, "", config.DatabaseURLVar + " is required"},
+		{[]string{"verify"}, exitUsage, "", "Usage: quittance verify"},
+		{[]string{"verify", goldenPack, "--trusted-key", goldenKey}, 0, "VERIFIED\n", ""},
+		{[]string{"verify", goldenPack, "--trusted-key", strings.Repeat("0", 64)}, exitFailure, "VERIFICATION FAILED", ""},
+		{[]string{"verify", goldenPack}, 3, "SELF-CONSISTENT ONLY", ""},
 		{[]string{"migrate"}, exitFailure, "", config.MigrateDatabaseURLVar + " is required"},
 	}
 	for _, tt := range tests {
