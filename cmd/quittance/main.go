@@ -42,6 +42,13 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
+	if len(args) == 2 && args[0] == "reset-password" {
+		if err := resetPasswordCommand(ctx, args[1], getenv, stdout, stderr); err != nil {
+			fmt.Fprintf(stderr, "quittance reset-password: %v\n", err)
+			return exitFailure
+		}
+		return 0
+	}
 	if len(args) == 1 {
 		switch args[0] {
 		case "help", "-h", "--help":
@@ -66,8 +73,9 @@ func run(ctx context.Context, args []string, getenv config.Getenv, stdout, stder
 func usage(w io.Writer) {
 	fmt.Fprint(w, "Usage: quittance <command>\n\nCommands:\n")
 	for _, c := range commands() {
-		fmt.Fprintf(w, "  %-9s %s\n", c.name, c.summary)
+		fmt.Fprintf(w, "  %-22s %s\n", c.name, c.summary)
 	}
+	fmt.Fprintf(w, "  %-22s %s\n", "reset-password <email>", "give a person a new temporary password")
 	fmt.Fprint(w, "\nConfiguration is read from environment variables; see .env.example.\n")
 }
 

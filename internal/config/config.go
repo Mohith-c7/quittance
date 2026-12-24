@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Names of the environment variables. `.env.example` documents each of them.
@@ -18,9 +20,24 @@ const (
 	DatabaseURLVar        = "QUITTANCE_DATABASE_URL"
 	MigrateDatabaseURLVar = "QUITTANCE_MIGRATE_DATABASE_URL"
 	LogLevelVar           = "QUITTANCE_LOG_LEVEL"
+
+	SessionIdleTimeoutVar     = "QUITTANCE_SESSION_IDLE_TIMEOUT"
+	SessionAbsoluteTimeoutVar = "QUITTANCE_SESSION_ABSOLUTE_TIMEOUT"
+	TrustedProxiesVar         = "QUITTANCE_TRUSTED_PROXIES"
+	SetupTokenVar             = "QUITTANCE_SETUP_TOKEN"
 )
 
-const defaultListenAddr = "127.0.0.1:8080"
+const (
+	defaultListenAddr             = "127.0.0.1:8080"
+	defaultSessionIdleTimeout     = 30 * time.Minute
+	defaultSessionAbsoluteTimeout = 12 * time.Hour
+
+	minSessionTimeout         = time.Minute
+	maxSessionAbsoluteTimeout = 30 * 24 * time.Hour
+
+	// A generated token has 43 characters.
+	minSetupTokenLength = 32
+)
 
 // Environment is the kind of deployment.
 type Environment string
@@ -56,6 +73,17 @@ type Server struct {
 	ListenAddr string
 	// DatabaseURL connects as the unprivileged runtime role.
 	DatabaseURL Secret
+	Access
+}
+
+// Access is the configuration of sign-in and set-up.
+type Access struct {
+	SessionIdleTimeout     time.Duration
+	SessionAbsoluteTimeout time.Duration
+	// TrustedProxies are the peers whose X-Forwarded-For header is believed.
+	TrustedProxies []netip.Prefix
+	// SetupToken is empty unless the operator chose one; the server then generates it.
+	SetupToken Secret
 }
 
 // Migrate is the configuration of `quittance migrate`.
@@ -73,10 +101,78 @@ func LoadServer(getenv Getenv) (Server, error) {
 	common, commonErr := LoadCommon(getenv)
 	addr, addrErr := LoadListenAddr(getenv)
 	dbURL, dbErr := databaseURL(getenv, DatabaseURLVar)
-	if err := errors.Join(commonErr, addrErr, dbErr); err != nil {
+	access, accessErr := LoadAccess(getenv)
+	if err := errors.Join(commonErr, addrErr, dbErr, accessErr); err != nil {
 		return Server{}, err
 	}
-	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL}, nil
+	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL, Access: access}, nil
+}
+
+// LoadAccess reads the settings of sign-in and set-up.
+func LoadAccess(getenv Getenv) (Access, error) {
+	idle, idleErr := duration(getenv, SessionIdleTimeoutVar, defaultSessionIdleTimeout)
+	absolute, absoluteErr := duration(getenv, SessionAbsoluteTimeoutVar, defaultSessionAbsoluteTimeout)
+	errs := []error{idleErr, absoluteErr}
+	if idleErr == nil && absoluteErr == nil {
+		switch {
+		case absolute > maxSessionAbsoluteTimeout:
+			errs = append(errs, fmt.Errorf("%s must not exceed %v", SessionAbsoluteTimeoutVar, maxSessionAbsoluteTimeout))
+		case idle > absolute:
+			errs = append(errs, fmt.Errorf("%s must not exceed %s", SessionIdleTimeoutVar, SessionAbsoluteTimeoutVar))
+		}
+	}
+	proxies, err := trustedProxies(getenv(TrustedProxiesVar))
+	errs = append(errs, err)
+	token := getenv(SetupTokenVar)
+	if token != "" && len(token) < minSetupTokenLength {
+		errs = append(errs, fmt.Errorf("%s must have at least %d characters (value not shown)", SetupTokenVar, minSetupTokenLength))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return Access{}, err
+	}
+	return Access{
+		SessionIdleTimeout: idle, SessionAbsoluteTimeout: absolute, TrustedProxies: proxies, SetupToken: Secret(token),
+	}, nil
+}
+
+func duration(getenv Getenv, name string, fallback time.Duration) (time.Duration, error) {
+	v := getenv(name)
+	if v == "" {
+		return fallback, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < minSessionTimeout {
+		return 0, fmt.Errorf("%s must be a duration of at least %v such as 30m or 12h, got %q", name, minSessionTimeout, v)
+	}
+	return d, nil
+}
+
+// trustedProxies reads a comma-separated list of CIDR ranges and single addresses.
+func trustedProxies(list string) ([]netip.Prefix, error) {
+	if list == "" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for item := range strings.SplitSeq(list, ",") {
+		item = strings.TrimSpace(item)
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			a, addrErr := netip.ParseAddr(item)
+			if addrErr != nil || a.Zone() != "" {
+				return nil, fmt.Errorf("%s must be a comma-separated list of CIDR ranges, got %q", TrustedProxiesVar, item)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		// Addresses are compared in their IPv4 form, which a range written as ::ffff:10.0.0.0/104 never matches.
+		if p.Addr().Is4In6() {
+			return nil, fmt.Errorf("%s: write %q as an IPv4 range", TrustedProxiesVar, item)
+		}
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("%s must not contain %q: every client could then choose its own address", TrustedProxiesVar, item)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // LoadMigrate reads the configuration of the migration command.

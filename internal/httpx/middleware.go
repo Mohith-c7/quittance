@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"uuid"
 
@@ -34,6 +35,8 @@ type Options struct {
 	MaxBodyBytes int64
 	// HSTS tells browsers to use HTTPS only. Enable it wherever users reach the server through TLS.
 	HSTS bool
+	// TrustedProxies are the peers whose X-Forwarded-For header is believed.
+	TrustedProxies []netip.Prefix
 }
 
 // Standard wraps h with the middleware every request goes through. Logging is outside recovery so that
@@ -41,6 +44,7 @@ type Options struct {
 func Standard(h http.Handler, o Options) http.Handler {
 	return Chain(h,
 		WithRequestID(),
+		WithClientIP(o.TrustedProxies),
 		AccessLog(o.Logger, o.Clock),
 		Recover(o.Logger),
 		SecurityHeaders(o.HSTS),
@@ -89,6 +93,7 @@ func AccessLog(logger *slog.Logger, clk clock.Clock) Middleware {
 					slog.Int64("bytes", rec.bytes),
 					slog.Float64("duration_ms", float64(clk.Now().Sub(start).Microseconds())/1000),
 					slog.String("remote_addr", r.RemoteAddr),
+					slog.String("client_ip", ClientIP(r.Context()).String()),
 				)
 			}()
 			next.ServeHTTP(rec, r)

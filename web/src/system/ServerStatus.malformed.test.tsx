@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { App } from "./App";
+import { ServerStatus } from "./ServerStatus";
 
 // A proxy or another service can answer with JSON of its own. That must be shown as an error in the panel
 // concerned; it must not take down the whole page.
@@ -20,7 +20,7 @@ test.each<[string, number, unknown]>([
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <App />
+      <ServerStatus />
     </QueryClientProvider>,
   );
   await screen.findByText("v1.2.3");

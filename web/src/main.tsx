@@ -1,28 +1,26 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router";
 
-import { App } from "./App";
+import { App } from "./app/App";
+import { ErrorBoundary } from "./app/ErrorBoundary";
+import { createQueryClient, refreshOnFocus } from "./app/queryClient";
 import "./index.css";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element");
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Show a failure at once; the page offers to try again.
-      retry: false,
-      // The server may be on this machine or network, so do not wait for an internet connection.
-      networkMode: "always",
-    },
-  },
-});
+refreshOnFocus();
 
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={createQueryClient()}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

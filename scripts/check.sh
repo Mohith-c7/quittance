@@ -68,4 +68,7 @@ section "Go: the binary serves the new web build"
 go build ./...
 go test ./cmd/quittance -run '^TestEmbeddedWebApp$'
 
+section "End to end: the journey in a browser"
+bash scripts/e2e.sh
+
 printf '\nAll checks passed.\n'

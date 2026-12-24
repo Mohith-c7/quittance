@@ -1,1 +1,28 @@
 @import "tailwindcss";
+
+@theme {
+  /* The one accent colour. 700 on white and white on 700 have a contrast of more than 7:1. */
+  --color-accent-50: #eef7f8;
+  --color-accent-100: #d6eaed;
+  --color-accent-600: #13667a;
+  --color-accent-700: #0f5263;
+  --color-accent-800: #0c4250;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  /* The server's policy blocks the <style> elements with which Radix would lock scrolling. */
+  body:has([data-modal]) {
+    overflow: hidden;
+  }
+}
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-accent-700);
+    outline-offset: 2px;
+  }
+}

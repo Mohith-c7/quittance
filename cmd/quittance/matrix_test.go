@@ -1,0 +1,236 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Mohith-c7/quittance/internal/auth"
+)
+
+// callers are the columns of the matrix. Every caller except the last two belongs to the organisation
+// "first". The operator is a viewer there, so that the flag and the role are told apart.
+var callers = []string{
+	"anonymous", "viewer", "analyst", "approver", "admin", "operator",
+	"viewer key", "analyst key", "approver key", "admin key",
+	"other admin", "other admin key",
+}
+
+// expectation is one row of the matrix.
+type expectation struct {
+	// body returns a request body that the handler accepts, or that has no lasting effect.
+	body func(n int) any
+	// want has the status for each caller. The last two act on ids of an organisation that is not theirs.
+	want [12]int
+}
+
+func fixed(v any) func(int) any { return func(int) any { return v } }
+
+// matrix is written by hand, not derived from the permission table, so that it catches mistakes in the
+// table too. A route without an entry fails the test.
+var matrix = map[string]expectation{
+	//                                     anon  view  anal  appr  admin oper  Kview Kanal Kappr Kadm  other Kother
+	"GET /healthz":             {nil, [12]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /readyz":              {nil, [12]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /api/v1/meta":         {nil, [12]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /api/v1/setup/status": {nil, [12]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"POST /api/v1/setup":       {fixed(setupBody()), [12]int{409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409}},
+	"POST /api/v1/session":     {fixed(map[string]any{}), [12]int{422, 422, 422, 422, 422, 422, 422, 422, 422, 422, 422, 422}},
+	"GET /api/v1/session":      {nil, [12]int{401, 200, 200, 200, 200, 200, 403, 403, 403, 403, 200, 403}},
+	"DELETE /api/v1/session":   {nil, [12]int{401, 204, 204, 204, 204, 204, 403, 403, 403, 403, 204, 403}},
+	"PUT /api/v1/session/organization": {
+		func(int) any { return map[string]any{"organizationId": matrixOrg} },
+		[12]int{401, 200, 200, 200, 200, 200, 403, 403, 403, 403, 404, 403},
+	},
+	"PUT /api/v1/account/password": {fixed(map[string]any{}), [12]int{401, 422, 422, 422, 422, 422, 403, 403, 403, 403, 422, 403}},
+	"GET /api/v1/members":          {nil, [12]int{401, 403, 403, 403, 200, 403, 403, 403, 403, 200, 200, 200}},
+	"POST /api/v1/members": {func(n int) any {
+		return map[string]any{"email": fmt.Sprintf("n%d@example.com", n), "role": "viewer", "displayName": "N", "temporaryPassword": "canary-temporary-password"}
+	}, [12]int{401, 403, 403, 403, 201, 403, 403, 403, 403, 403, 201, 403}},
+	"PATCH /api/v1/members/{userId}":  {fixed(map[string]any{"role": "viewer"}), [12]int{401, 403, 403, 403, 200, 403, 403, 403, 403, 403, 404, 403}},
+	"GET /api/v1/api-keys":            {nil, [12]int{401, 403, 403, 403, 200, 403, 403, 403, 403, 200, 200, 200}},
+	"POST /api/v1/api-keys":           {fixed(map[string]any{"name": "k", "role": "viewer"}), [12]int{401, 403, 403, 403, 201, 403, 403, 403, 403, 403, 201, 403}},
+	"DELETE /api/v1/api-keys/{keyId}": {nil, [12]int{401, 403, 403, 403, 204, 403, 403, 403, 403, 403, 404, 403}},
+	"GET /api/v1/audit-events":        {nil, [12]int{401, 403, 403, 403, 200, 403, 403, 403, 403, 200, 200, 200}},
+	"GET /api/v1/organizations":       {nil, [12]int{401, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403}},
+	"POST /api/v1/organizations": {func(n int) any {
+		return map[string]any{"name": "N", "slug": fmt.Sprintf("n%d", n)}
+	}, [12]int{401, 403, 403, 403, 403, 201, 403, 403, 403, 403, 403, 403}},
+}
+
+// variants are further rows for routes whose body decides what is needed.
+var variants = map[string]expectation{
+	// Adding an existing account needs an admin who is also an operator. No column is both; see
+	// TestAddingAnExistingAccount.
+	"POST /api/v1/members": {fixed(map[string]any{"email": "nobody@example.com", "role": "viewer"}), [12]int{401, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403}},
+}
+
+// matrixOrg is the organisation "first" of the running matrix test.
+var matrixOrg string
+
+func TestAuthorizationMatrix(t *testing.T) {
+	a, setupAdmin := newOrgApp(t)
+	const password = "canary-member-password"
+	matrixOrg = setupAdmin.do("GET", "/api/v1/session", nil).str("activeOrganization.id")
+	emails := map[string]string{"admin": "a@first.example", "other admin": "a@other.example"}
+	keys := map[string]string{}
+	targetUser := setupAdmin.addMember("target@first.example", auth.Viewer, password)
+	targetKey, _ := setupAdmin.addKey("target key", auth.Viewer)
+	for _, role := range auth.Roles() {
+		email := string(role) + "@first.example"
+		if role != auth.Admin {
+			emails[string(role)] = email
+		} else {
+			email = emails["admin"]
+		}
+		setupAdmin.addMember(email, role, password)
+		_, keys[string(role)+" key"] = setupAdmin.addKey(string(role), role)
+	}
+	setupAdmin.addMember("o@first.example", auth.Viewer, password)
+	emails["operator"] = "o@first.example"
+	a.db.ExecAdmin(t, `update users set is_operator = true where email = 'o@first.example'`)
+	setupAdmin.switchTo(setupAdmin.addOrganization("other"))
+	setupAdmin.addMember(emails["other admin"], auth.Admin, password)
+	_, keys["other admin key"] = setupAdmin.addKey("other", auth.Admin)
+
+	call := func(caller string) *client {
+		if caller == "anonymous" {
+			return a.anonymous()
+		}
+		if secret, ok := keys[caller]; ok {
+			return a.withKey(secret)
+		}
+		return a.signIn(emails[caller], password)
+	}
+
+	covered := map[string]bool{}
+	n := 0
+	for _, route := range a.routes.List() {
+		row, ok := matrix[route.Pattern]
+		if !ok {
+			t.Errorf("route %s (%s) has no row in the authorisation matrix", route.Pattern, route.Access)
+			continue
+		}
+		covered[route.Pattern] = true
+		method, path, _ := strings.Cut(route.Pattern, " ")
+		path = strings.NewReplacer("{userId}", targetUser, "{keyId}", targetKey).Replace(path)
+		if strings.Contains(path, "{") {
+			t.Errorf("route %s has a parameter that this test does not fill", route.Pattern)
+		}
+		check := func(row expectation, i int, caller string) {
+			n++
+			a.clk.Advance(time.Minute) // Refills the sign-in budget of the account.
+			var body any
+			if row.body != nil {
+				body = row.body(n)
+			}
+			r := call(caller).do(method, path, body)
+			if r.status != row.want[i] {
+				t.Errorf("%s as %s = %d, want %d: %s", route.Pattern, caller, r.status, row.want[i], r.raw)
+			}
+			if strings.HasPrefix(caller, "other") && r.status < 300 {
+				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg} {
+					if strings.Contains(string(r.raw), foreign) {
+						t.Errorf("%s as %s reveals %q of another organisation: %s", route.Pattern, caller, foreign, r.raw)
+					}
+				}
+			}
+		}
+		for i, caller := range callers {
+			check(row, i, caller)
+			if variant, ok := variants[route.Pattern]; ok {
+				check(variant, i, caller)
+			}
+		}
+	}
+	for pattern := range matrix {
+		if !covered[pattern] {
+			t.Errorf("the matrix has a row for %s, which is not a route", pattern)
+		}
+	}
+	// The foreign admin's attempts have changed nothing.
+	if got := a.db.QueryAdmin(t, `select role || ' ' || (disabled_at is null) from memberships where user_id = $1`, targetUser); got != "viewer true" {
+		t.Errorf("target member = %s", got)
+	}
+}
+
+// The router must have no route that the guard does not know of.
+func TestEveryRouteDeclaresItsAccess(t *testing.T) {
+	routes := routesWithoutDatabase()
+	var declared []string
+	for _, r := range routes.List() {
+		declared = append(declared, r.Pattern)
+	}
+	if got := routes.Router().Patterns(); !slices.Equal(got, declared) {
+		t.Errorf("router has %q, declared are %q", got, declared)
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite generated documents")
+
+const permissionsDocument = "../../docs/security/permissions.md"
+
+// TestPermissionsDocumentIsCurrent compares docs/security/permissions.md with the code. To rewrite it:
+//
+//	go test ./cmd/quittance -run TestPermissionsDocumentIsCurrent -update
+func TestPermissionsDocumentIsCurrent(t *testing.T) {
+	want := renderPermissions()
+	if *update {
+		if err := os.WriteFile(permissionsDocument, []byte(want), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(permissionsDocument)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("%s is stale; run this test with -update", permissionsDocument)
+	}
+}
+
+func renderPermissions() string {
+	var b strings.Builder
+	b.WriteString(`# Permissions
+
+Generated from ` + "`internal/auth/permissions.go`" + ` and the route table. Do not edit. To rewrite it, run
+` + "`go test ./cmd/quittance -run TestPermissionsDocumentIsCurrent -update`" + `.
+
+- A role applies to one organisation. A person can have different roles in different organisations.
+- The operator flag belongs to a person, whatever their role, and concerns the installation. It gives no
+  access to the data of an organisation.
+- A permission marked "session only" needs a signed-in person. An API key never holds it, whatever its role.
+- Until a person has replaced a temporary password they hold no permission.
+
+## Who holds what
+
+| Permission | Allows | admin | approver | analyst | viewer | operator | Session only |
+|---|---|---|---|---|---|---|---|
+`)
+	mark := func(yes bool) string {
+		if yes {
+			return "yes"
+		}
+		return "-"
+	}
+	for _, g := range auth.Grants() {
+		fmt.Fprintf(&b, "| `%s` | %s |", g.Permission, g.Description)
+		for _, role := range auth.Roles() {
+			fmt.Fprintf(&b, " %s |", mark(slices.Contains(g.Roles, role)))
+		}
+		fmt.Fprintf(&b, " %s | %s |\n", mark(g.Operator), mark(g.SessionOnly))
+	}
+	b.WriteString("\n## What each route needs\n\n| Route | Access |\n|---|---|\n")
+	for _, r := range routesWithoutDatabase().List() {
+		access := r.Access.String()
+		if slices.ContainsFunc(auth.Grants(), func(g auth.Grant) bool { return string(g.Permission) == access }) {
+			access = "`" + access + "`"
+		}
+		fmt.Fprintf(&b, "| `%s` | %s |\n", r.Pattern, access)
+	}
+	return b.String()
+}
