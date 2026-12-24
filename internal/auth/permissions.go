@@ -41,6 +41,14 @@ const (
 	PolicyRead            Permission = "policy.read"
 	PolicyManage          Permission = "policy.manage"
 
+	DomainRead   Permission = "domain.read"
+	DomainManage Permission = "domain.manage"
+	DomainRemove Permission = "domain.remove"
+	RunRead      Permission = "run.read"
+
+	VantageRead   Permission = "vantage.read"
+	VantageManage Permission = "vantage.manage"
+
 	// The endpoints of these three arrive in later phases. They are defined now so that no API key can be
 	// issued under rules that would let it hold them.
 	ActionApprove     Permission = "action.approve"
@@ -73,6 +81,12 @@ type Grant struct {
 // Every member may ask for a checkpoint. It protects against whoever can rewrite the ledger, so nobody should need
 // their permission. Rotating the key and changing the policy are session-only: a leaked key must not be able to lower
 // the quorum or switch four eyes off, and the ledger names the person who did.
+//
+// Removing a domain is for admins in a session, because it ends every check of its host names, also those that watch over
+// closed cases.
+//
+// Vantage points belong to the installation, and the evidence of every organisation rests on them. So operators enrol and
+// revoke them, in a session, and every member sees them.
 var grants = []Grant{
 	{Permission: MemberRead, Description: "List the members of the organisation", Roles: []Role{Admin}},
 	{Permission: MemberManage, Description: "Add members with a new account, change their role, disable and enable them", Roles: []Role{Admin}, SessionOnly: true},
@@ -87,6 +101,12 @@ var grants = []Grant{
 	{Permission: LedgerRotateKey, Description: "Replace the ledger key", Roles: []Role{Admin}, SessionOnly: true},
 	{Permission: PolicyRead, Description: "Read the policy of the organisation", Roles: roles},
 	{Permission: PolicyManage, Description: "Change the policy of the organisation", Roles: []Role{Admin}, SessionOnly: true},
+	{Permission: DomainRead, Description: "Read domains, their proofs and their host names", Roles: roles},
+	{Permission: DomainManage, Description: "Add domains, check their proofs now, add and remove host names", Roles: []Role{Admin, Approver, Analyst}},
+	{Permission: DomainRemove, Description: "Remove a domain with its host names", Roles: []Role{Admin}, SessionOnly: true},
+	{Permission: RunRead, Description: "Read runs and the signed observations in them", Roles: roles},
+	{Permission: VantageRead, Description: "See the vantage points of the installation and what they did for the organisation", Roles: roles},
+	{Permission: VantageManage, Description: "Create enrolment tokens and revoke vantage points", Operator: true, SessionOnly: true},
 	{Permission: ActionApprove, Description: "Approve a proposed action (phase 6)", Roles: []Role{Admin, Approver}, SessionOnly: true},
 	{Permission: CaseAcceptRisk, Description: "Accept the risk of a case (phase 5)", Roles: []Role{Admin, Approver}, SessionOnly: true},
 	{Permission: CaseAttestClosure, Description: "Attest the closure of a case (phase 5)", Roles: []Role{Admin, Approver}, SessionOnly: true},

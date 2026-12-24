@@ -1,4 +1,4 @@
-# The production image: the quittance binary, a bundle of CA certificates and nothing else.
+# The production image, for the server and for vantage points: the quittance binary, a bundle of CA certificates and nothing else.
 # deploy/compose.yaml builds it; docs/deployment/self-hosting.md explains how to run it.
 #
 # Base images are pinned by the digest of their multi-platform index. The tag is only for the reader:
@@ -23,11 +23,15 @@ COPY --from=web /src/web/dist/ web/dist/
 # record the commit itself; put it into VERSION, as `git describe --always` does.
 ARG VERSION=""
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X 'main.version=${VERSION}'" -o /out/quittance ./cmd/quittance
+# An empty directory for the state file of `quittance vantage`. A named volume gets its owner and mode from here.
+RUN mkdir -p /out/state/var/lib/quittance && chmod 700 /out/state/var/lib/quittance
 
 FROM scratch
-# Needed to verify the certificate of a database on another machine (sslmode=verify-full).
+# Needed to verify the certificates of checked hosts, of a database on another machine (sslmode=verify-full) and, for a vantage
+# point, of the server.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/quittance /quittance
+COPY --from=build --chown=65532:65532 /out/state/ /
 # The default, 127.0.0.1, cannot be reached from outside the container.
 ENV QUITTANCE_LISTEN_ADDR=:8080
 EXPOSE 8080

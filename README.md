@@ -41,8 +41,12 @@ Build the web application, then start everything:
 
 ```sh
 (cd web && pnpm install --frozen-lockfile && pnpm build)
+export QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8
 go run -tags dev ./cmd/quittance dev
 ```
+
+The resolvers are for the vantage point that runs inside the server. They see the names that it checks; `.env.example` says which
+ones are suitable.
 
 Open <http://127.0.0.1:8080>. The first time it asks for the setup token, which the server has written to its log
 as `setup_token`. The setup creates the first organisation and its admin; then sign in. Stop the server with

@@ -22,7 +22,7 @@ case "${call}" in
   printf 'Test%s\n' Same ReadinessFollowsTheDatabase RunCommandLine OnlyWithTheTag
   if [ "${RENAMED}" != yes ]; then echo TestServerStartFailures; fi ;;
 "pnpm run build") mkdir -p dist; echo page > dist/index.html ;;
-"go test ./cmd/quittance" | "go test -p 1 "* | "pnpm run typecheck")
+"go test -timeout 25m ./cmd/quittance" | "go test -p 1 "* | "pnpm run typecheck")
   sleep 1
   # However slow the machine is, these are still running when the script handles the interrupt. The script says so with
   # the file "stop". Without it they end after some minutes, and the test fails because the lanes went on.
@@ -41,9 +41,9 @@ echo "end ${call}" >> "${CALLS}"
 exit "${code}"
 `
 	const (
-		commandTests = "go test ./cmd/quittance"
-		devTests     = "go test -tags dev ./cmd/quittance -run ^(TestOnlyWithTheTag|TestReadinessFollowsTheDatabase|TestRunCommandLine|TestServerStartFailures)$"
-		otherTests   = "go test -p 1 example/internal example/internal/store"
+		commandTests = "go test -timeout 25m ./cmd/quittance"
+		devTests     = "go test -timeout 25m -tags dev ./cmd/quittance -run ^(TestOnlyWithTheTag|TestReadinessFollowsTheDatabase|TestRunCommandLine|TestServerStartFailures)$"
+		otherTests   = "go test -p 1 -timeout 25m example/internal example/internal/store"
 		journey      = "bash scripts/e2e.sh"
 	)
 	everything := []string{

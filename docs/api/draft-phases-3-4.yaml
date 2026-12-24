@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Quittance API, draft for phases 3B and 4
+  title: Quittance API, draft for phase 4
   version: 0.1.0
   description: |
-    **Not served yet.** The agreement between the server and the web application on domains, vantage points, runs, cases,
-    findings and evidence packs, written before the code. `docs/decisions/0012-api-contracts-phases-3-4.md` gives the reasons.
+    **Not served yet.** The agreement between the server and the web application on cases, findings and
+    evidence packs, written before the code. `docs/decisions/0012-api-contracts-phases-3-4.md` gives the reasons.
 
     An operation moves from here to `openapi.yaml` in the change that builds it, with the schemas that it needs. A schema
     that is in both documents must be the same in both. When this document is empty it is deleted. The answers in
@@ -24,12 +24,6 @@ info:
 
     | Permission | admin | approver | analyst | viewer | operator | Session only |
     |---|---|---|---|---|---|---|
-    | `domain.read` | yes | yes | yes | yes | - | - |
-    | `domain.manage` | yes | yes | yes | - | - | - |
-    | `domain.remove` | yes | - | - | - | - | yes |
-    | `vantage.read` | yes | yes | yes | yes | - | - |
-    | `vantage.manage` | - | - | - | - | yes | yes |
-    | `run.read` | yes | yes | yes | yes | - | - |
     | `case.read` | yes | yes | yes | yes | - | - |
     | `case.work` | yes | yes | yes | - | - | - |
     | `finding.create` | yes | yes | yes | - | - | - |
@@ -37,12 +31,6 @@ info:
 servers:
   - url: /
 tags:
-  - name: domains
-    description: Domains, the proof that the organisation controls them, and their host names
-  - name: vantages
-    description: Vantage points of the installation
-  - name: runs
-    description: Runs and the signed observations in them
   - name: cases
     description: Exposure cases
   - name: findings
@@ -53,329 +41,6 @@ security:
   - sessionCookie: []
   - apiKey: []
 paths:
-  /api/v1/domains:
-    get:
-      operationId: listDomains
-      tags: [domains]
-      summary: List domains
-      description: >-
-        The domains of the active organisation. Those whose proof is failing or has expired come first, then
-        those that were never proven, then the proven ones, each by name. Needs `domain.read`.
-      parameters:
-        - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/ProofState"
-        - $ref: "#/components/parameters/Search"
-      responses:
-        "200":
-          description: A page of domains.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DomainList"
-        default:
-          $ref: "#/components/responses/Problem"
-    post:
-      operationId: addDomain
-      tags: [domains]
-      summary: Add a domain
-      description: >-
-        Makes a random challenge for this organisation and this domain and records it on the ledger. The
-        answer has the TXT record to create. Nothing under the domain is checked before the proof holds. The
-        name is normalised: lower case, no trailing dot, A-label form. An invalid name, an IP address and a
-        public suffix such as `co.uk` get `422` `validation_failed`; a domain that the organisation has
-        already gets `409` `domain_exists`. Another organisation may have the same domain, with a challenge
-        of its own. Nobody is told. Needs `domain.manage`.
-      parameters:
-        - $ref: "#/components/parameters/OptionalCsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddDomainRequest"
-      responses:
-        "201":
-          description: The new domain and the record to create.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DomainDetail"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/domains/{domainId}:
-    get:
-      operationId: getDomain
-      tags: [domains]
-      summary: Read a domain
-      description: >-
-        With the TXT record to create and to keep, and what each name server told each vantage point in the
-        last check. An unknown id gets `404` `not_found`. Needs `domain.read`.
-      parameters:
-        - $ref: "#/components/parameters/DomainId"
-      responses:
-        "200":
-          description: The domain.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DomainDetail"
-        default:
-          $ref: "#/components/responses/Problem"
-    delete:
-      operationId: removeDomain
-      tags: [domains]
-      summary: Remove a domain
-      description: >-
-        Ends the proof with a ledger entry and removes the domain with its host names. Checks stop at once,
-        also the ones that watch closed cases. Cases and evidence stay; the cases are blocked until the
-        domain is added and proven again, with a new challenge. An unknown id gets `404` `not_found`. Needs
-        `domain.remove`.
-      security: [{sessionCookie: []}]
-      parameters:
-        - $ref: "#/components/parameters/DomainId"
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "204":
-          description: The domain is removed.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/domains/{domainId}/checks:
-    post:
-      operationId: checkDomain
-      tags: [domains]
-      summary: Check the proof of a domain now
-      description: >-
-        Starts one ownership run from the vantage points. Read the domain again for its result. While a run
-        of this domain is under way the answer is `409` `check_running`; sooner after the last one than the
-        policy allows, `429` `check_spacing`; with the quota of runs used up, `429` `run_quota_exceeded`. An
-        unknown id gets `404` `not_found`. Needs `domain.manage`.
-      parameters:
-        - $ref: "#/components/parameters/DomainId"
-        - $ref: "#/components/parameters/OptionalCsrfToken"
-      responses:
-        "202":
-          description: The domain, with the run that has started.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DomainDetail"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/domains/{domainId}/hostnames:
-    get:
-      operationId: listHostnames
-      tags: [domains]
-      summary: List the host names of a domain
-      description: >-
-        By name. An unknown id gets `404` `not_found`. Needs `domain.read`.
-      parameters:
-        - $ref: "#/components/parameters/DomainId"
-        - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/Search"
-      responses:
-        "200":
-          description: A page of host names.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostnameList"
-        default:
-          $ref: "#/components/responses/Problem"
-    post:
-      operationId: addHostname
-      tags: [domains]
-      summary: Add a host name
-      description: >-
-        The name is the domain itself or a name under it, and is normalised like that of a domain. Any other
-        name, and one that belongs to a longer domain of the organisation, gets `422` `validation_failed`. A
-        name that exists gets `409` `hostname_exists`. With the quota of the policy used up the answer is
-        `409` `hostname_quota_exceeded`. Findings add the host names that they need by themselves. An
-        unknown id gets `404` `not_found`. Needs `domain.manage`.
-      parameters:
-        - $ref: "#/components/parameters/DomainId"
-        - $ref: "#/components/parameters/OptionalCsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddHostnameRequest"
-      responses:
-        "201":
-          description: The new host name.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Hostname"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/domains/{domainId}/hostnames/{hostnameId}:
-    delete:
-      operationId: removeHostname
-      tags: [domains]
-      summary: Remove a host name
-      description: >-
-        A host name that has a case, also a closed one, stays: `409` `hostname_in_use`. An unknown id gets
-        `404` `not_found`. Needs `domain.manage`.
-      parameters:
-        - $ref: "#/components/parameters/DomainId"
-        - $ref: "#/components/parameters/HostnameId"
-        - $ref: "#/components/parameters/OptionalCsrfToken"
-      responses:
-        "204":
-          description: The host name is removed.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/vantages:
-    get:
-      operationId: listVantages
-      tags: [vantages]
-      summary: List vantage points
-      description: >-
-        The vantage points of the installation, by name, revoked ones last. The numbers of checks are those
-        of the active organisation only. `quorum` compares the vantage points that can take part now with
-        the policy of the organisation. Needs `vantage.read`.
-      parameters:
-        - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/Cursor"
-      responses:
-        "200":
-          description: A page of vantage points.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VantageList"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/vantage-enrolment-tokens:
-    post:
-      operationId: createVantageEnrolmentToken
-      tags: [vantages]
-      summary: Create a token to enrol a vantage point
-      description: >-
-        For operators. The answer is the only one that ever contains the token. It enrols one vantage point,
-        once, within an hour. A name that an active vantage point or an unused token has gets `409`
-        `vantage_name_taken`. Needs `vantage.manage`.
-      security: [{sessionCookie: []}]
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateVantageEnrolmentTokenRequest"
-      responses:
-        "201":
-          description: The token.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VantageEnrolmentToken"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/vantages/{vantageId}:
-    delete:
-      operationId: revokeVantage
-      tags: [vantages]
-      summary: Revoke a vantage point
-      description: >-
-        For operators. Its credential and key stop working at once and for good, which every organisation's
-        ledger records. Runs that are under way are concluded without it. Revoking it again changes nothing.
-        The vantage point inside the server cannot be revoked (`409` `built_in_vantage`). An unknown id gets
-        `404` `not_found`. Needs `vantage.manage`.
-      security: [{sessionCookie: []}]
-      parameters:
-        - $ref: "#/components/parameters/VantageId"
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "204":
-          description: The vantage point is revoked.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/runs/{runId}:
-    get:
-      operationId: getRun
-      tags: [runs]
-      summary: Read a run
-      description: >-
-        One round of checks: verdict, reason, the quorum it was made under, and one result for each vantage
-        point with the recorded facts, the digest of the signed envelope and whether its signature is valid.
-        The body of a response is never stored, so it is not here. An unknown id gets `404` `not_found`.
-        Needs `run.read`.
-      parameters:
-        - $ref: "#/components/parameters/RunId"
-      responses:
-        "200":
-          description: The run.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RunDetail"
-        default:
-          $ref: "#/components/responses/Problem"
-  /api/v1/observations/{observationId}/envelope:
-    get:
-      operationId: downloadObservation
-      tags: [runs]
-      summary: Download the signed envelope of an observation
-      description: >-
-        The exact bytes that the vantage point signed and sent. Their SHA-256 is `envelopeDigest`. An
-        unknown id gets `404` `not_found`. Needs `run.read`.
-      parameters:
-        - $ref: "#/components/parameters/ObservationId"
-      responses:
-        "200":
-          description: The signed envelope.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-            Content-Disposition:
-              $ref: "#/components/headers/Attachment"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        default:
-          $ref: "#/components/responses/Problem"
   /api/v1/cases:
     get:
       operationId: listCases
@@ -847,13 +512,6 @@ components:
       type: http
       scheme: bearer
   parameters:
-    CsrfToken:
-      name: X-CSRF-Token
-      in: header
-      required: true
-      description: "`csrfToken` of the current session."
-      schema:
-        type: string
     OptionalCsrfToken:
       name: X-CSRF-Token
       in: header
@@ -874,42 +532,6 @@ components:
       description: "`nextCursor` of the previous page."
       schema:
         type: string
-    DomainId:
-      name: domainId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    HostnameId:
-      name: hostnameId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    VantageId:
-      name: vantageId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    RunId:
-      name: runId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    ObservationId:
-      name: observationId
-      in: path
-      required: true
-      description: The `jobId` in the signed statement.
-      schema:
-        type: string
-        format: uuid
     CaseId:
       name: caseId
       in: path
@@ -933,11 +555,6 @@ components:
         type: string
         minLength: 1
         maxLength: 200
-    ProofState:
-      name: proofState
-      in: query
-      schema:
-        $ref: "#/components/schemas/ProofState"
     CaseView:
       name: view
       in: query
@@ -1051,29 +668,6 @@ components:
                 description: Member of the body or query parameter.
               message:
                 type: string
-    Envelope:
-      type: object
-      description: A DSSE envelope.
-      required: [payloadType, payload, signatures]
-      properties:
-        payloadType:
-          type: string
-          const: application/vnd.in-toto+json
-        payload:
-          type: string
-          contentEncoding: base64
-        signatures:
-          type: array
-          minItems: 1
-          items:
-            type: object
-            required: [sig]
-            properties:
-              keyid:
-                type: string
-              sig:
-                type: string
-                contentEncoding: base64
     Role:
       type: string
       enum: [admin, approver, analyst, viewer]
@@ -1092,14 +686,10 @@ components:
       enum:
         - automatic_retries_left
         - body_too_large
-        - built_in_vantage
         - case_changed
         - check_running
         - check_spacing
-        - domain_exists
         - empty_period
-        - hostname_exists
-        - hostname_in_use
         - hostname_quota_exceeded
         - illegal_transition
         - no_ownership_proof
@@ -1110,17 +700,10 @@ components:
         - run_quota_exceeded
         - too_many_lines
         - validation_failed
-        - vantage_name_taken
     AddedPermission:
       type: string
       description: "What these operations add to `Permission` in `openapi.yaml`."
       enum:
-        - domain.read
-        - domain.manage
-        - domain.remove
-        - vantage.read
-        - vantage.manage
-        - run.read
         - case.read
         - case.work
         - finding.create
@@ -1131,13 +714,6 @@ components:
         What these operations add to `AuditAction` in `openapi.yaml`. What happens to a case is on the ledger and not
         repeated here.
       enum:
-        - domain.added
-        - domain.removed
-        - hostname.added
-        - hostname.removed
-        - vantage.token_created
-        - vantage.enrolled
-        - vantage.revoked
         - finding.file_uploaded
         - pack.created
         - pack.downloaded
@@ -1311,118 +887,6 @@ components:
       type: string
       description: Lower case letters, digits and hyphens. It appears in tables, files and commands.
       pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
-
-    ProofState:
-      type: string
-      description: >-
-        `not_proven`: no proof has succeeded yet. `proven`: valid, and the last check that could decide saw the record.
-        `failing`: it was proven, and the last check that could decide did not see the record. `expired`: it ended without
-        a renewal. Whether checks may run is `checksAllowed`.
-      enum: [not_proven, proven, failing, expired]
-    OwnershipProof:
-      type: object
-      additionalProperties: false
-      required: [state, checksAllowed]
-      properties:
-        state:
-          $ref: "#/components/schemas/ProofState"
-        checksAllowed:
-          type: boolean
-          description: >-
-            Whether host names of the domain may be checked now. A failing proof stays valid until `misses.count` reaches
-            `misses.limit`.
-        validUntil:
-          type: string
-          format: date-time
-          description: When the proof ends, or ended, without a renewal. Absent if it has never succeeded.
-        misses:
-          type: object
-          description: Checks in a row that decided that the record is not there. Present while the state is `failing`.
-          additionalProperties: false
-          required: [count, limit]
-          properties:
-            count:
-              type: integer
-              minimum: 1
-            limit:
-              type: integer
-              minimum: 1
-              description: With this many the proof fails and checks stop.
-        entry:
-          $ref: "#/components/schemas/Seq"
-          description: The entry that last proved, renewed or ended the proof. Absent if there is none.
-    DomainCheckSummary:
-      type: object
-      additionalProperties: false
-      required: [runId, checkedAt, policy, verdict, reason]
-      properties:
-        runId:
-          type: string
-          format: uuid
-        checkedAt:
-          type: string
-          format: date-time
-        policy:
-          $ref: "#/components/schemas/Quorum"
-        verdict:
-          $ref: "#/components/schemas/Outcome"
-        reason:
-          $ref: "#/components/schemas/QuorumReason"
-    Domain:
-      type: object
-      additionalProperties: false
-      required: [id, name, proof, hostnames, blockedCases, addedAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          $ref: "#/components/schemas/DomainName"
-        proof:
-          $ref: "#/components/schemas/OwnershipProof"
-        lastCheck:
-          $ref: "#/components/schemas/DomainCheckSummary"
-          description: The last concluded check. Absent before the first.
-        hostnames:
-          type: integer
-          minimum: 0
-        blockedCases:
-          type: integer
-          minimum: 0
-          description: >-
-            Cases whose checks are stopped because the proof does not hold, closed ones under watch included. As many as
-            `listCases` returns with this `domainId` and `blocked=true`.
-        addedAt:
-          type: string
-          format: date-time
-    DomainList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Domain"
-        nextCursor:
-          type: string
-          description: Absent on the last page.
-    ChallengeRecord:
-      type: object
-      description: >-
-        The TXT record to create, and to keep after the proof. It is public in the DNS and no secret.
-      additionalProperties: false
-      required: [type, name, value]
-      properties:
-        type:
-          type: string
-          const: TXT
-        name:
-          type: string
-          pattern: "^_quittance-challenge\\."
-        value:
-          type: string
-          pattern: "^quittance-challenge=[A-Za-z0-9_-]{43}$"
     NameServerAnswer:
       type: object
       description: >-
@@ -1444,262 +908,6 @@ components:
           type: integer
           minimum: 0
           description: TXT records at the name itself. Their values are not kept.
-    DomainCheckResult:
-      oneOf:
-        - $ref: "#/components/schemas/ObservedDomainResult"
-        - $ref: "#/components/schemas/MissingResult"
-    ObservedDomainResult:
-      type: object
-      additionalProperties: false
-      required: [vantage, state, outcome, outcomeReason, nameServers]
-      properties:
-        vantage:
-          $ref: "#/components/schemas/VantageReference"
-        state:
-          type: string
-          const: observed
-        outcome:
-          $ref: "#/components/schemas/Outcome"
-        outcomeReason:
-          $ref: "#/components/schemas/OutcomeReason"
-        nameServers:
-          type: array
-          maxItems: 32
-          description: Empty if no name server was found.
-          items:
-            $ref: "#/components/schemas/NameServerAnswer"
-    DomainCheck:
-      type: object
-      additionalProperties: false
-      required: [summary, results]
-      properties:
-        summary:
-          $ref: "#/components/schemas/DomainCheckSummary"
-        entry:
-          $ref: "#/components/schemas/Seq"
-          description: The ledger entry of the run. Absent if the run changed nothing and has none.
-        results:
-          type: array
-          maxItems: 25
-          description: One for each vantage point that took part, by name.
-          items:
-            $ref: "#/components/schemas/DomainCheckResult"
-    DomainDetail:
-      type: object
-      additionalProperties: false
-      required: [domain, record, issuedEntry, addedBy]
-      properties:
-        domain:
-          $ref: "#/components/schemas/Domain"
-        record:
-          $ref: "#/components/schemas/ChallengeRecord"
-        issuedEntry:
-          $ref: "#/components/schemas/Seq"
-          description: The entry that recorded the challenge.
-        addedBy:
-          $ref: "#/components/schemas/Actor"
-        lastCheck:
-          $ref: "#/components/schemas/DomainCheck"
-          description: Absent before the first concluded check.
-        runningCheck:
-          type: object
-          description: Absent while no check is under way.
-          additionalProperties: false
-          required: [runId, startedAt]
-          properties:
-            runId:
-              type: string
-              format: uuid
-            startedAt:
-              type: string
-              format: date-time
-        nextCheckAt:
-          type: string
-          format: date-time
-          description: When the next automatic check is due. Absent while one is under way.
-    AddDomainRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 1000
-          description: As people write it. Capitals, a trailing dot and other scripts are converted.
-    Hostname:
-      type: object
-      additionalProperties: false
-      required: [id, name, origin, addedBy, addedAt, openCases]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          $ref: "#/components/schemas/DomainName"
-        origin:
-          type: string
-          description: Whether a person or program added it, or a finding needed it.
-          enum: [manual, finding]
-        addedBy:
-          $ref: "#/components/schemas/Actor"
-        addedAt:
-          type: string
-          format: date-time
-        openCases:
-          type: integer
-          minimum: 0
-        lastCheckedAt:
-          type: string
-          format: date-time
-          description: Absent if it was never checked.
-    HostnameList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Hostname"
-        nextCursor:
-          type: string
-          description: Absent on the last page.
-    AddHostnameRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 1000
-
-    Vantage:
-      type: object
-      additionalProperties: false
-      required: [id, name, class, state, enrolledAt, keyFingerprint, checks24h, addressFamilies, clock]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          $ref: "#/components/schemas/VantageName"
-        class:
-          $ref: "#/components/schemas/VantageClass"
-        state:
-          type: string
-          description: "`not_reporting`: it missed two reports in a row, or has not reported yet."
-          enum: [reporting, not_reporting, revoked]
-        enrolledAt:
-          type: string
-          format: date-time
-        lastReportAt:
-          type: string
-          format: date-time
-          description: Absent if it has never reported.
-        revokedAt:
-          type: string
-          format: date-time
-          description: Present if the state is `revoked`.
-        keyFingerprint:
-          $ref: "#/components/schemas/KeyFingerprint"
-        agentVersion:
-          type: string
-          minLength: 1
-          maxLength: 200
-          description: Version of the program. Absent if it has never reported.
-        checks24h:
-          type: object
-          description: Checks for the active organisation in the last 24 hours. Those of others are not shown or counted.
-          additionalProperties: false
-          required: [total, undecided]
-          properties:
-            total:
-              type: integer
-              minimum: 0
-            undecided:
-              type: integer
-              minimum: 0
-              description: Those with the outcome `inconclusive`.
-        addressFamilies:
-          type: array
-          uniqueItems: true
-          maxItems: 2
-          description: >-
-            For which it has a route. Without `ipv6` it can never show that a host name with IPv6 addresses is closed. Empty
-            if it has never reported.
-          items:
-            type: string
-            enum: [ipv4, ipv6]
-        clock:
-          type: object
-          additionalProperties: false
-          required: [state]
-          properties:
-            state:
-              type: string
-              description: >-
-                `out_of_bounds`: it differs so much from the clock of the server that the vantage point gets no work.
-                `unknown`: not measured yet.
-              enum: [in_bounds, out_of_bounds, unknown]
-            offsetMilliseconds:
-              type: integer
-              format: int64
-              description: Its clock minus that of the server at the last report. Absent if unknown.
-    VantageList:
-      type: object
-      additionalProperties: false
-      required: [items, quorum]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Vantage"
-        quorum:
-          type: object
-          description: >-
-            With fewer than `m` available every verdict is `inconclusive`. About all vantage points, not only this page.
-          additionalProperties: false
-          required: [m, n, available]
-          properties:
-            m:
-              type: integer
-              minimum: 1
-              maximum: 25
-            n:
-              type: integer
-              minimum: 1
-              maximum: 25
-            available:
-              type: integer
-              minimum: 0
-              description: Vantage points that are `reporting` with a clock `in_bounds`.
-        nextCursor:
-          type: string
-          description: Absent on the last page.
-    CreateVantageEnrolmentTokenRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name:
-          $ref: "#/components/schemas/VantageName"
-    VantageEnrolmentToken:
-      type: object
-      additionalProperties: false
-      required: [name, token, expiresAt]
-      properties:
-        name:
-          $ref: "#/components/schemas/VantageName"
-        token:
-          type: string
-          pattern: "^qtv_[A-Za-z0-9_-]{43}$"
-          description: Shown only now.
-        expiresAt:
-          type: string
-          format: date-time
-          description: One hour after it was made.
 
     CaseCheck:
       description: One member for each recipe that version 1 of the mapping leads to.
@@ -1708,13 +916,6 @@ components:
         - $ref: "#/components/schemas/PathCheck"
         - $ref: "#/components/schemas/CertificateCheck"
         - $ref: "#/components/schemas/AliasCheck"
-    RunCheck:
-      oneOf:
-        - $ref: "#/components/schemas/PortCheck"
-        - $ref: "#/components/schemas/PathCheck"
-        - $ref: "#/components/schemas/CertificateCheck"
-        - $ref: "#/components/schemas/AliasCheck"
-        - $ref: "#/components/schemas/OwnershipCheck"
     ControlPorts:
       type: array
       maxItems: 4
@@ -1806,8 +1007,7 @@ components:
     CertificateCheck:
       type: object
       description: >-
-        Whether the certificate on a port has one of the watched defects. Occurs only once `tls.certificate` is offered; until
-        then a finding that needs it is unverifiable with the cause `recipe_not_offered`.
+        Whether the certificate on a port has one of the watched defects.
       additionalProperties: false
       required: [recipe, version, target, params]
       properties:
@@ -1861,30 +1061,6 @@ components:
           type: object
           description: The recipe has no parameters.
           additionalProperties: false
-    OwnershipCheck:
-      type: object
-      description: Whether the name servers of a domain have the challenge.
-      additionalProperties: false
-      required: [recipe, version, target, params]
-      properties:
-        recipe:
-          type: string
-          const: ownership.dns_txt
-        version:
-          type: integer
-          minimum: 1
-        target:
-          $ref: "#/components/schemas/DomainName"
-        params:
-          type: object
-          additionalProperties: false
-          required: [domain, expected]
-          properties:
-            domain:
-              $ref: "#/components/schemas/DomainName"
-            expected:
-              type: string
-              pattern: "^quittance-challenge=[A-Za-z0-9_-]{43}$"
     Scheme:
       type: string
       enum: [https, http]
@@ -2271,23 +1447,6 @@ components:
       oneOf:
         - $ref: "#/components/schemas/ConcludedRun"
         - $ref: "#/components/schemas/RunningRun"
-    RunDetail:
-      type: object
-      additionalProperties: false
-      required: [run, check]
-      properties:
-        run:
-          $ref: "#/components/schemas/Run"
-        check:
-          $ref: "#/components/schemas/RunCheck"
-        caseId:
-          type: string
-          format: uuid
-          description: Absent for `ownership`.
-        domainId:
-          type: string
-          format: uuid
-          description: Only for `ownership`, while the organisation has the domain.
     RunList:
       type: object
       additionalProperties: false

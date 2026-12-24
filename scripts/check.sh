@@ -82,7 +82,7 @@ test_other_packages() {
   local packages
   packages="$(go list ./... | grep -v '/cmd/quittance$')"
   # shellcheck disable=SC2086 # One argument for each package.
-  go test -p 1 ${packages}
+  go test -p 1 -timeout 25m ${packages}
 }
 
 # Tests of the command that exist without the dev tag too and can only fail with it if the files behind the tag are
@@ -110,13 +110,14 @@ test_dev_tag() {
   # shellcheck disable=SC2086 # One word for each test.
   pattern="$(printf '%s\n' ${added} ${tests_changed_by_dev_tag} | paste -s -d '|')"
   echo "With the tag: ${pattern//|/, }"
-  go test -tags dev ./cmd/quittance -run "^(${pattern})\$"
+  go test -timeout 25m -tags dev ./cmd/quittance -run "^(${pattern})\$"
 }
 
 # --- Lanes -------------------------------------------------------------------------------------------------
 
 lane_command() {
-  stage "Go: tests of the command, with the new web build" go test ./cmd/quittance
+  # They take longer than the 10 minutes that Go allows a package by default.
+  stage "Go: tests of the command, with the new web build" go test -timeout 25m ./cmd/quittance
   stage "Go: tests of the command with the dev tag" test_dev_tag
 }
 

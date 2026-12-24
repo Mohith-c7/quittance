@@ -319,10 +319,9 @@ trustworthy second source of time: a time stated by the target would let the tar
    answered. A clock that runs behind stays undetected by at most 5 minutes plus the time for which a lease can be
    held; one that runs ahead by at most 5 minutes plus the duration of the run and its delivery.
 
-   **Condition for whoever builds `internal/checks`:** this rule belongs there. Until it is in place, with its test
-   (§8), `recipes.All()` leaves `tls.certificate` out, so that no jobs are created for it, and
-   `TestCertificateRecipeIsNotOfferedForJobs` holds it there. The change that brings the rule and its test adds the
-   recipe to `recipes.All()` and reverses that test.
+   The recipe says that it depends on the clock (`recipes.ClockDependent`), and `internal/checks` applies the rule to every
+   recipe that does. For `finishedAt` it is stricter: no observation of any recipe may finish after its receipt
+   (`evidence-spec.md`, §4.2).
 4. Several vantage points with independent clocks reduce the remaining risk; the quorum decides.
 
 A certificate that was issued within the last 5 minutes, by an authority that does not backdate it, is uncertain
@@ -735,9 +734,8 @@ In addition, for `tls.certificate`, with an injected clock and test roots:
   logs;
 - several addresses, of which one has only a defect that is not watched: the reason is `watched_defect_absent` in any
   order of the addresses;
-- `recipes.All()` does not contain the recipe as long as the next test does not exist;
-- the server refuses observations outside the limits of §5.3, point 3, in `internal/checks`. This test comes with the
-  rule, before the recipe is added to `recipes.All()`.
+- the server refuses observations outside the limits of §5.3, point 3 (`TestTimesOfClockDependentRecipes` in
+  `internal/checks`), and `recipes.All()` offers the recipe as one that depends on the clock.
 
 In addition, for `dns.dangling_cname`, with a fake resolver and a fake service:
 

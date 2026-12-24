@@ -34,6 +34,9 @@ type Options struct {
 	Ledger *ledger.Ledger
 	// SetupToken authorises the set-up of a new installation.
 	SetupToken string
+	// Installation records on the ledger of a new organisation what already belongs to the installation: its vantage points.
+	// It runs in the transaction that creates the organisation, after the first entries. It can be nil.
+	Installation func(ctx context.Context, tx store.Tx, w *ledger.Writer) error
 }
 
 // Service serves the endpoints of this package.
@@ -45,14 +48,24 @@ type Service struct {
 	ledger     *ledger.Ledger
 	setupToken string
 	setupLimit *auth.Limiter
+
+	installation func(context.Context, store.Tx, *ledger.Writer) error
 }
 
 // New returns a service.
 func New(o Options) *Service {
 	return &Service{
 		st: o.Store, clk: o.Clock, logger: o.Logger, hasher: o.Hasher, ledger: o.Ledger, setupToken: o.SetupToken,
-		setupLimit: auth.NewLimiter(o.Clock, 10, 6*time.Second),
+		setupLimit: auth.NewLimiter(o.Clock, 10, 6*time.Second), installation: o.Installation,
 	}
+}
+
+// startLedger gives a new organisation its ledger.
+func (s *Service) startLedger(ctx context.Context, tx store.Tx, w *ledger.Writer, orgID uuid.UUID, actor evidence.Actor) error {
+	if err := startLedger(ctx, tx, w, orgID, actor); err != nil || s.installation == nil {
+		return err
+	}
+	return s.installation(ctx, tx, w)
 }
 
 func checkOrganization(v *httpx.Validator, nameField, name, slugField, slug string) {
@@ -122,7 +135,7 @@ func (s *Service) setUp(ctx context.Context, name, slug string, operator auth.Ne
 			return err
 		}
 		// Nobody is signed in during the setup, so the ledger names the system.
-		if err := startLedger(ctx, tx, w, org.ID, evidence.SystemActor()); err != nil {
+		if err := s.startLedger(ctx, tx, w, org.ID, evidence.SystemActor()); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{
@@ -151,7 +164,7 @@ func (s *Service) createOrganization(ctx context.Context, actor auth.Principal, 
 		if _, err := insertMembership(ctx, tx, org.ID, actor.UserID, auth.Admin, org.CreatedAt); err != nil {
 			return err
 		}
-		if err := startLedger(ctx, tx, w, org.ID, actor.Actor()); err != nil {
+		if err := s.startLedger(ctx, tx, w, org.ID, actor.Actor()); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{

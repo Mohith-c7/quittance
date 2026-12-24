@@ -247,7 +247,7 @@ func TestNewMapperNeedsTheRecipes(t *testing.T) {
 		t.Error("no error for a registry without recipes")
 	}
 	// Only the certificate check may be missing. A missing one of the others is a defect of the program.
-	all := append(recipes.All(), recipes.TLSCertificateForTest())
+	all := recipes.All()
 	for i, recipe := range all {
 		registry, err := recipes.NewRegistry(slices.Delete(slices.Clone(all), i, i+1)...)
 		if err != nil {

@@ -25,7 +25,7 @@ const validURL = "postgres://app:s3cr3t-pw@db.internal:5432/quittance"
 func env(kv map[string]string) Getenv { return func(k string) string { return kv[k] } }
 
 func TestLoadServerDefaults(t *testing.T) {
-	got, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL, MasterKeyVar: validMasterKey}))
+	got, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL, MasterKeyVar: validMasterKey, DNSResolversVar: "192.0.2.53"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +38,7 @@ func TestLoadServerDefaults(t *testing.T) {
 		ListenAddr:  "127.0.0.1:8080",
 		DatabaseURL: validURL,
 		Access:      Access{SessionIdleTimeout: 30 * time.Minute, SessionAbsoluteTimeout: 12 * time.Hour},
+		Checks:      Checks{DNSResolvers: []netip.AddrPort{netip.MustParseAddrPort("192.0.2.53:53")}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -47,6 +48,7 @@ func TestLoadServerDefaults(t *testing.T) {
 func TestLoadServerExplicit(t *testing.T) {
 	got, err := LoadServer(env(map[string]string{
 		DatabaseURLVar: validURL, MasterKeyVar: validMasterKey, EnvVar: "development", ListenAddrVar: ":9000", LogLevelVar: "DEBUG",
+		DNSResolversVar: "192.0.2.53",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +171,7 @@ func TestMasterKey(t *testing.T) {
 		"file is something else": {"", file(strings.Repeat("s3cr3t", 1000)), "too large"},
 		"file with a bad value":  {"", file("s3cr3t!"), "QUITTANCE_MASTER_KEY_FILE: "},
 	} {
-		cfg, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL, MasterKeyVar: tt.value, MasterKeyFileVar: tt.file}))
+		cfg, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL, MasterKeyVar: tt.value, MasterKeyFileVar: tt.file, DNSResolversVar: "192.0.2.53"}))
 		switch {
 		case tt.want == "":
 			if err != nil || cfg.MasterKey == nil {

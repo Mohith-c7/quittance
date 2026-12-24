@@ -3,6 +3,8 @@ package store_test
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -21,7 +23,7 @@ import (
 
 // globalTables have no organisation and no row-level security. A new table must be added here on purpose or
 // be a tenant table.
-var globalTables = []string{"organizations", "schema_migrations", "sessions", "users"}
+var globalTables = []string{"organizations", "schema_migrations", "sessions", "users", "vantage_enrolment_tokens", "vantages"}
 
 // tenantTables says for each tenant table how to insert one valid row as the runtime role.
 var tenantTables = map[string]func(ctx context.Context, tx store.Tx, org, user uuid.UUID) error{
@@ -58,6 +60,45 @@ var tenantTables = map[string]func(ctx context.Context, tx store.Tx, org, user u
 		_, err := tx.Exec(ctx, insertPolicy, org, 2, 3, 90*24*60*60)
 		return err
 	},
+	"domains": func(ctx context.Context, tx store.Tx, org, user uuid.UUID) error {
+		// Both organisations have the same domain.
+		_, err := tx.Exec(ctx, `
+			insert into domains (id, org_id, name, added_by_type, added_by_id, added_at) values ($1, $2, 'example.com', 'user', $3, now())`,
+			rowOf(org, "domain"), org, user)
+		return err
+	},
+	"ownership_proofs": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, `
+			insert into ownership_proofs (domain_id, org_id, challenge, state, consecutive_misses, issued_seq, answers_seq, next_check_at)
+			values ($1, $2, $3, 'pending', 0, 1, 1, now())`,
+			rowOf(org, "domain"), org, "quittance-challenge="+base64.RawURLEncoding.EncodeToString(randomHash()))
+		return err
+	},
+	"hostnames": func(ctx context.Context, tx store.Tx, org, user uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertHostname, uuid.NewV7(), org, rowOf(org, "domain"), "www.example.com", user)
+		return err
+	},
+	"runs": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertRun, rowOf(org, "run"), org, rowOf(org, "domain"))
+		return err
+	},
+	"jobs": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertJob, rowOf(org, "job"), org, rowOf(org, "run"), rowOf(org, "vantage"))
+		return err
+	},
+	"observations": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertObservation, rowOf(org, "job"), org, rowOf(org, "run"), rowOf(org, "vantage"), "envelope")
+		return err
+	},
+}
+
+// tenantOrder lists the tables to which rows of others refer, in the order in which they are filled. The rest comes after.
+var tenantOrder = []string{"ledger_entries", "domains", "runs", "jobs"}
+
+// rowOf is the id of the row of an organisation that others refer to.
+func rowOf(org uuid.UUID, table string) uuid.UUID {
+	hash := sha256.Sum256(append(org[:], table...))
+	return uuid.UUID(hash[:16])
 }
 
 const (
@@ -70,6 +111,21 @@ const (
 			sla_critical_days, sla_high_days, sla_medium_days, sla_low_days,
 			max_hostnames, max_open_cases, max_pending_runs, max_runs_per_hour, min_check_spacing_seconds, changed_at)
 		values ($1, 1, $2, $3, 1, 0, 1, 1, $4, true, 0, 0, 0, 0, 1, 1, 1, 1, 1, now())`
+	insertHostname = `
+		insert into hostnames (id, org_id, domain_id, name, origin, added_by_type, added_by_id, added_at)
+		values ($1, $2, $3, $4, 'manual', 'user', $5, now())`
+	insertRun = `
+		insert into runs (id, org_id, purpose, target, recipe, recipe_version, params, domain_id, answers_state, answers_seq, not_before,
+			quorum_m, quorum_n, created_at, deadline)
+		values ($1, $2, 'ownership', 'example.com', 'ownership.dns_txt', 1, '{}', $3, 'pending', 1, now(), 2, 3, now(), now() + interval '1 hour')`
+	insertJob = `
+		insert into jobs (id, org_id, run_id, vantage_id, state, available_at, attempts, leased_at, lease_expires_at)
+		values ($1, $2, $3, $4, 'leased', now(), 1, now(), now() + interval '1 minute')`
+	insertObservation = `
+		insert into observations (job_id, org_id, run_id, vantage_id, envelope, envelope_digest, outcome, received_at)
+		values ($1, $2, $3, $4, convert_to($5, 'UTF8'), sha256(convert_to($5, 'UTF8')), 'exposed', now())`
+	insertVantage = `
+		insert into vantages (id, name, operator_class, public_key, credential_hash, enrolled_at) values ($1, $2, 'operator', $3, $4, now())`
 )
 
 // insertEntry adds a row that continues the chain. Its envelope need not be one: the database does not look inside.
@@ -105,10 +161,11 @@ func seedTenants(t *testing.T) (db *testutil.DB, a, b tenant) {
 				x.user, fmt.Sprintf("user%d@example.com", i)); err != nil {
 				return err
 			}
-			// The entry comes first, because rows of other tables refer to it.
-			const first = "ledger_entries"
-			others := slices.DeleteFunc(slices.Collect(maps.Keys(tenantTables)), func(table string) bool { return table == first })
-			for _, table := range append([]string{first}, others...) {
+			if _, err := tx.Exec(ctx, insertVantage, rowOf(x.org, "vantage"), fmt.Sprint("vp-", i), randomHash(), randomHash()); err != nil {
+				return err
+			}
+			others := slices.DeleteFunc(slices.Collect(maps.Keys(tenantTables)), func(table string) bool { return slices.Contains(tenantOrder, table) })
+			for _, table := range append(slices.Clone(tenantOrder), others...) {
 				if err := tenantTables[table](ctx, tx, x.org, x.user); err != nil {
 					return fmt.Errorf("%s: %w", table, err)
 				}
@@ -184,7 +241,7 @@ func TestEveryTableIsGlobalOrIsolated(t *testing.T) {
 		from pg_policies where policyname <> 'tenant_isolation'`).Scan(&others); err != nil {
 		t.Fatal(err)
 	}
-	if want := "api_keys.definer_lookup SELECT owner, audit_events.without_organization INSERT everyone, memberships.definer_lookup SELECT owner"; others != want {
+	if want := "api_keys.definer_lookup SELECT owner, audit_events.without_organization INSERT everyone, jobs.definer_lookup SELECT owner, memberships.definer_lookup SELECT owner"; others != want {
 		t.Errorf("other policies = %s\nwant %s", others, want)
 	}
 }
@@ -296,8 +353,25 @@ func TestLookupFunctionsAreNarrow(t *testing.T) {
 		if keys != 0 {
 			t.Errorf("%d keys have a random hash", keys)
 		}
+		// The jobs of both are leased until later, and then each vantage point finds its own organisation only.
+		for _, tt := range []struct {
+			vantage uuid.UUID
+			after   time.Duration
+			want    []uuid.UUID
+		}{{rowOf(a.org, "vantage"), 0, nil}, {rowOf(a.org, "vantage"), time.Hour, []uuid.UUID{a.org}}, {rowOf(b.org, "vantage"), time.Hour, []uuid.UUID{b.org}}, {uuid.NewV7(), time.Hour, nil}} {
+			rows, err := tx.Query(ctx, `select org_id from organizations_with_jobs($1, now() + $2)`, tt.vantage, tt.after)
+			if err != nil {
+				return err
+			}
+			if orgs, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+				return err
+			}
+			if !slices.Equal(orgs, tt.want) {
+				t.Errorf("organisations with jobs for %s after %s = %v, want %v", tt.vantage, tt.after, orgs, tt.want)
+			}
+		}
 		// The parameter that the functions use does nothing for the runtime role.
-		for _, lookup := range []string{"user_memberships", "api_key_by_hash"} {
+		for _, lookup := range []string{"user_memberships", "api_key_by_hash", "organizations_with_jobs"} {
 			if _, err := tx.Exec(ctx, `select set_config('app.definer_lookup', $1, true)`, lookup); err != nil {
 				return err
 			}
@@ -408,6 +482,101 @@ func TestLedgerTablesAreAppendOnly(t *testing.T) {
 	}
 	for _, sql := range []string{retire, `update signing_keys set encrypted_private_key = decode(repeat('00', 70), 'hex'), retired_at_seq = null, retired_at = null`} {
 		wantSQLState(t, execIn(t, db, a, sql), "55000") // It cannot come back.
+	}
+}
+
+func TestObservationsAreAppendOnly(t *testing.T) {
+	db, a, _ := seedTenants(t)
+	wantUnchangeable(t, db, a, "observations", []string{
+		`update observations set outcome = 'not_exposed'`,
+		`update observations set envelope = 'x', envelope_digest = sha256('x')`,
+		`delete from observations`,
+		`truncate observations`,
+	})
+}
+
+func TestARunIsConcludedOnce(t *testing.T) {
+	db, a, _ := seedTenants(t)
+	const conclude = `update runs set concluded_at = now(), eligible_vantages = 3, verdict = 'exposed', reason = 'quorum', netguard = 'enforced', applied = `
+	for _, incomplete := range []string{
+		`update runs set verdict = 'exposed'`,
+		`update runs set concluded_at = now()`,
+		conclude + `false, entry_seq = 1`, // A run without an effect has no entry.
+	} {
+		wantSQLState(t, execIn(t, db, a, incomplete), "23514")
+	}
+	if err := execIn(t, db, a, conclude+`true, entry_seq = 1`); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{conclude + `false, entry_seq = null`, `update runs set verdict = 'not_exposed'`} {
+		wantSQLState(t, execIn(t, db, a, sql), "55000")
+	}
+	// It outlives its domain.
+	if err := execIn(t, db, a, `delete from domains`); err != nil {
+		t.Fatal(err)
+	}
+	if got := db.QueryAdmin(t, `
+		select concat_ws(' ', (select count(*) from hostnames where org_id = $1), (select count(*) from ownership_proofs where org_id = $1),
+			(select count(*) from runs where org_id = $1 and domain_id is null and verdict = 'exposed'), (select count(*) from domains))`, a.org); got != "0 0 1 1" {
+		t.Errorf("host names, proofs, runs, domains = %s", got)
+	}
+}
+
+func TestAssetsAndRunsConstraints(t *testing.T) {
+	db, a, b := seedTenants(t)
+	aDomain, aRun, aJob, aVantage := rowOf(a.org, "domain"), rowOf(a.org, "run"), rowOf(a.org, "job"), rowOf(a.org, "vantage")
+	id := uuid.NewV7
+	// Rows of the other organisation that no index has yet.
+	bDomain, bRun, bJob := id(), id(), id()
+	for _, x := range []struct {
+		sql  string
+		args []any
+	}{
+		{`insert into domains (id, org_id, name, added_by_type, added_by_id, added_at) values ($1, $2, 'example.org', 'user', $3, now())`, []any{bDomain, b.org, b.user}},
+		{insertRun, []any{bRun, b.org, bDomain}},
+		{`update runs set concluded_at = now(), eligible_vantages = 0, verdict = 'inconclusive', reason = 'split', netguard = 'enforced', applied = false where id = $1`, []any{bRun}},
+		{insertJob, []any{bJob, b.org, bRun, aVantage}},
+	} {
+		if err := execIn(t, db, b, x.sql, x.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tt := range map[string]struct {
+		code, sql string
+		args      []any
+	}{
+		"domain of another organisation":          {"23503", insertHostname, []any{id(), a.org, bDomain, "x.example.com", a.user}},
+		"run for a foreign domain":                {"23503", insertRun, []any{id(), a.org, bDomain}},
+		"job of a foreign run":                    {"23503", insertJob, []any{id(), a.org, rowOf(b.org, "run"), aVantage}},
+		"observation of a foreign job":            {"23503", insertObservation, []any{bJob, a.org, aRun, aVantage, "x"}},
+		"second host name":                        {"23505", insertHostname, []any{id(), a.org, aDomain, "www.example.com", a.user}},
+		"host name in capitals":                   {"23514", insertHostname, []any{id(), a.org, aDomain, "WWW.example.com", a.user}},
+		"second run of a domain":                  {"23505", insertRun, []any{id(), a.org, aDomain}},
+		"second job of a vantage point":           {"23505", insertJob, []any{id(), a.org, aRun, aVantage}},
+		"second observation of a job":             {"23505", insertObservation, []any{aJob, a.org, aRun, aVantage, "other"}},
+		"second active vantage point with a name": {"23505", insertVantage, []any{id(), "vp-0", randomHash(), randomHash()}},
+		"credential in clear":                     {"23514", insertVantage, []any{id(), "vp-9", randomHash(), []byte("credential")}},
+		"verified without an end":                 {"23514", `update ownership_proofs set state = 'valid', verified_at = now(), decided_seq = 1`, nil},
+		"proof for more than 90 days": {"23514", `
+			update ownership_proofs set state = 'valid', verified_at = now(), decided_seq = 1, expires_at = now() + interval '2160 hours 1 second'`, nil},
+		"unknown entry":                {"23503", `update ownership_proofs set answers_seq = 2`, nil},
+		"queued job without its lease": {"23514", `update jobs set leased_at = null`, nil},
+		"token for more than an hour": {"23514", `
+			insert into vantage_enrolment_tokens (id, name, token_hash, created_by, created_at, expires_at)
+			values ($1, 'vp-9', $2, $3, now(), now() + interval '61 minutes')`, []any{id(), randomHash(), a.user}},
+	} {
+		t.Run(name, func(t *testing.T) { wantSQLState(t, execIn(t, db, a, tt.sql, tt.args...), tt.code) })
+	}
+	if err := execIn(t, db, a, `
+		update ownership_proofs set state = 'valid', verified_at = now(), decided_seq = 1, expires_at = now() + interval '2160 hours'`); err != nil {
+		t.Errorf("a proof for 90 days: %v", err)
+	}
+	// A name is free again after the revocation.
+	if err := execIn(t, db, a, `update vantages set revoked_at = now() where name = 'vp-0'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := execIn(t, db, a, insertVantage, id(), "vp-0", randomHash(), randomHash()); err != nil {
+		t.Errorf("the name of a revoked vantage point: %v", err)
 	}
 }
 
@@ -552,6 +721,25 @@ func TestRuntimeRoleHasOnlyTheNeededPrivileges(t *testing.T) {
 		`update policies set org_id = '` + b.org.String() + `'`,
 		`delete from policies`,
 		`truncate policies`,
+		`update domains set name = 'example.org'`,
+		`update ownership_proofs set challenge = challenge`,
+		`update ownership_proofs set issued_seq = 1`,
+		`delete from ownership_proofs`,
+		`update hostnames set domain_id = domain_id`,
+		`update runs set params = '{}'`,
+		`update runs set domain_id = null`,
+		`update runs set quorum_m = 1`,
+		`delete from runs`,
+		`update jobs set vantage_id = vantage_id`,
+		`delete from jobs`,
+		`update vantages set public_key = public_key`,
+		`update vantages set credential_hash = credential_hash`,
+		`update vantages set operator_class = 'operator'`,
+		`update vantages set name = name`,
+		`delete from vantages`,
+		`update vantage_enrolment_tokens set expires_at = now()`,
+		`update vantage_enrolment_tokens set token_hash = token_hash`,
+		`delete from vantage_enrolment_tokens`,
 	} {
 		err := db.Store.TenantTx(testContext(t), a.org, func(ctx context.Context, tx store.Tx) error {
 			_, err := tx.Exec(ctx, sql)

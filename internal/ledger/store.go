@@ -206,6 +206,50 @@ func ReadRange(ctx context.Context, tx store.Tx, orgID uuid.UUID, from, to uint6
 	return nil
 }
 
+// ReadVantageKeys returns the vantage keys that the ledger has as enrolled and not revoked, which are those that the next
+// entry can rely on (evidence-spec.md, section 6). A caller that writes this entry holds the lock.
+func ReadVantageKeys(ctx context.Context, tx store.Tx, orgID uuid.UUID) (map[evidence.ID]evidence.Key, error) {
+	events, err := readKeyEvents(ctx, tx, orgID)
+	return activeVantageKeys(events), err
+}
+
+func activeVantageKeys(events []*evidence.KeyEvent) map[evidence.ID]evidence.Key {
+	keys := map[evidence.ID]evidence.Key{}
+	for _, event := range events {
+		switch event.Event {
+		case evidence.KeyVantageEnrolled:
+			keys[event.Key.VantageID] = event.Key
+		case evidence.KeyVantageRevoked:
+			delete(keys, event.Key.VantageID)
+		}
+	}
+	return keys
+}
+
+// readKeyEvents returns every event about a key, of ledgers and vantage points, in their order.
+func readKeyEvents(ctx context.Context, tx store.Tx, orgID uuid.UUID) ([]*evidence.KeyEvent, error) {
+	rows, err := tx.Query(ctx, selectEntry+`and kind = 'key-event' order by seq`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("read key events: %w", err)
+	}
+	scan := scanEntry(orgID)
+	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*evidence.KeyEvent, error) {
+		e, err := scan(row)
+		if err != nil {
+			return nil, err
+		}
+		event, ok := e.Predicate.(*evidence.KeyEvent)
+		if !ok {
+			return nil, fmt.Errorf("entry %d is no key event", e.Seq)
+		}
+		return event, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read key events: %w", err)
+	}
+	return events, nil
+}
+
 // Filter selects entries. Zero values select everything.
 type Filter struct {
 	Kind Kind

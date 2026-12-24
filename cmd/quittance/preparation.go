@@ -80,12 +80,12 @@ func (p *preparation) fatalError() error {
 
 const codeNotReady = "not_ready"
 
-// guard keeps requests from the API until the preparation has succeeded. With a wrong master key a new organisation would
+// guard keeps requests from both APIs until the preparation has succeeded. With a wrong master key a new organisation would
 // otherwise get a ledger that the right key does not open.
 func (p *preparation) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The version is public and does not depend on the database.
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") && r.URL.Path != "/api/v1/meta" {
+		if (strings.HasPrefix(r.URL.Path, "/api/v1/") && r.URL.Path != "/api/v1/meta") || strings.HasPrefix(r.URL.Path, "/vantage/v1/") {
 			if p.ensure(r.Context()) != nil { // The readiness check logs the reason.
 				httpx.WriteProblem(w, r, http.StatusServiceUnavailable, codeNotReady, "The server is not ready yet. The readiness check and its log say why.")
 				return

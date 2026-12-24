@@ -6,3 +6,9 @@ ea4f178aed561c7c44edf2171759c28db7fa73b8:pkg/verifier/mutation_test.go:generic-a
 
 # The enrolment token of an invented example answer in docs/api/examples. It was made up and never belonged to a server.
 7f64ad24146aaaf81320d0962975254b355248b2:docs/api/examples/vantage-enrolment-token.json:generic-api-key:10
+
+# A made-up canary: a test sends it in place of the address of a resolver, and the server must refuse it.
+17938f7bae4ba346713a7e0718004949021b7507:internal/checks/qa_phase3b_test.go:generic-api-key:45
+
+# A made-up canary with which a browser test looks for leaks of a new API key.
+6822ff729774a2fbb840bf5872759af1d9ed7f05:web/e2e/edges.spec.ts:generic-api-key:242
