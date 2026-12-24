@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: |
     JSON over HTTP. Every error under `/api/v1` is an RFC 9457 problem document whose `code` is stable.
+    While the server is not prepared (see `GET /readyz`), every path except `/api/v1/meta` returns `503` with code
+    `not_ready`, unknown paths included.
     Unknown paths return `404` with code `not_found`. A known path with an unsupported method returns
     `405` with code `method_not_allowed` and an `Allow` header. A request body over the size limit returns
     `413` with code `body_too_large`. Every response carries `X-Request-ID`.

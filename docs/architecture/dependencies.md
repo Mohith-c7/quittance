@@ -18,8 +18,16 @@ As listed by `go version -m` for a binary built without tags.
 | `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Needed by pgx (pool) |
 | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Password hashing (`argon2`) |
 | `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Needed by puddle |
-| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto (CPU features) |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto (CPU features), miekg/dns and x/net |
 | `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Needed by pgx |
+
+Used by the check recipes; linked as soon as a subcommand runs them:
+
+| Module | Version | Licence | Used for |
+|---|---|---|---|
+| `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
+| `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
+| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Public Suffix List (package `publicsuffix`) in `internal/recipes`; also needed by miekg/dns on Linux |
 
 ## Tests and the `dev` build only
 
@@ -122,6 +130,15 @@ All three images are pinned by the digest of their multi-platform index, read fr
 product.
 
 ## Decisions
+
+- **`github.com/miekg/dns` for messages only.** netguard opens every connection itself and gives it to the
+  library's codec, so the library's own client, which dials, is not used. The versions of `golang.org/x/sync`
+  and `golang.org/x/text` rose with it, because the module graph asks for them.
+
+- **`golang.org/x/crypto/x509roots/fallback`, package `bundle` only.** The root store of Windows is incomplete by
+  design (netguard.md, rule 11). The module has no dependencies and no tagged versions; its certificates are
+  generated from the NSS trust store. The parent package is not imported, because it changes the roots of the whole
+  process. Update it with every release: its authors ask for that, and `govulncheck` reports outdated versions.
 
 - **TypeScript 5.9.3, not 7.1.2.** openapi-typescript 7.13.0 supports only TypeScript 5, and
   typescript-eslint 8.77.0 only versions below 6.1.

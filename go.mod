@@ -7,8 +7,11 @@ require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/in-toto/attestation v1.2.0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/miekg/dns v1.1.74
 	github.com/secure-systems-lab/go-securesystemslib v0.11.1
 	golang.org/x/crypto v0.62.0
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
+	golang.org/x/net v0.65.0
 	google.golang.org/protobuf v1.36.11
 )
 

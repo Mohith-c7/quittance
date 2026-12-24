@@ -33,6 +33,10 @@ const (
 
 	MasterKeyVar     = "QUITTANCE_MASTER_KEY"
 	MasterKeyFileVar = "QUITTANCE_MASTER_KEY_FILE"
+
+	DNSResolversVar          = "QUITTANCE_DNS_RESOLVERS"
+	VantageControlAddrVar    = "QUITTANCE_VANTAGE_CONTROL_ADDR"
+	ConnectorAllowedCIDRsVar = "QUITTANCE_CONNECTOR_ALLOWED_CIDRS"
 )
 
 const (
