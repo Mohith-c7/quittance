@@ -1,6 +1,6 @@
 # ADR 0012 — API contracts for phases 3B and 4
 
-- Status: Accepted for building, to be confirmed at the phase 4 gate
+- Status: Accepted (CTO, phase 4 gate, 2026-12-25)
 - Date: 2026-12-24
 - Input: requirements E3, E4, E5 (core), E7, E8.1; `ARCHITECTURE.md` sections 4, 6 and 7; `evidence-spec.md` section 4;
   `recipes.md`; `finding-mapping.md` version 1 as merged on 2026-12-24, and ADR 0011; `DESIGN.md` sections 5 to 8 and ADR 0007; ADR 0008

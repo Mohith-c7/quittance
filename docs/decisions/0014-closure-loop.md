@@ -1,6 +1,6 @@
 # ADR 0014 - The closure loop as a whole: scheduler, tests, lab
 
-- Status: Proposed, to be confirmed at the phase 4 gate
+- Status: Accepted (CTO, phase 4 gate, 2026-12-25)
 - Date: 2026-12-24
 - Author: Backend Engineer (reliability), Integration Engineer
 - Input: ADR 0010, 0013, 0015 and 0016; `ARCHITECTURE.md` sections 3, 4, 6 and 9; requirements E3, E5 and E7

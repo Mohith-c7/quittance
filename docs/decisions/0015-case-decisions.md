@@ -1,6 +1,6 @@
 # ADR 0015 - Decisions about a case
 
-- Status: Proposed, to be confirmed at the phase 4 gate
+- Status: Accepted (CTO, phase 4 gate, 2026-12-25)
 - Date: 2026-12-24
 - Author: Backend Engineer
 - Input: `ARCHITECTURE.md` sections 4 and 6; `evidence-spec.md` sections 4.6 and 7; requirements E5.4, E5.6, E5.8, E7.1 to E7.4;

@@ -1,6 +1,6 @@
 # ADR 0016 - Cases, findings and the scheduler on the server
 
-- Status: Proposed, to be confirmed at the phase 4 gate
+- Status: Accepted (CTO, phase 4 gate, 2026-12-25)
 - Date: 2026-12-24
 - Author: Backend Engineer
 - Input: ADR 0008, 0011, 0012, 0013 and 0015; `ARCHITECTURE.md` section 4; the implementation of `internal/cases`
@@ -82,7 +82,7 @@ the number of cases.
   itself is always stored, with its number within the case. What is new always has an entry: a case, a source, a higher severity, a return to `new`, a wanted re-check.
   The daily scan above now takes about 1,000 entries a day and gets to a million in years.
 - **30,000 findings of an organisation within 24 hours,** by hand and by file, then `429` `rate_limited`. Findings cannot be removed either. This leaves room for one
-  file of the largest size and half of another.
+  file of the largest size and half of another. One caller can use it up for the whole organisation, which then adds none until the oldest are a day old.
 - **Findings by hand are limited for each caller** like files: 200 at once and one more every 2 seconds.
 - **What people and keys do to cases** (start and withdraw work, claim a fix) has an entry each time, and going back and forth has no end. One key made 46 entries in a second, which
   would have reached a million in 6 hours. So each caller can act 200 times at once and once more every 2 seconds, and an organisation 10,000 times within 24 hours,
