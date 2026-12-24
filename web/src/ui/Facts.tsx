@@ -1,24 +1,37 @@
 import type { ReactNode } from "react";
 
-/** A titled box in a page. */
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+interface SectionProps {
+  title: string;
+  note?: ReactNode;
+  /** At the right of the title. */
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+/** A titled part of a page. Space and a hairline set it apart, not a box. */
+export function Section({ title, note, actions, children }: SectionProps) {
   return (
-    <section aria-label={title} className="rounded border border-slate-300 bg-white p-4">
-      <h2 className="mb-3 text-sm font-semibold text-slate-900">{title}</h2>
+    <section aria-label={title} className="min-w-0">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+        <h2>{title}</h2>
+        {note !== undefined && <p className="text-small text-ink-2">{note}</p>}
+        {actions !== undefined && <div className="ml-auto">{actions}</div>}
+      </div>
       {children}
     </section>
   );
 }
 
+/** Labels and values in two columns. The first is as wide as its longest label, up to a limit. */
 export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="divide-y divide-slate-200 border-t border-slate-200 text-sm">{children}</dl>;
+  return <dl className="grid grid-cols-[fit-content(13rem)_minmax(0,1fr)] max-md:grid-cols-[fit-content(8.5rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5">{children}</dl>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-2">
-      <dt className="text-slate-600">{label}</dt>
-      <dd className="wrap-anywhere text-slate-900">{children}</dd>
-    </div>
+    <>
+      <dt className="min-w-24 text-ink-2 wrap-anywhere">{label}</dt>
+      <dd className="wrap-anywhere">{children}</dd>
+    </>
   );
 }

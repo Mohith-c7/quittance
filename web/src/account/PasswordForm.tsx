@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { changePassword } from "../api/client";
 import { startSession } from "../session/session";
 import { Button } from "../ui/Button";
-import { Form, TextField } from "../ui/Form";
+import { Actions, Form, TextField } from "../ui/Form";
 
 const fields = ["currentPassword", "newPassword", "repeatedPassword"] as const;
 
@@ -56,9 +56,11 @@ export function PasswordForm({ currentLabel, onChanged }: PasswordFormProps) {
         autoComplete="new-password"
         required
       />
-      <Button type="submit" variant="primary" pending={change.isPending} className="justify-self-start">
-        {change.isPending ? "Changing…" : "Change password"}
-      </Button>
+      <Actions>
+        <Button type="submit" variant="primary" pending={change.isPending} pendingLabel="Changing…">
+          Change password
+        </Button>
+      </Actions>
     </Form>
   );
 }

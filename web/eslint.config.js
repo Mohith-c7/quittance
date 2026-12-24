@@ -7,6 +7,11 @@ export default defineConfig([
   globalIgnores(["dist", "playwright-report", "test-results", "src/api/schema.gen.ts"]),
   js.configs.recommended,
   {
+    // The only file that the browser runs as it is written.
+    files: ["public/**/*.js"],
+    languageOptions: { sourceType: "script", globals: { document: "readonly", localStorage: "readonly", matchMedia: "readonly" } },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     extends: [tseslint.configs.strictTypeChecked, reactHooks.configs.flat.recommended],
     languageOptions: { parserOptions: { projectService: true } },

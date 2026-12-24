@@ -19,5 +19,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "gallery/*.tsx", "gallery/sample.ts", "vite.config.ts"]
 }

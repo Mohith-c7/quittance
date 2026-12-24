@@ -143,7 +143,7 @@ export async function listAllMembers(signal: AbortSignal): Promise<Member[]> {
   let cursor: Cursor;
   do {
     const page: Page<Member> = take(
-      await client.GET("/api/v1/members", { params: { query: { limit: 200, ...at(cursor) } }, signal }),
+      await client.GET("/api/v1/members", { params: { query: { ...at(cursor), limit: 200 } }, signal }),
       isPageOf(isMember),
     );
     members.push(...page.items);
@@ -214,7 +214,9 @@ export async function createOrganization(body: CreateOrganizationRequest): Promi
   return take(await client.POST("/api/v1/organizations", { params: { header: csrf() }, body }), isOrganization);
 }
 
-const at = (cursor: Cursor) => (cursor === undefined ? {} : { cursor });
+/** How many entries of a list are loaded at once. */
+const pageSize = 100;
+const at = (cursor: Cursor) => ({ limit: pageSize, ...(cursor !== undefined && { cursor }) });
 
 interface Result {
   data?: unknown;

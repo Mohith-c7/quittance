@@ -23,5 +23,6 @@ web/test-results
 **/testdata
 internal/testutil
 web/src/test
+web/gallery
 **/*.test.ts
 **/*.test.tsx

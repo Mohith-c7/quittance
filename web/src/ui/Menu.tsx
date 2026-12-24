@@ -1,90 +1,228 @@
-import * as Primitive from "@radix-ui/react-dropdown-menu";
-import { createContext, useContext, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
-/** Runs an action once the menu has closed. */
-const AfterClose = createContext<(action: () => void) => void>(() => undefined);
+import { Button } from "./Button";
+
+/** Closes the menu, gives the focus back to its button, and then runs an action. */
+const Choose = createContext<(action: () => void) => void>((action) => {
+  action();
+});
 
 interface MenuProps {
-  /** A single button. */
+  /** The content of the button that opens the menu. */
   trigger: ReactNode;
+  button?: Omit<ComponentProps<typeof Button>, "children" | "ref" | "onClick">;
   align?: "start" | "end";
   children: ReactNode;
 }
 
-/** A dropdown menu. It is not modal: a modal one would add a <style> element, which the server's policy blocks. */
-export function Menu({ trigger, align = "end", children }: MenuProps) {
-  // The menu gives the focus back to its button when it closes. An action that opens a dialog must wait for
-  // that, so that the dialog in turn can give the focus back to the button and not to a deleted menu item.
-  const action = useRef<(() => void) | null>(null);
-  const runAction = () => {
-    const run = action.current;
-    action.current = null;
-    if (run !== null) queueMicrotask(run);
+const gap = 4;
+
+/** A menu on the browser's popover: it lies above everything and closes at a click outside. */
+export function Menu({ trigger, button, align = "end", children }: MenuProps) {
+  const id = useId();
+  const opener = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const last = useRef(false);
+
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
+
+  // Only the place of the button counts, so the menu has its place before it is shown.
+  const place = () => {
+    if (opener.current === null || menu.current === null) return;
+    const at = opener.current.getBoundingClientRect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    const { style } = menu.current;
+    const above = clientHeight - at.bottom < 200 && at.top > clientHeight - at.bottom;
+    const toStart = align === "start" ? clientWidth - at.left > 200 : at.right < 200;
+    style.top = above ? "auto" : `${String(at.bottom + gap)}px`;
+    style.bottom = above ? `${String(clientHeight - at.top + gap)}px` : "auto";
+    style.left = toStart ? `${String(Math.max(at.left, 8))}px` : "auto";
+    style.right = toStart ? "auto" : `${String(Math.max(clientWidth - at.right, 8))}px`;
+    style.maxHeight = `${String((above ? at.top : clientHeight - at.bottom) - gap - 8)}px`;
   };
-  const afterClose = (next: () => void) => {
-    action.current = next;
+
+  useEffect(() => {
+    if (!open) return;
+    const all = items();
+    const chosen = all.find((item) => item.ariaChecked === "true");
+    (last.current ? all.at(-1) : (chosen ?? all[0]))?.focus();
+    last.current = false;
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+    // The place depends only on elements that stay the same while the menu is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const close = () => {
+    menu.current?.hidePopover();
+    opener.current?.focus();
   };
+
+  const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const all = items();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const go = (to: number) => {
+      event.preventDefault();
+      all[(to + all.length) % all.length]?.focus();
+    };
+    switch (event.key) {
+      case "ArrowDown":
+        go(at + 1);
+        break;
+      case "ArrowUp":
+        go(at - 1);
+        break;
+      case "Home":
+        go(0);
+        break;
+      case "End":
+        go(-1);
+        break;
+      case "Escape":
+        event.preventDefault();
+        close();
+        break;
+      case "Tab":
+        // The focus goes on from the button, as if the menu had not been there.
+        close();
+        break;
+      default: {
+        if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return;
+        const letter = event.key.toLowerCase();
+        const next = [...all.slice(at + 1), ...all.slice(0, at + 1)].find((item) =>
+          item.dataset["text"]?.toLowerCase().startsWith(letter),
+        );
+        event.preventDefault();
+        next?.focus();
+      }
+    }
+  };
+
   return (
-    <Primitive.Root modal={false}>
-      <Primitive.Trigger asChild>{trigger}</Primitive.Trigger>
-      <Primitive.Portal>
-        <Primitive.Content
-          align={align}
-          sideOffset={4}
-          collisionPadding={8}
-          onCloseAutoFocus={runAction}
-          className="z-30 max-h-80 max-w-[calc(100vw-1rem)] min-w-44 overflow-y-auto rounded border border-slate-300 bg-white p-1 shadow-lg"
+    <>
+      <Button
+        {...button}
+        ref={opener}
+        popoverTarget={id}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={id}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          last.current = event.key === "ArrowUp";
+          menu.current?.showPopover();
+        }}
+      >
+        {trigger}
+      </Button>
+      <div
+        ref={menu}
+        id={id}
+        popover="auto"
+        role="menu"
+        aria-label={button?.["aria-label"]}
+        onBeforeToggle={(event) => {
+          if (event.newState === "open") place();
+        }}
+        onToggle={(event) => {
+          setOpen(event.newState === "open");
+        }}
+        onKeyDown={onMenuKey}
+        className="fixed inset-auto m-0 max-w-[calc(100vw-1rem)] min-w-44 overflow-y-auto rounded-frame border border-line-strong bg-surface p-1.5 text-ink shadow-float"
+      >
+        <Choose
+          value={(action) => {
+            close();
+            action();
+          }}
         >
-          <AfterClose value={afterClose}>{children}</AfterClose>
-        </Primitive.Content>
-      </Primitive.Portal>
-    </Primitive.Root>
+          {children}
+        </Choose>
+      </div>
+    </>
   );
 }
 
 const itemStyle =
-  "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm text-slate-900 outline-none data-highlighted:bg-accent-700 data-highlighted:text-white";
+  "flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-left hover:bg-sunken focus:bg-accent-soft max-md:min-h-11";
 
-export function MenuItem({ onSelect, children }: { onSelect: () => void; children: ReactNode }) {
-  const afterClose = useContext(AfterClose);
+/** `text` is what typing the first letter finds. */
+export function MenuItem({ text, onSelect }: { text: string; onSelect: () => void }) {
+  const choose = useContext(Choose);
   return (
-    <Primitive.Item
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      data-text={text}
       className={itemStyle}
-      onSelect={() => {
-        afterClose(onSelect);
+      onClick={() => {
+        choose(onSelect);
       }}
     >
-      {children}
-    </Primitive.Item>
+      {text}
+    </button>
   );
 }
 
-interface MenuChoiceProps {
-  value: string;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
+interface MenuChoiceProps<T extends string> {
+  /** A heading above the items. */
+  label: string;
+  value: T | undefined;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
 }
 
 /** Items of which one is chosen. */
-export function MenuChoice({ value, options, onChange }: MenuChoiceProps) {
-  const afterClose = useContext(AfterClose);
+export function MenuChoice<T extends string>({ label, value, options, onChange }: MenuChoiceProps<T>) {
+  const choose = useContext(Choose);
+  const heading = useId();
   return (
-    <Primitive.RadioGroup
-      value={value}
-      onValueChange={(next) => {
-        afterClose(() => {
-          onChange(next);
-        });
-      }}
-    >
+    <div role="group" aria-labelledby={heading}>
+      <p id={heading} className="px-2 pt-1 pb-0.5 text-small text-ink-2">
+        {label}
+      </p>
       {options.map((option) => (
-        <Primitive.RadioItem key={option.value} value={option.value} className={itemStyle}>
-          <span className="w-4 shrink-0">
-            <Primitive.ItemIndicator>✓</Primitive.ItemIndicator>
+        <button
+          key={option.value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={option.value === value}
+          tabIndex={-1}
+          data-text={option.label}
+          className={itemStyle}
+          onClick={() => {
+            choose(() => {
+              if (option.value !== value) onChange(option.value);
+            });
+          }}
+        >
+          <span aria-hidden="true" className="w-4 shrink-0">
+            {option.value === value && "✓"}
           </span>
           <span className="truncate">{option.label}</span>
-        </Primitive.RadioItem>
+        </button>
       ))}
-    </Primitive.RadioGroup>
+    </div>
   );
+}
+
+export function MenuSeparator() {
+  return <div role="separator" className="my-1.5 border-t border-line" />;
 }

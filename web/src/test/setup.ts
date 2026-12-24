@@ -1,18 +1,20 @@
-import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { cleanup, configure } from "@testing-library/react";
+import { afterEach, beforeEach } from "vitest";
 
 import { forgetSession } from "../api/client";
+import { installMissingElements, installMedia } from "./browser";
 
-// jsdom does not implement these, which Radix menus use.
-Element.prototype.hasPointerCapture = () => false;
-Element.prototype.scrollIntoView = () => undefined;
-globalThis.ResizeObserver = class {
-  observe = () => undefined;
-  unobserve = () => undefined;
-  disconnect = () => undefined;
-};
+installMissingElements();
+// How long findBy… waits for something that does not come. One second is too short on a busy machine.
+configure({ asyncUtilTimeout: 5000 });
+
+beforeEach(() => {
+  installMedia();
+});
 
 afterEach(() => {
   cleanup();
   forgetSession();
+  localStorage.clear();
+  sessionStorage.clear();
 });

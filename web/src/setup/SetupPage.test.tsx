@@ -2,7 +2,20 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
-import { internalError, json, never, orgA, problem, renderApp, unauthenticated, type Routes } from "../test/server";
+import {
+  adminSession,
+  chooseInAccountMenu,
+  internalError,
+  json,
+  leftBehind,
+  never,
+  noContent,
+  orgA,
+  problem,
+  renderApp,
+  unauthenticated,
+  type Routes,
+} from "../test/server";
 
 const organization = { id: orgA.id, slug: "acme", name: "Acme", createdAt: "2026-12-24T10:00:00Z" };
 
@@ -17,23 +30,24 @@ async function fill(repeated = "correct horse battery") {
   await userEvent.type(await screen.findByLabelText("Setup token"), "the-token");
   await userEvent.type(screen.getByLabelText("Organisation name"), "Ácme & Söhne");
   await userEvent.type(screen.getByLabelText("Your name"), "Ada");
-  await userEvent.type(screen.getByLabelText("Email address"), "ada@example.com");
+  await userEvent.type(screen.getByLabelText("Email"), "ada@example.com");
   await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
   await userEvent.type(screen.getByLabelText("Repeat the password"), repeated);
 }
 
-const submit = () => userEvent.click(screen.getByRole("button", { name: "Set up" }));
+const submit = () => userEvent.click(screen.getByRole("button", { name: "Set up and sign in" }));
 
-test("a new installation leads to the setup, which then leads to sign-in with the address filled in", async () => {
-  const { sent } = start({ "POST /api/v1/setup": json(organization, 201) });
+test("a new installation leads to the setup, which then leads into the application", async () => {
+  const { sent, client } = start({
+    "POST /api/v1/setup": json(organization, 201),
+    "POST /api/v1/session": json(adminSession),
+  });
   await screen.findByRole("heading", { name: "Set up Quittance" });
   await fill();
   expect(screen.getByLabelText<HTMLInputElement>("Organisation short name").value).toBe("acme-sohne");
   await submit();
 
-  await screen.findByRole("heading", { name: "Sign in" });
-  expect(screen.getByText("Quittance is set up. Sign in to continue.")).toBeTruthy();
-  expect(screen.getByLabelText<HTMLInputElement>("Email address").value).toBe("ada@example.com");
+  await screen.findByRole("heading", { level: 1, name: "Acme" });
   expect(sent.find((r) => r.route === "POST /api/v1/setup")?.body).toEqual({
     setupToken: "the-token",
     organizationName: "Ácme & Söhne",
@@ -42,6 +56,56 @@ test("a new installation leads to the setup, which then leads to sign-in with th
     email: "ada@example.com",
     password: "correct horse battery",
   });
+  expect(sent.find((r) => r.route === "POST /api/v1/session")?.body).toEqual({
+    email: "ada@example.com",
+    password: "correct horse battery",
+  });
+  await waitFor(() => {
+    expect(leftBehind(client)).not.toContain("correct horse battery");
+  });
+});
+
+test("leads to sign-in with the address filled in if only the sign-in after the setup fails", async () => {
+  start({ "POST /api/v1/setup": json(organization, 201), "POST /api/v1/session": internalError });
+  await fill();
+  await submit();
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.getByText("Quittance is set up. Sign in to continue.")).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("ada@example.com");
+});
+
+const setUpNotice = "Quittance is set up. Sign in to continue.";
+
+test("the sign-in page says nothing about the setup to whoever comes after the first admin", async () => {
+  start({
+    "POST /api/v1/setup": json(organization, 201),
+    "POST /api/v1/session": json(adminSession),
+    "DELETE /api/v1/session": noContent,
+  });
+  await fill();
+  await submit();
+  await chooseInAccountMenu("Sign out");
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(setUpNotice)).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("");
+});
+
+test("nor if the first admin had to sign in by hand", async () => {
+  const { routes } = start({
+    "POST /api/v1/setup": json(organization, 201),
+    "POST /api/v1/session": internalError,
+    "DELETE /api/v1/session": noContent,
+  });
+  await fill();
+  await submit();
+  await screen.findByText(setUpNotice);
+  routes["POST /api/v1/session"] = json(adminSession);
+  await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await chooseInAccountMenu("Sign out");
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(setUpNotice)).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("");
 });
 
 test("the sign-in page is closed until the setup is done", async () => {
@@ -49,8 +113,11 @@ test("the sign-in page is closed until the setup is done", async () => {
   await screen.findByRole("heading", { name: "Set up Quittance" });
 });
 
-test("the setup page is closed once the setup is done", async () => {
+test("the setup page says that it is closed once the setup is done", async () => {
   start({ "GET /api/v1/setup/status": json({ setupNeeded: false }) }, "/setup");
+  await screen.findByRole("heading", { name: "Quittance is set up" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await userEvent.click(screen.getByRole("link", { name: "Go to sign-in" }));
   await screen.findByRole("heading", { name: "Sign in" });
 });
 
@@ -86,7 +153,7 @@ test("shows a wrong token and rejected values at their fields", async () => {
   await waitFor(() => {
     expect(document.activeElement).toBe(token);
   });
-  expect(screen.getByText("The setup token is wrong.").id).toBe(token.getAttribute("aria-describedby")?.split(" ")[1]);
+  expect(screen.getByText("The setup token is not right. Copy it from the server log.").id).toBe(token.getAttribute("aria-describedby")?.split(" ")[1]);
 
   routes["POST /api/v1/setup"] = problem(422, "validation_failed", "The request is not valid.", [
     { field: "password", message: "Must have 12 to 256 characters." },
@@ -105,13 +172,15 @@ test("shows a failure of the server and allows another attempt", async () => {
   await fill();
   await submit();
   expect((await screen.findByRole("alert")).textContent).toContain("Request id: req-1");
-  expect(screen.getByRole("button", { name: "Set up" })).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", { name: "Set up and sign in" }).getAttribute("aria-disabled")).toBeNull();
 });
 
-test("leads to sign-in if someone else has done the setup in the meantime", async () => {
+test("says so if someone else has done the setup in the meantime", async () => {
   start({ "POST /api/v1/setup": problem(409, "setup_already_completed", "Already set up.") });
   await fill();
   await submit();
+  await screen.findByRole("heading", { name: "Quittance is set up" });
+  await userEvent.click(screen.getByRole("link", { name: "Go to sign-in" }));
   await screen.findByRole("heading", { name: "Sign in" });
   expect(screen.queryByText("Quittance is set up. Sign in to continue.")).toBeNull();
 });

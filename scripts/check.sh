@@ -62,6 +62,11 @@ pnpm run test
 section "Web: build"
 pnpm run build
 
+section "Web: component gallery in a browser"
+# Does nothing if this version of the browser is there already.
+pnpm exec playwright install --only-shell chromium
+pnpm run test:gallery
+
 cd "${root}"
 
 section "Go: the binary serves the new web build"

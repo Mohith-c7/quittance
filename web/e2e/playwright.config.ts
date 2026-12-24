@@ -4,7 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: ".",
   outputDir: "../test-results",
-  workers: 1,
+  // The conditions share nothing. The journey is one test.
+  fullyParallel: true,
+  workers: 3,
   forbidOnly: true,
   // Generous, because the journey is one long test and may share the machine with other builds.
   timeout: 300_000,

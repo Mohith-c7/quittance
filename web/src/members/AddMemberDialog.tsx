@@ -3,12 +3,12 @@ import { useState } from "react";
 
 import { createMember, type CreateMemberRequest, type Member, type Role } from "../api/client";
 import { hasCode, isOutcomeUnknown } from "../api/errors";
-import { roleOptions } from "../session/roles";
+import { roleOptions, roleRights } from "../session/roles";
 import { useOrganizationKey, usePermission } from "../session/session";
 import { Button } from "../ui/Button";
-import { Dialog, DialogActions } from "../ui/Dialog";
-import { Form, SelectField, TextField } from "../ui/Form";
-import { Secret } from "../ui/Secret";
+import { CancelButton, Dialog } from "../ui/Dialog";
+import { Actions, ChoiceField, Form, SelectField, TextField } from "../ui/Form";
+import { OneTimeSecret, SecretValue } from "../ui/OneTimeSecret";
 import { newTemporaryPassword } from "./temporaryPassword";
 
 const kinds = [
@@ -31,49 +31,54 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
   // Temporary passwords of attempts that the server may have carried out without the answer arriving, by address.
   // Nobody else knows them, so they stay visible, and another attempt for the same address uses the same one.
   const [unanswered, setUnanswered] = useState<Readonly<Record<string, string>>>({});
+  // The passwords are only in the state of this dialog. The request that the cache of mutations keeps has none.
+  const [created, setCreated] = useState<{ name: string; email: string; temporaryPassword: string } | null>(null);
   const add = useMutation({
-    mutationFn: async (request: CreateMemberRequest) => ({
-      member: await createMember(request),
-      email: request.email,
-      temporaryPassword: request.temporaryPassword,
-    }),
-    onSuccess: async ({ member }) => {
+    mutationFn: async (request: Omit<CreateMemberRequest, "temporaryPassword">) => {
+      if (request.displayName === undefined) return createMember(request);
+      const { email } = request;
+      const temporaryPassword = unanswered[email] ?? newTemporaryPassword();
+      try {
+        const member = await createMember({ ...request, temporaryPassword });
+        setCreated({ name: member.displayName, email, temporaryPassword });
+        return member;
+      } catch (error) {
+        // What a request throws is an Error or a DOMException, which not every environment calls an Error.
+        if (isOutcomeUnknown(error as Error)) {
+          setUnanswered((before) => ({ ...before, [email]: temporaryPassword }));
+        }
+        throw error;
+      }
+    },
+    onSuccess: async (member) => {
       onAdded(member);
       await client.invalidateQueries({ queryKey: listKey });
     },
-    onError: async (error, { email, temporaryPassword }) => {
-      if (temporaryPassword === undefined || !isOutcomeUnknown(error)) return;
-      setUnanswered((before) => ({ ...before, [email]: temporaryPassword }));
-      await client.invalidateQueries({ queryKey: listKey });
+    onError: async (error) => {
+      if (isOutcomeUnknown(error)) await client.invalidateQueries({ queryKey: listKey });
     },
   });
   // The operator has read where this account comes from, so sending the form again confirms it.
   const unconfirmed = hasCode(add.error, "account_unconfirmed") ? add.variables?.email : undefined;
   const confirming = unconfirmed !== undefined && !isNew;
 
-  if (add.data?.temporaryPassword !== undefined) {
-    const { member, email, temporaryPassword } = add.data;
+  if (created !== null) {
     return (
-      <Dialog
-        key="created"
-        persistent
-        title={`${member.displayName} has been added`}
-        description="Give this temporary password to them in a safe way. It is shown only now. They must replace it when they first sign in."
-        onClose={onClose}
+      <OneTimeSecret
+        title={`${created.name} has been added`}
+        description="Give this temporary password to them in person or by phone, not by email. It is shown only now. They must replace it when they first sign in."
+        label="Temporary password"
+        value={created.temporaryPassword}
+        confirmation="I have stored the password or passed it on"
+        onDone={onClose}
       >
-        <Secret label="Temporary password" value={temporaryPassword} />
-        <UnansweredPasswords passwords={unanswered} except={email} />
-        <DialogActions>
-          <Button variant="primary" onClick={onClose}>
-            Done
-          </Button>
-        </DialogActions>
-      </Dialog>
+        <UnansweredPasswords passwords={unanswered} except={created.email} />
+      </OneTimeSecret>
     );
   }
 
   return (
-    <Dialog key="form" title="Add a member" persistent={add.isPending || Object.keys(unanswered).length > 0} onClose={onClose}>
+    <Dialog key="form" title="Add a person" persistent={add.isPending || Object.keys(unanswered).length > 0} onClose={onClose}>
       <Form
         fields={["kind", "displayName", "email", "role"]}
         error={add.error}
@@ -96,7 +101,7 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
             {
               email,
               role: role as Role, // The options of the select are roles.
-              ...(isNew && { displayName, temporaryPassword: unanswered[email] ?? newTemporaryPassword() }),
+              ...(isNew && { displayName }),
               ...(!isNew && email === unconfirmed && { confirmAccount: true }),
             },
             {
@@ -125,17 +130,16 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
           />
         )}
         {isNew && <TextField name="displayName" label="Name" autoComplete="off" required />}
-        <TextField name="email" label="Email address" type="email" autoComplete="off" required />
-        <SelectField name="role" label="Role" options={roleOptions} />
-        <DialogActions>
-          {/* Closing while the member is being added would lose the temporary password. */}
-          <Button disabled={add.isPending} onClick={onClose}>
-            Cancel
+        <TextField name="email" label="Email" type="email" autoComplete="off" required />
+        <ChoiceField name="role" label="Role" options={roleOptions(roleRights)} defaultValue="viewer" />
+        <Actions>
+          <Button type="submit" variant="primary" pending={add.isPending} pendingLabel="Adding…">
+            {confirming ? "The account is theirs, add it" : "Add the person"}
           </Button>
-          <Button type="submit" variant="primary" pending={add.isPending}>
-            {add.isPending ? "Adding…" : confirming ? "The account is theirs, add it" : "Add member"}
-          </Button>
-        </DialogActions>
+          <CancelButton
+            unavailable={add.isPending ? "Wait for the answer. Closing now would lose the temporary password." : undefined}
+          />
+        </Actions>
       </Form>
     </Dialog>
   );
@@ -146,11 +150,11 @@ function UnansweredPasswords({ passwords, except }: { passwords: Readonly<Record
     .filter(([email]) => email !== except)
     .map(([email, password]) => (
       <div key={email} className="grid gap-2">
-        <p className="text-sm text-slate-900">
-          It is not known whether {email} was added. If the address is in the list of members, or has an account now, this
+        <p>
+          It is not known whether {email} was added. If the address is in the list of people, or has an account now, this
           is the temporary password. It is shown only here.
         </p>
-        <Secret label={`Temporary password for ${email}`} value={password} />
+        <SecretValue label={`Temporary password for ${email}`} value={password} />
       </div>
     ));
 }

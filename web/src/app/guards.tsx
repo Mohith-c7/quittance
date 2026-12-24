@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
-import { getSetupStatus, type Permission, type SetupStatus } from "../api/client";
-import { CurrentSession, usePermission, useSessionState } from "../session/session";
-import { PageHeader } from "../ui/PageHeader";
+import { getSetupStatus, type SetupStatus } from "../api/client";
+import { CurrentSession, useSessionState } from "../session/session";
+import { Logo } from "../ui/Logo";
 import { ErrorState, Loading } from "../ui/States";
 
 // These decide only what to show. The server decides what is allowed, whatever the application believes.
@@ -19,12 +19,23 @@ interface SignInState {
   from: string;
 }
 
+/** Before it is known which page to show. */
 function StartPage({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-md px-4 py-16">
-      <h1 className="mb-4 text-xl font-semibold tracking-tight">Quittance</h1>
+    <main className="mx-auto w-full max-w-guest-page px-gutter py-10 md:py-16">
+      <h1 className="mb-6">
+        <Logo />
+      </h1>
       {children}
     </main>
+  );
+}
+
+export function LoadingApplication() {
+  return (
+    <StartPage>
+      <Loading label="Loading Quittance…" rows={2} />
+    </StartPage>
   );
 }
 
@@ -32,18 +43,15 @@ function StartPage({ children }: { children: ReactNode }) {
 export function SessionLoader() {
   const state = useSessionState();
   if (state.data !== undefined) return <Outlet />;
+  if (state.isPending) return <LoadingApplication />;
   return (
     <StartPage>
-      {state.isPending ? (
-        <Loading label="Loading Quittance…" rows={2} />
-      ) : (
-        <ErrorState
-          title="Quittance could not be loaded."
-          error={state.error}
-          retrying={state.isFetching}
-          onRetry={() => void state.refetch()}
-        />
-      )}
+      <ErrorState
+        title="Quittance could not be loaded"
+        error={state.error}
+        retrying={state.isFetching}
+        onRetry={() => void state.refetch()}
+      />
     </StartPage>
   );
 }
@@ -78,48 +86,39 @@ export function RequireTemporaryPassword() {
   );
 }
 
-/** The setup of a new installation, or signing in to one that has been set up. */
-export function RequireNoSession({ setup }: { setup: boolean }) {
+/** Whether the installation has been set up. Only asked while nobody is signed in. */
+export function useSetupState() {
   const { data } = useSessionState();
-  const signInState = useLocation().state as SignInState | null;
-  const status = useQuery({
+  return useQuery({
     queryKey: setupKey,
     queryFn: ({ signal }): Promise<SetupState> => getSetupStatus(signal),
     // Setup happens once, so an installation that has been set up stays so.
     staleTime: (query) => (query.state.data?.setupNeeded === false ? Infinity : 0),
     enabled: data?.status === "signed-out",
   });
-  if (data?.status === "signed-in") {
-    return <Navigate to={signInState?.from ?? "/"} replace />;
-  }
+}
+
+/** The setup of a new installation, and signing in to one that has been set up. */
+export function RequireNoSession() {
+  const { data } = useSessionState();
+  const location = useLocation();
+  const signInState = location.state as SignInState | null;
+  const status = useSetupState();
+  if (data?.status === "signed-in") return <Navigate to={signInState?.from ?? "/"} replace />;
   if (status.data === undefined) {
+    if (status.isPending) return <LoadingApplication />;
     return (
       <StartPage>
-        {status.isPending ? (
-          <Loading label="Loading Quittance…" rows={2} />
-        ) : (
-          <ErrorState
-            title="The state of this installation could not be loaded."
-            error={status.error}
-            retrying={status.isFetching}
-            onRetry={() => void status.refetch()}
-          />
-        )}
+        <ErrorState
+          title="The state of this installation could not be loaded"
+          error={status.error}
+          retrying={status.isFetching}
+          onRetry={() => void status.refetch()}
+        />
       </StartPage>
     );
   }
-  if (status.data.setupNeeded !== setup) {
-    return <Navigate to={setup ? "/sign-in" : "/setup"} replace state={signInState} />;
-  }
+  // The setup page itself says so when it is closed.
+  if (status.data.setupNeeded && location.pathname !== "/setup") return <Navigate to="/setup" replace state={signInState} />;
   return <Outlet />;
-}
-
-export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
-  if (usePermission(permission)) return children;
-  return (
-    <PageHeader
-      title="No access"
-      description="Your role in this organisation does not include this page. An admin can change your role."
-    />
-  );
 }

@@ -1,155 +1,366 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
-import { switchOrganization, type Permission } from "../api/client";
+import { switchOrganization, type Organization, type Permission } from "../api/client";
 import { describeError } from "../api/errors";
+import { usePreference } from "../preference";
 import { roleLabels } from "../session/roles";
 import { startSession, useSession } from "../session/session";
 import { useSignOut } from "../session/useSignOut";
-import { Button } from "../ui/Button";
-import { Menu, MenuChoice } from "../ui/Menu";
+import { themeOptions, themePreference } from "../theme";
+import { IconButton } from "../ui/Button";
+import { DownIcon, MenuIcon, PersonIcon, SearchIcon } from "../ui/icons";
+import { useEscape, useShortcut } from "../ui/keyboard";
+import { Logo } from "../ui/Logo";
+import { Menu, MenuChoice, MenuItem, MenuSeparator } from "../ui/Menu";
+import { MessagesProvider, useMessages } from "../ui/Messages";
+import { isModalOpen } from "../ui/modal";
 import { Notice } from "../ui/Notice";
+import { CommandPalette, type Command } from "./CommandPalette";
+import { commandKey } from "./keys";
+import { accountPage, destinations, homePage, isAt, keepsFocus, permitted, settingsPages } from "./navigation";
+import { openForm } from "./requestedForm";
+import { ShortcutHelp } from "./ShortcutHelp";
 
-const pages: { to: string; label: string; permission?: Permission }[] = [
-  { to: "/", label: "Home" },
-  { to: "/members", label: "Members", permission: "member.read" },
-  { to: "/api-keys", label: "API keys", permission: "api_key.read" },
-  { to: "/audit-log", label: "Audit log", permission: "audit.read" },
-  { to: "/organizations", label: "Organisations", permission: "organization.list" },
-];
-
-/** Navigation around every page of a signed-in user. */
+/** The bar and everything that is there on every page of a signed-in person. */
 export function Shell() {
+  return (
+    <MessagesProvider>
+      <Frame />
+    </MessagesProvider>
+  );
+}
+
+function Frame() {
   const session = useSession();
-  const signOut = useSignOut();
-  const { pathname } = useLocation();
-  // On a narrow screen the navigation is open only on the page where the user opened it.
+  const { pathname, search, state } = useLocation() as { pathname: string; search: string; state: unknown };
+  const navigate = useNavigate();
+  const [overlay, setOverlay] = useState<"palette" | "shortcuts" | null>(null);
+  // On a narrow screen the navigation is open only on the page where the person opened it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
+  const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
+  const organization = useSwitchOrganization();
+  const signOut = useLeave();
 
   // Following a link replaces the page without the browser noticing, so put the focus where a new page starts.
   const previous = useRef(pathname);
   useEffect(() => {
-    if (previous.current !== pathname) main.current?.focus();
+    const kept = keepsFocus(state) && document.activeElement instanceof HTMLSelectElement;
+    if (previous.current !== pathname && !isModalOpen() && !kept) main.current?.focus();
     previous.current = pathname;
-  }, [pathname]);
+  }, [pathname, state]);
+
+  const showShortcuts = () => {
+    setOverlay("shortcuts");
+  };
+  useShortcut("?", "Show this list", showShortcuts);
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    // Browsers use it for a search of their own.
+    event.preventDefault();
+    // A dialog can hold what somebody has typed, or a secret that is shown only once.
+    if (!isModalOpen()) setOverlay("palette");
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onKeyDown(event);
+    };
+    document.addEventListener("keydown", listener);
+    return () => {
+      document.removeEventListener("keydown", listener);
+    };
+  }, []);
+
+  const { activeOrganization, organizations } = session;
+  // Filters and selections in the address name people and events of one organisation. After a switch, here or in
+  // another window, no page is shown until they are gone, or it would ask the server for them in the new one.
+  const organizationId = activeOrganization?.id;
+  const [addressOf, setAddressOf] = useState(organizationId);
+  const outdated = addressOf !== organizationId && search !== "";
+  if (addressOf !== organizationId && search === "") setAddressOf(organizationId);
+  useEffect(() => {
+    if (outdated) void navigate({ search: "" }, { replace: true });
+  }, [outdated, navigate]);
 
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900 md:grid md:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="flex min-h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only z-50 rounded bg-white px-3 py-2 text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+        className="sr-only z-40 rounded-control border border-line-strong bg-surface px-3.5 py-2.5 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <header className="border-b border-slate-300 bg-white md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <p className="font-semibold tracking-tight text-accent-700">Quittance</p>
-          <Button
-            className="md:hidden"
-            aria-expanded={open}
-            aria-controls="navigation"
-            onClick={() => {
-              setOpenOn(open ? null : pathname);
+      <header className="sticky top-0 z-20 flex h-bar shrink-0 items-center gap-1 border-b border-line bg-surface px-gutter">
+        <IconButton
+          ref={menuButton}
+          label="Menu"
+          className="-ml-2 lg:hidden"
+          aria-expanded={open}
+          aria-controls="navigation"
+          onClick={() => {
+            setOpenOn(open ? null : pathname);
+          }}
+        >
+          <MenuIcon />
+        </IconButton>
+        <Link to="/" className="mr-3 flex min-h-control items-center">
+          <Logo />
+        </Link>
+        {open && (
+          <OnEscape
+            run={() => {
+              setOpenOn(null);
+              menuButton.current?.focus();
             }}
-          >
-            Menu
-          </Button>
-        </div>
-        <div id="navigation" className={`flex-1 flex-col gap-4 px-3 pb-3 md:flex ${open ? "flex" : "hidden"}`}>
-          <OrganizationSwitcher />
-          <nav aria-label="Main">
-            <ul className="grid gap-0.5">
-              {pages
-                .filter(({ permission }) => permission === undefined || session.permissions.includes(permission))
-                .map(({ to, label }) => (
-                  <li key={to}>
-                    <NavLink to={to} end={to === "/"} className={linkStyle}>
-                      {label}
-                    </NavLink>
-                  </li>
-                ))}
+          />
+        )}
+        <div
+          id="navigation"
+          className={`max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:max-h-[calc(100dvh-var(--spacing-bar))] max-lg:overflow-y-auto max-lg:border-b max-lg:border-line-strong max-lg:bg-surface max-lg:p-1.5 max-lg:shadow-float lg:flex lg:items-center lg:gap-3 lg:self-stretch ${open ? "" : "max-lg:hidden"}`}
+        >
+          <div className="border-line max-lg:mb-1.5 max-lg:border-b max-lg:pb-1.5 max-lg:pl-1.5 lg:border-l lg:pl-3">
+            <OrganizationSwitcher {...organization} />
+          </div>
+          <nav aria-label="Main" className="lg:self-stretch">
+            <ul className="flex h-full max-lg:block">
+              {destinations(session).map(({ label, to, pages }) => (
+                <li key={label}>
+                  <Link
+                    to={to}
+                    aria-current={pages.some((page) => isAt(page, pathname)) ? "page" : undefined}
+                    onClick={() => {
+                      setOpenOn(null);
+                    }}
+                    className="hover-motion flex h-full items-center border-transparent px-3 whitespace-nowrap text-ink-2 hover:bg-sunken hover:text-ink aria-[current]:border-ink aria-[current]:font-bold aria-[current]:text-ink max-lg:min-h-11 max-lg:border-l-3 lg:border-t-3 lg:border-b-3 lg:border-t-transparent!"
+                  >
+                    {label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </nav>
-          <div className="mt-auto grid gap-2 border-t border-slate-200 pt-3">
-            <NavLink to="/profile" className={linkStyle}>
-              <span className="block truncate">{session.user.displayName}</span>
-              <span className="block truncate text-xs font-normal">{session.user.email}</span>
-            </NavLink>
-            <Button
-              pending={signOut.isPending}
-              onClick={() => {
-                signOut.mutate();
-              }}
-            >
-              Sign out
-            </Button>
-            {signOut.error !== null && <Notice tone="error">{describeError(signOut.error)}</Notice>}
-          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            title={`Go to or do… (${commandKey} K)`}
+            onClick={() => {
+              setOverlay("palette");
+            }}
+            className="hover-motion flex min-h-control min-w-control items-center gap-2 rounded-control border border-line-strong bg-surface text-ink-2 hover:bg-sunken max-xl:justify-center xl:w-54 xl:pr-2 xl:pl-2.5"
+          >
+            <SearchIcon />
+            <span className="flex-1 text-left max-xl:sr-only">Go to or do…</span>
+            <kbd className="rounded-label border border-line bg-sunken px-1.5 font-mono text-key font-medium max-xl:hidden">
+              {commandKey} K
+            </kbd>
+          </button>
+          <AccountMenu onShortcuts={showShortcuts} onSignOut={signOut} />
         </div>
       </header>
-      <main id="main" ref={main} tabIndex={-1} className="min-w-0 px-4 py-5 outline-none sm:px-6">
+      <main id="main" ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col px-gutter pt-3 pb-10 outline-none">
+        {activeOrganization === undefined && (
+          <div className="mb-4">
+            <Notice tone="info">
+              {organizations.length === 0
+                ? "You are not a member of any organisation."
+                : "No organisation is chosen. Choose one in the bar at the top."}
+            </Notice>
+          </div>
+        )}
         {/* The key starts every page afresh in another organisation: open dialogs belong to the previous one. */}
-        <div key={session.activeOrganization?.id} className="mx-auto max-w-6xl">
-          <Outlet />
-        </div>
+        {!outdated && (
+          <div key={organizationId} className="min-w-0 flex-1">
+            <Outlet />
+          </div>
+        )}
       </main>
+      {overlay === "palette" && (
+        <Palette
+          onClose={() => {
+            setOverlay(null);
+          }}
+          onShortcuts={showShortcuts}
+          onSignOut={signOut}
+          onSwitch={organization.onSwitch}
+        />
+      )}
+      {overlay === "shortcuts" && (
+        <ShortcutHelp
+          onClose={() => {
+            setOverlay(null);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-const linkStyle = ({ isActive }: { isActive: boolean }) =>
-  `focus-ring block rounded px-2.5 py-1.5 text-sm ${
-    isActive ? "bg-accent-100 font-semibold text-accent-800" : "text-slate-700 hover:bg-slate-100"
-  }`;
+/** Listens for Escape only while it is rendered. */
+function OnEscape({ run }: { run: () => void }) {
+  useEscape(run);
+  return null;
+}
 
-function OrganizationSwitcher() {
-  const { activeOrganization, organizations } = useSession();
+/** Signs out, and says so if that fails. */
+function useLeave(): () => void {
+  const signOut = useSignOut();
+  const messages = useMessages();
+  return () => {
+    if (signOut.isPending) return;
+    signOut.mutate(undefined, {
+      onError: (error) => {
+        messages.failure({ title: "You are still signed in", detail: describeError(error) });
+      },
+    });
+  };
+}
+
+interface SwitchOrganization {
+  pending: boolean;
+  onSwitch: (organizationId: string) => void;
+}
+
+function useSwitchOrganization(): SwitchOrganization {
   const client = useQueryClient();
+  const messages = useMessages();
   const change = useMutation({
     mutationFn: switchOrganization,
     onSuccess: (session) => startSession(client, session),
+    onError: (error) => {
+      messages.failure({ title: "The organisation was not switched", detail: describeError(error) });
+    },
   });
-  if (organizations.length === 0) {
-    return <p className="px-2.5 text-sm text-slate-600">You are not a member of any organisation.</p>;
-  }
-  const label = (
-    <span className="min-w-0 text-left">
-      <span className="block truncate font-semibold">{activeOrganization?.name ?? "None"}</span>{" "}
-      <span className="block text-xs font-normal text-slate-600">
-        {activeOrganization === undefined ? "Choose an organisation" : roleLabels[activeOrganization.role]}
-      </span>
-    </span>
-  );
+  return { pending: change.isPending, onSwitch: change.mutate };
+}
+
+type Named = Pick<Organization, "id" | "name" | "slug">;
+
+/** The name of an organisation, with the short name if another one of the person has the same: only that is unique. */
+function nameAmong(all: readonly Named[], { id, name, slug }: Named): string {
+  return all.some((other) => other.id !== id && other.name === name) ? `${name} (${slug})` : name;
+}
+
+function OrganizationSwitcher({ pending, onSwitch }: SwitchOrganization) {
+  const { activeOrganization, organizations } = useSession();
+  const name = activeOrganization === undefined ? "No organisation" : nameAmong(organizations, activeOrganization);
   // Without an active organisation even a single one must be offered: that is the way into it.
-  if (activeOrganization !== undefined && organizations.length < 2) return <div className="px-2.5 text-sm">{label}</div>;
+  if (organizations.length === 0 || (activeOrganization !== undefined && organizations.length < 2)) {
+    return <p className="max-w-60 truncate px-2 text-ink-2 max-lg:max-w-full max-lg:py-2">{name}</p>;
+  }
   return (
-    <div className="grid gap-2">
-      <Menu
-        align="start"
-        trigger={
-          <Button
-            className="w-full justify-between"
-            pending={change.isPending}
-          >
-            {/* The visible text is part of the name, so that it works with speech input. */}
+    <Menu
+      align="start"
+      button={{ variant: "quiet", pending, className: "max-w-60 max-lg:max-w-full" }}
+      trigger={
+        <>
+          {/* The visible text is part of the name, so that it works with speech input. */}
+          <span className="min-w-0 truncate">
             <span className="sr-only">Switch organisation. Now:</span>{" "}
-            {label}
-            <span aria-hidden="true">▾</span>
-          </Button>
-        }
-      >
-        <MenuChoice
-          value={activeOrganization?.id ?? ""}
-          options={organizations.map(({ id, name }) => ({ value: id, label: name }))}
-          onChange={(id) => {
-            change.mutate(id);
-          }}
-        />
-      </Menu>
-      {change.error !== null && <Notice tone="error">{describeError(change.error)}</Notice>}
-    </div>
+            {name}
+          </span>
+          <DownIcon />
+        </>
+      }
+    >
+      <MenuChoice
+        label="Organisation"
+        value={activeOrganization?.id}
+        options={organizations.map((o) => ({ value: o.id, label: nameAmong(organizations, o) }))}
+        onChange={onSwitch}
+      />
+    </Menu>
   );
+}
+
+function AccountMenu({ onShortcuts, onSignOut }: { onShortcuts: () => void; onSignOut: () => void }) {
+  const { user, activeOrganization } = useSession();
+  const navigate = useNavigate();
+  const [theme, setTheme] = usePreference(themePreference);
+  return (
+    <Menu
+      button={{ variant: "quiet", className: "max-md:min-w-control" }}
+      trigger={
+        <>
+          <PersonIcon />
+          <span className="max-w-40 truncate max-md:sr-only">
+            <span className="sr-only">Account of</span>{" "}
+            {user.displayName}
+          </span>
+        </>
+      }
+    >
+      <p className="max-w-64 px-2 pt-1 pb-0.5 text-small text-ink-2 wrap-anywhere">
+        {user.email}
+        {activeOrganization !== undefined && `, ${roleLabels[activeOrganization.role]} in ${activeOrganization.name}`}
+      </p>
+      <MenuItem
+        text={accountPage.label}
+        onSelect={() => {
+          void navigate(accountPage.to);
+        }}
+      />
+      <MenuSeparator />
+      <MenuChoice label="Theme" value={theme} options={themeOptions} onChange={setTheme} />
+      <MenuSeparator />
+      <MenuItem text="Keyboard shortcuts" onSelect={onShortcuts} />
+      <MenuItem text="Sign out" onSelect={onSignOut} />
+    </Menu>
+  );
+}
+
+/** Actions that open the form of a page. */
+const forms: readonly { label: string; to: string; permission: Permission }[] = [
+  { label: "Add a person", to: "/members", permission: "member.manage" },
+  { label: "Create an API key", to: "/api-keys", permission: "api_key.manage" },
+  { label: "Create an organisation", to: "/organizations", permission: "organization.create" },
+];
+
+interface PaletteProps {
+  onClose: () => void;
+  onShortcuts: () => void;
+  onSignOut: () => void;
+  onSwitch: (organizationId: string) => void;
+}
+
+function Palette({ onClose, onShortcuts, onSignOut, onSwitch }: PaletteProps) {
+  const session = useSession();
+  const navigate = useNavigate();
+  const [theme, setTheme] = usePreference(themePreference);
+  const { permissions, organizations, activeOrganization } = session;
+  const commands: Command[] = [
+    ...[homePage, ...permitted(settingsPages, session), accountPage].map(
+      ({ label, to }): Command => ({ id: to, kind: "Page", label, run: () => void navigate(to) }),
+    ),
+    ...forms
+      .filter(({ permission }) => permissions.includes(permission))
+      .map(({ label, to }): Command => ({ id: `${to} form`, kind: "Action", label, run: () => void navigate(to, { state: openForm }) })),
+    ...organizations
+      .filter(({ id }) => id !== activeOrganization?.id)
+      .map((organization): Command => ({
+        id: organization.id,
+        kind: "Action",
+        label: `Switch to ${nameAmong(organizations, organization)}`,
+        run: () => {
+          onSwitch(organization.id);
+        },
+      })),
+    ...themeOptions
+      .filter(({ value }) => value !== theme)
+      .map(({ value, label }): Command => ({
+        id: `theme ${value}`,
+        kind: "Action",
+        label: value === "system" ? "Use the theme of the system" : `Use the ${label.toLowerCase()} theme`,
+        run: () => {
+          setTheme(value);
+        },
+      })),
+    { id: "shortcuts", kind: "Action", label: "Show the keyboard shortcuts", run: onShortcuts },
+    { id: "sign-out", kind: "Action", label: "Sign out", run: onSignOut },
+  ];
+  return <CommandPalette commands={commands} onClose={onClose} />;
 }

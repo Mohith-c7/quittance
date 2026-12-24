@@ -1,5 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { inspect, watch } from "./inspect";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -16,54 +17,40 @@ const member = { name: "Max Member", email: "max@example.com", password: "max ha
 
 const problems: string[] = [];
 
-/** Records everything that a page of the application must not cause. */
-async function watch(context: BrowserContext): Promise<void> {
-  await context.exposeFunction("reportViolation", (text: string) => {
-    problems.push(`Content-Security-Policy: ${text}`);
-  });
-  await context.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      const report = (window as unknown as { reportViolation: (text: string) => void }).reportViolation;
-      report(`${event.violatedDirective} blocked ${event.blockedURI} at ${event.sourceFile}`);
-    });
-  });
-  context.on("weberror", (error) => problems.push(`uncaught: ${error.error().message}`));
-  context.on("console", (message) => {
-    // The browser itself logs answers such as the 401 that says that nobody is signed in.
-    if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) {
-      problems.push(`console: ${message.text()}`);
-    }
-  });
-}
-
-/** Checks the current view for accessibility and that it fits the width of a phone and a tablet. */
-async function inspect(page: Page, view: string): Promise<void> {
-  const size = page.viewportSize();
-  for (const width of [375, 768, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow, `${view} is too wide at ${String(width)} px`).toBeLessThanOrEqual(0);
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`);
-    expect(found, `accessibility of ${view} at ${String(width)} px`).toEqual([]);
-  }
-  if (size !== null) await page.setViewportSize(size);
-}
-
 async function signIn(page: Page, email: string, password: string): Promise<void> {
-  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-const open = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+/** Presses Tab until something has the focus, as a person without a mouse does. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`Tab does not reach ${String(target)}`);
+}
+
+/** Types into a field that Tab reaches. */
+async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
+  await tabTo(page, field);
+  await page.keyboard.type(text);
+}
+
+const open = async (page: Page, name: string) => {
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+};
+
+const chooseInAccountMenu = async (page: Page, person: string, name: string) => {
+  await page.getByRole("button", { name: `Account of ${person}` }).click();
+  await page.getByRole("menuitem", { name }).click();
+};
 
 test("from a new installation to an audited API key", async ({ browser, playwright }) => {
   const adminContext = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
-  await watch(adminContext);
+  await watch(adminContext, problems);
   const page = await adminContext.newPage();
 
   await test.step("the application is served with a strict policy", async () => {
@@ -82,29 +69,48 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.getByLabel("Organisation name").fill("Example Ltd");
     await expect(page.getByLabel("Organisation short name")).toHaveValue("example-ltd");
     await page.getByLabel("Your name").fill(admin.name);
-    await page.getByLabel("Email address").fill(admin.email);
+    await page.getByLabel("Email").fill(admin.email);
     await page.getByLabel("Password", { exact: true }).fill(admin.password);
     await page.getByLabel("Repeat the password").fill(admin.password);
-    await page.getByRole("button", { name: "Set up" }).click();
-    await expect(page.getByText("The setup token is wrong.")).toBeVisible();
+    await page.getByRole("button", { name: "Set up and sign in" }).click();
+    await expect(page.getByText("The setup token is not right.")).toBeVisible();
     await expect(page.getByLabel("Setup token")).toBeFocused();
     await page.getByLabel("Setup token").fill(setupToken);
-    await page.getByRole("button", { name: "Set up" }).click();
+    await page.getByRole("button", { name: "Set up and sign in" }).click();
 
+    // Whoever has just chosen the password is signed in with it.
+    await expect(page.getByRole("heading", { level: 1, name: "Example Ltd" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Server" }).getByText("Ready", { exact: true })).toBeVisible();
+    await inspect(page, "home");
+    await chooseInAccountMenu(page, admin.name, "Sign out");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-    await expect(page.getByLabel("Email address")).toHaveValue(admin.email);
     await page.goto("/setup");
-    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quittance is set up" })).toBeVisible();
+    await inspect(page, "setup is closed");
+    await page.getByRole("link", { name: "Go to sign-in" }).click();
   });
 
-  await test.step("the admin signs in", async () => {
+  await test.step("the admin signs in with the keyboard alone, and only then gets the application", async () => {
+    const scripts: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "script") scripts.push(new URL(request.url()).pathname);
+    });
+    await page.goto("/audit-log?action=setup.completed");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await inspect(page, "sign-in");
-    await signIn(page, admin.email, "a wrong password");
-    await expect(page.getByRole("alert")).toContainText("password is wrong");
-    await signIn(page, admin.email, admin.password);
-    await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Readiness" }).getByText("Ready", { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Organisation" })).toContainText("Example Ltd");
+    expect(scripts.filter((path) => path.includes("Pages"))).toEqual([]);
+    await typeInto(page, page.getByLabel("Email"), admin.email);
+    await typeInto(page, page.getByLabel("Password"), "a wrong password");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText("The email or password is not right.");
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(admin.password);
+    await page.keyboard.press("Enter");
+    // Back at the address that was asked for, with its filter.
+    await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+    await expect(page.getByText("1 event.", { exact: true })).toBeVisible();
+    expect(scripts.filter((path) => path.includes("Pages"))).toHaveLength(1);
+    await expect(page.getByRole("banner")).toContainText("Example Ltd");
 
     const cookies = await adminContext.cookies();
     expect(cookies.map((c) => c.name)).toEqual([cookieName]);
@@ -113,26 +119,40 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
 
     // A reload keeps the session and gets the token for changes again.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-    await inspect(page, "home");
+    await expect(page.getByText("1 event.", { exact: true })).toBeVisible();
   });
 
-  const temporaryPassword = await test.step("the admin adds a member", async () => {
-    await open(page, "Members");
-    await page.getByRole("button", { name: "Add member" }).click();
+  const temporaryPassword = await test.step("the admin adds a member with the keyboard alone", async () => {
+    await page.keyboard.press("Control+K");
+    await inspect(page, "palette");
+    await page.keyboard.type("add a person");
+    await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
-    await inspect(page, "add a member");
+    await expect(dialog).toContainText("Add a person");
+    await inspect(page, "add a person");
     // The server judges the address, and its answer is shown at the field.
-    await dialog.getByLabel("Name").fill(member.name);
-    await dialog.getByLabel("Email address").fill("not an address");
-    await dialog.getByRole("button", { name: "Add member" }).click();
+    await typeInto(page, dialog.getByLabel("Name"), member.name);
+    await typeInto(page, dialog.getByLabel("Email"), "not an address");
+    await page.keyboard.press("Control+Enter");
     await expect(dialog.getByText("Must be an email address.")).toBeVisible();
-    await dialog.getByLabel("Email address").fill(member.email);
-    await dialog.getByRole("button", { name: "Add member" }).click();
-    const password = await dialog.getByLabel("Temporary password").inputValue();
-    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog.getByLabel("Email")).toBeFocused();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(member.email);
+    await tabTo(page, dialog.getByRole("radio", { name: "Viewer" }));
+    await page.keyboard.press("ArrowDown");
+    await expect(dialog.getByRole("radio", { name: "Analyst" })).toBeChecked();
+    await page.keyboard.press("ArrowUp");
+    await tabTo(page, dialog.getByRole("button", { name: "Add the person" }));
+    await page.keyboard.press("Enter");
+    const password = (await dialog.getByLabel("Temporary password", { exact: true }).textContent()) ?? "";
+    expect(password).toHaveLength(24);
+    await tabTo(page, dialog.getByLabel("I have stored the password or passed it on"));
+    await page.keyboard.press("Space");
+    await tabTo(page, dialog.getByRole("button", { name: "Done" }));
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
     await expect(page.getByRole("row", { name: member.name })).toContainText("Viewer");
-    await inspect(page, "members");
+    await inspect(page, "people");
     return password;
   });
 
@@ -140,22 +160,23 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.getByRole("button", { name: `Actions for ${admin.name}` }).click();
     await inspect(page, "menu");
     await page.getByRole("menuitem", { name: "Change role…" }).click();
-    await page.getByLabel("Role", { exact: true }).selectOption("viewer");
+    await page.getByRole("radio", { name: "Viewer" }).check();
     await page.getByRole("button", { name: "Change role" }).click();
-    await expect(page.getByText("must keep at least one active admin")).toBeVisible();
+    await expect(page.getByText(`${admin.name} is the last active admin of Example Ltd`)).toBeVisible();
+    await inspect(page, "change a role");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page.getByRole("button", { name: `Actions for ${admin.name}` })).toBeFocused();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Disable…" }).click();
     await page.getByRole("button", { name: "Disable" }).click();
-    await expect(page.getByRole("alert")).toContainText("must keep at least one active admin");
+    await expect(page.getByRole("alert")).toContainText("is the last active admin of Example Ltd");
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
   await test.step("the member must replace the temporary password and then sees only what a viewer may", async () => {
     const context = await browser.newContext();
-    await watch(context);
+    await watch(context, problems);
     const memberPage = await context.newPage();
     await memberPage.goto("/members");
     await signIn(memberPage, member.email, temporaryPassword);
@@ -175,12 +196,14 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await memberPage.getByLabel("Repeat the new password").fill(member.password);
     await memberPage.getByRole("button", { name: "Change password" }).click();
 
-    await expect(memberPage.getByRole("heading", { name: "Home" })).toBeVisible();
-    await expect(memberPage.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Home"]);
+    await expect(memberPage.getByRole("heading", { name: "Example Ltd" })).toBeVisible();
+    await expect(memberPage.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(0);
+    await expect(memberPage.getByRole("region", { name: "Server" })).toHaveCount(0);
+    await inspect(memberPage, "home of a viewer");
     await memberPage.goto("/members");
-    await expect(memberPage.getByRole("heading", { name: "No access" })).toBeVisible();
-    await inspect(memberPage, "no access");
-    await memberPage.getByRole("button", { name: "Sign out" }).click();
+    await expect(memberPage.getByText("You cannot open this page")).toBeVisible();
+    await inspect(memberPage, "no permission");
+    await chooseInAccountMenu(memberPage, member.name, "Sign out");
     await expect(memberPage.getByRole("heading", { name: "Sign in" })).toBeVisible();
     expect(await context.cookies()).toEqual([]);
     await context.close();
@@ -195,18 +218,24 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
 
   const secret = await test.step("the admin creates an API key that works", async () => {
     await open(page, "API keys");
-    await expect(page.getByText("There are no API keys yet.")).toBeVisible();
-    await page.getByRole("button", { name: "Create API key" }).click();
+    await expect(page.getByText("No API keys yet")).toBeVisible();
+    await page.getByRole("button", { name: "Create an API key" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name").fill("CI import");
-    await dialog.getByLabel("Role").selectOption("admin");
-    await dialog.getByRole("button", { name: "Create" }).click();
-    const value = await dialog.getByLabel("Secret").inputValue();
+    await dialog.getByRole("radio", { name: "Admin" }).check();
+    await dialog.getByRole("button", { name: "Create the key" }).click();
+    const value = (await dialog.getByLabel("API key", { exact: true }).textContent()) ?? "";
     expect(value).toMatch(/^qtn_/);
     await inspect(page, "a new API key");
-    await dialog.getByRole("button", { name: "Copy" }).click();
-    await expect(dialog.getByText("Copied to the clipboard.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Copy API key" }).click();
+    await expect(dialog.getByRole("button", { name: "Copied API key" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(value);
+    // Neither Escape nor a click outside loses it.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    await expect(dialog.getByText(value)).toBeVisible();
+    await dialog.getByLabel("I have stored the key").check();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("row", { name: "CI import" })).toContainText("Active");
     expect(await page.content()).not.toContain(value);
@@ -222,7 +251,7 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await inspect(page, "API keys");
     await page.getByRole("button", { name: "Revoke CI import" }).click();
     await inspect(page, "revoke an API key");
-    await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revoke the key" }).click();
     await expect(page.getByRole("row", { name: "CI import" })).toContainText("Revoked");
     const answer = await callWith(secret);
     expect(answer.status).toBe(401);
@@ -232,37 +261,59 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
 
   await test.step("the audit log shows it", async () => {
     await open(page, "Audit log");
-    const events = page.getByRole("table", { name: "Audit events" });
+    const events = page.getByRole("table", { name: "Events" });
     for (const [event, by, concerns] of [
       ["Installation set up", "", "Example Ltd"],
-      ["Member added", admin.email, member.email],
+      ["Person added", admin.email, member.email],
       ["Password changed", member.email, member.email],
       ["API key created", admin.email, "CI import"],
       ["API key revoked", admin.email, "CI import"],
     ] as const) {
-      const row = events.getByRole("row").filter({ has: page.getByRole("cell", { name: event, exact: true }) });
+      const row = events.getByRole("row").filter({ has: page.getByRole("button", { name: event, exact: true }) });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText(by);
       await expect(row).toContainText(concerns);
     }
     await inspect(page, "audit log");
+    // The start of a key is a part of a secret.
+    await expect(events).not.toContainText("qtn_");
+
+    // The same with the keyboard: a filter, a row, its panel, the next one, and back.
+    const total = await events.getByRole("row").count();
+    await page.keyboard.press("j");
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("complementary", { name: "Selected event" });
+    await expect(panel.getByRole("heading", { name: "API key revoked" })).toBeVisible();
+    await page.keyboard.press("j");
+    await expect(panel.getByRole("heading", { name: "API key created" })).toBeVisible();
+    await inspect(page, "an event");
+    const link = page.url();
+    await page.reload();
+    await expect(panel.getByRole("heading", { name: "API key created" })).toBeVisible();
+    expect(page.url()).toBe(link);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(events.getByRole("button", { name: "API key created" })).toBeFocused();
+
     await page.getByLabel("Event", { exact: true }).selectOption("API key revoked");
-    await page.getByLabel("Caused by").selectOption({ label: `${admin.name} (${admin.email})` });
-    await page.getByRole("button", { name: "Apply" }).click();
+    await page.getByLabel("Person", { exact: true }).selectOption({ label: `${admin.name} (${admin.email})` });
     await expect(events.getByRole("row")).toHaveCount(2); // One is the header.
+    await page.goBack();
+    await page.goBack();
+    await expect(events.getByRole("row")).toHaveCount(total);
     await page.goto("/audit-log?action=nonsense");
-    await expect(page.getByText("Unknown action.")).toBeVisible();
+    await expect(page.getByText("These filters cannot be used")).toBeVisible();
   });
 
   await test.step("the operator creates an organisation and switches to it", async () => {
     await open(page, "Organisations");
-    await page.getByRole("button", { name: "Create organisation" }).click();
+    await page.getByRole("button", { name: "Create an organisation" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Second Ltd");
-    await dialog.getByRole("button", { name: "Create" }).click();
+    await dialog.getByRole("button", { name: "Create the organisation" }).click();
     await expect(page.getByRole("row", { name: "Second Ltd" })).toBeVisible();
     await inspect(page, "organisations");
-    await open(page, "Members");
+    await open(page, "People");
     await expect(page.getByRole("row", { name: member.name })).toBeVisible();
     await page.getByRole("button", { name: /^Switch organisation. Now: Example Ltd/ }).click();
     await page.getByRole("menuitemradio", { name: "Second Ltd" }).click();
@@ -276,17 +327,42 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.getByRole("button", { name: "Menu" }).click();
     await inspect(page, "navigation");
     await page.setViewportSize({ width: 375, height: 800 });
-    await page.getByRole("link", { name: admin.email }).click();
-    await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
-    await inspect(page, "profile");
+    await page.getByRole("combobox", { name: "Settings page" }).selectOption("Audit log");
+    await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+    await chooseInAccountMenu(page, admin.name, "Your account");
+    await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+    await inspect(page, "your account");
+  });
+
+  await test.step("a chosen theme is there before the application is", async () => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.getByRole("radio", { name: "Dark" }).check();
+    await page.route("**/assets/*.js", (route) => route.abort());
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.unroute("**/assets/*.js");
+    await page.reload();
+    await page.getByRole("radio", { name: "System" }).check();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  });
+
+  await test.step("the gallery of components is not a part of the product", async () => {
+    for (const address of ["/gallery", "/gallery/", "/gallery/index.html", "/gallery.html"]) {
+      await page.goto(address);
+      await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    }
+    await inspect(page, "page not found");
+    expect((await page.request.get("/assets/gallery.js")).status()).toBe(404);
   });
 
   await test.step("a session that the server has ended leads to sign-in", async () => {
     await adminContext.clearCookies();
     await page.getByRole("button", { name: "Menu" }).click();
-    await page.getByRole("link", { name: "Members" }).click();
-    await expect(page.getByText("Your session has ended. Sign in again.")).toBeVisible();
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByText("Your session ended.")).toBeVisible();
   });
 
   await test.step("no page violated the policy or logged an error", async () => {

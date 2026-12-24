@@ -77,6 +77,20 @@ If a usage limit cuts a run off, resume it with the Workflow tool using its scri
 - CI on Linux passed (Go, web, secret scan).
 - Not yet verified: race detector (CGO disabled locally), 375/768 px layout.
 
+### Interface foundation (branch `phase/ui-design-system`): open points for the CTO
+
+Nothing of this is shown in the interface as if it existed. None of it has been decided yet.
+
+- `docs/design/DESIGN.md` 7.1 is not fully met. "Your account" has no list of sessions with "End session", and "People"
+  has no operator and no last sign-in, and people can be disabled but not removed. `docs/api/openapi.yaml` offers
+  neither the data nor the endpoints. Needed: a phase that adds them, or a written exception.
+- `IMPLEMENTATION_PLAN.md` has no section with acceptance criteria for this track.
+- The list of API keys no longer shows how a key begins, as DESIGN.md 6.14 demands ("never any part of the secret").
+  So an admin cannot match a leaked key to its entry there; the API still returns `prefix`. Needed: a decision of the
+  design owner whether that identifier may be shown, or another way to find a key.
+- A link to an audit event finds it among the newest 1,000 events and says so if it is not there. An endpoint for one
+  event would remove the limit.
+
 ## Next steps
 
 1. As each track reports: read its findings, run its gate yourself, commit on its branch, open a PR, wait

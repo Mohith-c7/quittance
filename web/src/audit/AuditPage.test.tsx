@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { AuditEvent } from "../api/client";
+import { setMedia } from "../test/browser";
 import { internalError, json, member, never, problem, renderApp, type Routes } from "../test/server";
 import { startOfDay } from "./dates";
 
@@ -32,61 +33,151 @@ const start = (routes: Routes = {}, search = "") =>
     ...routes,
   });
 
+/** The query of the address of the page. */
+const address = () => screen.getByTestId("address").textContent;
 const list = (sent: { route: string; url: URL }[]) => sent.filter((r) => r.route === "GET /api/v1/audit-events");
 
 test("shows that the events are loading", async () => {
   start({ "GET /api/v1/audit-events": never });
-  expect((await screen.findByText("Loading audit events…")).closest("[role=status]")).not.toBeNull();
+  expect((await screen.findByText("Loading events…")).closest("[role=status]")).not.toBeNull();
 });
 
-test("lists who did what to whom", async () => {
+test("lists who did what to whom, without any part of a key", async () => {
   start();
   const created = within(await screen.findByRole("row", { name: /API key created/ }));
   expect(created.getByText("ada@example.com")).toBeTruthy();
   expect(created.getByText("CI import")).toBeTruthy();
-  expect(created.getByText("prefix: qtn_abcdefgh, role: analyst")).toBeTruthy();
+  expect(created.getByText("Analyst")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("qtn_");
   const failed = within(screen.getByRole("row", { name: /Sign-in failed/ }));
   expect(failed.getByText("Not signed in")).toBeTruthy();
   expect(failed.getByText("bo@example.com")).toBeTruthy();
-  expect(failed.getByText("reason: wrong password")).toBeTruthy();
+  expect(failed.getByText("Wrong password")).toBeTruthy();
+  expect(screen.getByText(/^2 events/).closest("[role=status]")).not.toBeNull();
 });
 
-test("loads older events with the cursor", async () => {
-  const { routes, sent } = start({ "GET /api/v1/audit-events": json({ items: events.slice(0, 1), nextCursor: "c2" }) });
+test("loads older events with the cursor, and has in its address how many pages are shown", async () => {
+  const { sent } = start({
+    "GET /api/v1/audit-events": (request) =>
+      Response.json(
+        new URL(request.url).searchParams.has("cursor")
+          ? { items: events.slice(1) }
+          : { items: events.slice(0, 1), nextCursor: "c2" },
+      ),
+  });
   await screen.findByRole("row", { name: /API key created/ });
-  routes["GET /api/v1/audit-events"] = json({ items: events.slice(1) });
-  await userEvent.click(screen.getByRole("button", { name: "Load more audit events" }));
+  expect(screen.getByText("The first 1 event.")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Show more events" }));
   await screen.findByRole("row", { name: /Sign-in failed/ });
   expect(screen.getByRole("row", { name: /API key created/ })).toBeTruthy();
   expect(list(sent).at(-1)?.url.searchParams.get("cursor")).toBe("c2");
+  expect(address()).toBe("?pages=2");
+  expect(screen.queryByRole("button", { name: "Show more events" })).toBeNull();
 });
 
-test("filters by event, person and days, and clears the filter", async () => {
-  const { routes, sent } = start();
+test("shows as many pages as the address says", async () => {
+  const { sent } = start(
+    {
+      "GET /api/v1/audit-events": (request) =>
+        Response.json(
+          new URL(request.url).searchParams.has("cursor")
+            ? { items: events.slice(1) }
+            : { items: events.slice(0, 1), nextCursor: "c2" },
+        ),
+    },
+    "?pages=3",
+  );
+  await screen.findByRole("row", { name: /Sign-in failed/ });
+  // There are only two.
+  expect(list(sent)).toHaveLength(2);
+});
+
+test("more events load at a press also after the list could not be refreshed", async () => {
+  const pages: Routes[string] = (request) =>
+    Response.json(
+      new URL(request.url).searchParams.has("cursor")
+        ? { items: events.slice(1) }
+        : { items: events.slice(0, 1), nextCursor: "c2" },
+    );
+  const { routes, client } = start({ "GET /api/v1/audit-events": pages });
+  await screen.findByRole("row", { name: /API key created/ });
+  routes["GET /api/v1/audit-events"] = internalError;
+  void client.refetchQueries({ queryKey: ["data"] });
+  await screen.findByText("The events below may be out of date.");
+  routes["GET /api/v1/audit-events"] = pages;
+  await userEvent.click(screen.getByRole("button", { name: "Show more events" }));
+  await screen.findByRole("row", { name: /Sign-in failed/ });
+  expect(screen.queryByText("The events below may be out of date.")).toBeNull();
+  expect(address()).toBe("?pages=2");
+});
+
+test("every load begins without still rows, also after a filter has changed", async () => {
+  const { routes } = start();
+  await screen.findByRole("row", { name: /API key created/ });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  routes["GET /api/v1/audit-events"] = never;
+  await userEvent.selectOptions(screen.getByLabelText("Event"), "Sign-in failed");
+  await screen.findByText("Loading events…");
+  const still = () => document.querySelectorAll("tr[aria-hidden]").length;
+  expect(still()).toBe(0);
+  await waitFor(() => {
+    expect(still()).toBe(5);
+  });
+});
+
+test("each filter applies at once, and the filters can be cleared", async () => {
+  const { routes, sent } = start({}, "?pages=2&event=1");
   await screen.findByRole("option", { name: "Bo (bo@example.com)" });
   await userEvent.selectOptions(screen.getByLabelText("Event"), "Sign-in failed");
-  await userEvent.selectOptions(screen.getByLabelText("Caused by"), "Bo (bo@example.com)");
-  await userEvent.type(screen.getByLabelText("From day"), "2026-12-01");
-  await userEvent.type(screen.getByLabelText("To day"), "2026-12-31");
+  // Another list begins at its first page and has no selected event.
+  expect(address()).toBe("?action=session.sign_in_failed");
+  await userEvent.selectOptions(screen.getByLabelText("Person"), "Bo (bo@example.com)");
+  await userEvent.type(screen.getByLabelText("From"), "2026-12-01");
   routes["GET /api/v1/audit-events"] = json({ items: [] });
-  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
-  await screen.findByText("No event matches the filter.");
+  await userEvent.type(screen.getByLabelText("To"), "2026-12-31");
+  await screen.findByText("No event matches these filters");
   expect(Object.fromEntries(list(sent).at(-1)?.url.searchParams ?? [])).toEqual({
+    limit: "100",
     action: "session.sign_in_failed",
     actorUserId: member.userId,
-    from: new Date(2026, 11, 1).toISOString(),
+    from: "2026-12-01T00:00:00.000Z",
     // The last day is included.
-    to: new Date(2027, 0, 1).toISOString(),
+    to: "2027-01-01T00:00:00.000Z",
   });
   expect(screen.getByLabelText<HTMLSelectElement>("Event").value).toBe("session.sign_in_failed");
+  expect(
+    screen.getByText(
+      "The event is Sign-in failed, one person is chosen, the first day is 2026-12-01 and the last day is 2026-12-31.",
+    ),
+  ).toBeTruthy();
 
-  await userEvent.click(screen.getByRole("button", { name: "Clear" }));
-  await screen.findByText("There are no events yet.");
-  expect(list(sent).at(-1)?.url.search).toBe("");
+  const [clear] = screen.getAllByRole("button", { name: "Clear filters" });
+  if (clear === undefined) throw new Error("there is no button that clears the filters");
+  await userEvent.click(clear);
+  await screen.findByText("No events yet");
+  expect(address()).toBe("");
+  expect(screen.getByLabelText<HTMLInputElement>("From").value).toBe("");
+  expect(document.activeElement).toBe(screen.getByLabelText("Event"));
 });
 
-test("shows a filter from the address that the server rejects at its field", async () => {
-  const { sent } = start(
+test("says that a day does not exist when the person leaves the field, and asks the server nothing", async () => {
+  const { sent } = start();
+  await screen.findByRole("row", { name: /API key created/ });
+  const from = screen.getByLabelText("From");
+  await userEvent.type(from, "2026-02-31");
+  expect(from.getAttribute("aria-invalid")).toBe("false");
+  await userEvent.tab();
+  expect(from.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(from.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+    "Write a day that exists, such as 2026-12-24.",
+  );
+  expect(list(sent)).toHaveLength(1);
+  await userEvent.clear(from);
+  expect(from.getAttribute("aria-invalid")).toBe("false");
+});
+
+test("explains a filter from the address that the server rejects, and offers a way out", async () => {
+  const { routes, sent } = start(
     {
       "GET /api/v1/audit-events": problem(422, "validation_failed", "Not valid.", [
         { field: "action", message: "Unknown action." },
@@ -94,17 +185,89 @@ test("shows a filter from the address that the server rejects at its field", asy
     },
     "?action=nonsense&from=yesterday",
   );
-  await screen.findByText("Unknown action.");
-  const event = screen.getByLabelText<HTMLSelectElement>("Event");
-  expect(event.value).toBe("nonsense");
-  expect(event.getAttribute("aria-invalid")).toBe("true");
-  expect(list(sent)[0]?.url.search).toBe("?from=yesterday&action=nonsense");
+  const alert = within(await screen.findByRole("alert"));
+  expect(alert.getByText(/names an event that does not exist/)).toBeTruthy();
+  // The filters show what is applied, and the head of the table stays.
+  expect(screen.getByLabelText<HTMLSelectElement>("Event").value).toBe("nonsense");
+  expect(screen.getByLabelText("From").getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("columnheader", { name: "Target" })).toBeTruthy();
+  expect(list(sent)[0]?.url.search).toBe("?from=yesterday&limit=100&action=nonsense");
+  routes["GET /api/v1/audit-events"] = json({ items: events });
+  await userEvent.click(alert.getByRole("button", { name: "Clear filters" }));
+  await screen.findByRole("row", { name: /API key created/ });
+});
+
+test("the panel shows all of an event, follows the keys, and gives the focus back", async () => {
+  start();
+  const opener = await screen.findByRole("button", { name: "API key created" });
+  await userEvent.click(opener);
+  const panel = () => within(screen.getByRole("complementary", { name: "Selected event" }));
+  expect(address()).toBe("?event=1");
+  expect(panel().getByRole("heading", { name: "API key created" })).toBeTruthy();
+  expect(panel().getByRole("button", { name: /Copy request ID/ }).textContent).toContain("r");
+  expect(panel().getByText("The server log has the same ID.")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("qtn_");
+
+  await userEvent.keyboard("j");
+  expect(address()).toBe("?event=2");
+  expect(panel().getByRole("heading", { name: "Sign-in failed" })).toBeTruthy();
+  // There is no other.
+  await userEvent.keyboard("j");
+  expect(address()).toBe("?event=2");
+  await userEvent.click(panel().getByRole("button", { name: "Previous event" }));
+  expect(address()).toBe("?event=1");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(address()).toBe("");
+  expect(document.activeElement).toBe(opener);
+
+  // Without the panel the same keys go from row to row, and Enter opens.
+  await userEvent.keyboard("j");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign-in failed" }));
+  await userEvent.keyboard("k{Enter}");
+  expect(address()).toBe("?event=1");
+});
+
+test("the keys bring the next row into view, and the focus goes along if it is in the list", async () => {
+  setMedia("(min-width: 87.5rem)");
+  start();
+  await userEvent.click(await screen.findByRole("button", { name: "API key created" }));
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  await userEvent.keyboard("j");
+  const next = screen.getByRole("button", { name: "Sign-in failed" });
+  expect(document.activeElement).toBe(next);
+  expect(scroll.mock.contexts).toEqual([next.closest("tr")]);
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+  await userEvent.keyboard("{Enter}");
+  expect(address()).toBe("?event=2");
+  // The buttons of the panel scroll too, and keep the focus.
+  const previous = screen.getByRole("button", { name: "Previous event" });
+  await userEvent.click(previous);
+  expect(document.activeElement).toBe(previous);
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+test("a row opens at a click anywhere in it, and an address with an event opens it", async () => {
+  start({}, "?event=2");
+  await screen.findByRole("complementary", { name: "Selected event" });
+  await userEvent.click(screen.getByRole("cell", { name: "CI import" }));
+  expect(address()).toBe("?event=1");
+});
+
+test("a command on the server is not somebody who was not signed in", async () => {
+  start({
+    "GET /api/v1/audit-events": json({
+      items: [{ id: "3", occurredAt: base.occurredAt, action: "user.password_reset", target: { type: "user", id: "u", email: "bo@example.com" }, details: {} }],
+    }),
+  });
+  const row = within(await screen.findByRole("row", { name: /Password reset/ }));
+  expect(row.getByText("Command on the server")).toBeTruthy();
 });
 
 test("explains that the events, or only the members, could not be loaded", async () => {
   start({ "GET /api/v1/audit-events": internalError, "GET /api/v1/members": internalError });
-  expect((await screen.findByRole("alert")).textContent).toContain("The audit events could not be loaded.");
-  await screen.findByText("The members could not be loaded.");
+  expect((await screen.findByRole("alert")).textContent).toContain("The events could not be loaded");
+  await screen.findByText("The people could not be loaded.");
 });
 
 test("the person can be anyone, also in a large organisation", async () => {
@@ -120,7 +283,9 @@ test("the person can be anyone, also in a large organisation", async () => {
   expect(sent.filter((r) => r.route === "GET /api/v1/members")).toHaveLength(2);
 });
 
-test("a day begins in the time zone of the user", () => {
-  expect(startOfDay("2026-02-28", 1)).toBe(new Date(2026, 2, 1).toISOString());
+test("a day begins at midnight in UTC, wherever the user is", () => {
+  expect(startOfDay("2026-02-28")).toBe("2026-02-28T00:00:00.000Z");
+  expect(startOfDay("2026-02-28", 1)).toBe("2026-03-01T00:00:00.000Z");
+  expect(startOfDay("2026-02-31")).toBe("2026-02-31");
   expect(startOfDay("nonsense")).toBe("nonsense");
 });

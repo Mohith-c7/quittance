@@ -1,42 +1,50 @@
-import { useQuery } from "@tanstack/react-query";
+import { Fragment, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
-import {
-  ApiError,
-  listAllMembers,
-  listAuditEvents,
-  type AuditEvent,
-  type AuditFilter,
-} from "../api/client";
+import { ApiError, listAuditEvents, type AuditEvent, type AuditFilter } from "../api/client";
 import { useOrganizationKey } from "../session/session";
 import { Button } from "../ui/Button";
-import { Form, SelectField, TextField } from "../ui/Form";
-import { List, useList } from "../ui/List";
+import { Digest } from "../ui/Copy";
+import { Email } from "../ui/Email";
+import { Fact, Facts } from "../ui/Facts";
+import { RecordIcon } from "../ui/icons";
+import { useShortcut } from "../ui/keyboard";
+import { List, pagesParam, useList } from "../ui/List";
 import { PageHeader } from "../ui/PageHeader";
-import { EmptyState } from "../ui/States";
+import { returnFocus } from "../ui/modal";
+import { SidePanel } from "../ui/SidePanel";
+import { EmptyState, NoMatch, PartialNote, Refused } from "../ui/States";
 import type { Column } from "../ui/Table";
-import { Time, timeZone } from "../ui/Time";
+import { Time } from "../ui/Time";
+import { AuditFilters, filterNames, type Chosen, type FilterName } from "./AuditFilters";
 import { startOfDay } from "./dates";
-import { actionLabels } from "./labels";
+import { actionLabels, causedBy, details, summary, target } from "./labels";
 
-const filterNames = ["action", "actorUserId", "from", "to"] as const;
+/** The name in the address of the event whose panel is open. */
+const selectedParam = "event";
 
-const columns: Column<AuditEvent>[] = [
-  { header: "Time", cell: (e) => <Time value={e.occurredAt} /> },
-  { header: "Event", cell: (e) => <span className="font-medium">{actionLabels[e.action]}</span> },
-  { header: "By", cell: (e) => e.actor?.email ?? <span className="text-slate-600">Not signed in</span> },
-  { header: "Concerns", cell: (e) => target(e) },
-  { header: "Details", cell: (e) => details(e) },
-  { header: "Client address", cell: (e) => e.clientIp ?? "Unknown" },
-];
+function person(event: AuditEvent) {
+  const by = causedBy(event);
+  return by === undefined ? <span className="text-ink-2">Not signed in</span> : <Email>{by}</Email>;
+}
+
+const concerned = (event: AuditEvent) => <Email>{target(event)}</Email>;
+
+/** Where the request came from. An IPv6 address breaks only after a colon. */
+function address({ clientIp }: AuditEvent) {
+  if (clientIp === undefined) return <span className="text-ink-2">none</span>;
+  return clientIp.split(/(?<=:)/).map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));
+}
 
 export function AuditPage() {
-  // The filter is in the address, so it survives a reload and can be shared.
+  // The filters, the pages and the selected event are in the address, so they survive a reload and can be shared.
   const [params, setParams] = useSearchParams();
-  const chosen = Object.fromEntries(filterNames.map((name) => [name, params.get(name) ?? ""])) as Record<
-    (typeof filterNames)[number],
-    string
-  >;
+  const chosen = Object.fromEntries(filterNames.map((name) => [name, params.get(name) ?? ""])) as Chosen;
   const filter: AuditFilter = {
     ...(chosen.action !== "" && { action: chosen.action }),
     ...(chosen.actorUserId !== "" && { actorUserId: chosen.actorUserId }),
@@ -45,104 +53,254 @@ export function AuditPage() {
     ...(chosen.to !== "" && { to: startOfDay(chosen.to, 1) }),
   };
   const filtered = Object.keys(filter).length > 0;
-  const query = useList(useOrganizationKey("audit", filter), (cursor, signal) =>
-    listAuditEvents(filter, cursor, signal),
+  const id = params.get(selectedParam);
+  const list = useList(
+    useOrganizationKey("audit", filter),
+    (cursor, signal) => listAuditEvents(filter, cursor, signal),
+    id === null ? undefined : (event) => event.id === id,
   );
-  // A rejected filter is an error of the form and not of the list.
-  const rejected = query.error instanceof ApiError && query.error.code === "validation_failed" ? query.error : null;
+  const { rows, query } = list;
+  const refusal =
+    query.error instanceof ApiError && query.error.code === "validation_failed" ? query.error : undefined;
+
+  const at = refusal === undefined ? rows.findIndex((event) => event.id === id) : -1;
+  const selected = rows[at];
+  const notFound = id !== null && selected === undefined && query.data !== undefined && refusal === undefined && !list.seeking;
+  // The panel slides in for the person who opens it, but not when the address already has the event.
+  const [slide, setSlide] = useState(false);
+  const table = useRef<HTMLDivElement>(null);
+  const opener = (event: AuditEvent) => table.current?.querySelector<HTMLElement>(`[data-event="${event.id}"]`) ?? null;
+
+  // Choosing a filter is a step that Back undoes. The panel is none: opening, moving and closing it replace the entry
+  // of the history, or Back would go through every event that somebody has looked at.
+  const change = (edit: (next: URLSearchParams) => void, replace = false) => {
+    setParams(
+      (before) => {
+        edit(before);
+        return before;
+      },
+      { replace },
+    );
+  };
+  // Another filter is another list, which begins at its first page.
+  const restart = (next: URLSearchParams) => {
+    next.delete(pagesParam);
+    next.delete(selectedParam);
+  };
+  const clear = () => {
+    setParams({});
+  };
+  const select = (event: AuditEvent) => {
+    setSlide(true);
+    change((next) => {
+      next.set(selectedParam, event.id);
+    }, true);
+  };
+  const close = () => {
+    change((next) => {
+      next.delete(selectedParam);
+    }, true);
+  };
+  const step = (by: 1 | -1) => {
+    const next = selected === undefined ? undefined : rows[at + by];
+    if (next === undefined) return undefined;
+    return () => {
+      const button = opener(next);
+      // The focus goes along if it is in the list, or Enter would lead back to the event it was left on.
+      if (document.activeElement?.matches("[data-event]") === true) button?.focus({ preventScroll: true });
+      button?.closest("tr")?.scrollIntoView({ block: "nearest" });
+      select(next);
+    };
+  };
+  /** The panel follows; without it the focus goes from row to row. */
+  const move = (by: 1 | -1) => {
+    if (selected !== undefined) {
+      step(by)?.();
+      return;
+    }
+    const now = rows.findIndex((event) => opener(event) === document.activeElement);
+    const next = rows[now === -1 ? 0 : now + by];
+    if (next !== undefined) opener(next)?.focus();
+  };
+  useShortcut("j", "Next event", () => {
+    move(1);
+  });
+  useShortcut("k", "Previous event", () => {
+    move(-1);
+  });
+
+  const columns: Column<AuditEvent>[] = [
+    { header: "Time", record: "end", cell: (e) => <Time value={e.occurredAt} /> },
+    { header: "Person", wide: "email", record: "line", cell: person },
+    {
+      header: "Event",
+      wide: true,
+      record: "title",
+      cell: (e) => (
+        <>
+          <button
+            type="button"
+            data-event={e.id}
+            aria-expanded={e.id === selected?.id}
+            onClick={() => {
+              select(e);
+            }}
+            className="min-h-6 text-left font-medium hover:underline max-md:-my-2 max-md:min-h-11"
+          >
+            {actionLabels[e.action]}
+          </button>
+          {" "}
+          <span className="text-small text-ink-2 lg:ml-1">{summary(e)}</span>
+        </>
+      ),
+    },
+    { header: "Target", wide: "email", inPanel: true, record: "labelled", cell: concerned },
+    { header: "Address", wide: "address", inPanel: true, from: "xl", record: "none", cell: address },
+  ];
 
   return (
     <>
       <PageHeader
         title="Audit log"
-        description={`Sign-ins and administration of this organisation, the newest first. Nobody can change or delete entries here. Times are in your time zone (${timeZone}).`}
+        description="Every sign-in, and every change to people, keys and organisations, the newest first. Nobody can change or delete an entry here."
       />
-      <div className="grid gap-4">
-        <Form
-          // A new form for every address, so that it shows what is applied after going back too.
-          key={params.toString()}
-          label="Filter"
-          fields={filterNames}
-          error={rejected}
-          className="grid items-start gap-3 rounded border border-slate-300 bg-white p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_10rem_auto]"
-          onSubmit={(values) => {
-            setParams(Object.entries(values).filter(([, value]) => value !== ""));
-          }}
-        >
-          <SelectField
-            name="action"
-            label="Event"
-            defaultValue={chosen.action}
-            options={withChosen(chosen.action, [
-              { value: "", label: "All events" },
-              ...Object.entries(actionLabels).map(([value, label]) => ({ value, label })),
-            ])}
-          />
-          <PersonField chosen={chosen.actorUserId} />
-          <TextField name="from" label="From day" type="date" defaultValue={chosen.from} />
-          <TextField name="to" label="To day" type="date" defaultValue={chosen.to} />
-          <div className="flex gap-2 lg:mt-6">
-            <Button type="submit">Apply</Button>
-            {filtered && (
-              <Button
-                onClick={() => {
-                  setParams({});
-                }}
-              >
-                Clear
-              </Button>
-            )}
-          </div>
-        </Form>
-        {rejected === null && (
+      <AuditFilters
+        chosen={chosen}
+        onChange={(name: FilterName, value) => {
+          change((next) => {
+            restart(next);
+            if (value === "") next.delete(name);
+            else next.set(name, value);
+          });
+        }}
+        onClear={clear}
+      />
+      {notFound && (
+        <div className="mb-3">
+          <PartialNote
+            action={
+              <div className="flex flex-wrap gap-2">
+                {query.hasNextPage && (
+                  <Button pending={query.isFetching} pendingLabel="Looking…" onClick={list.showMore}>
+                    Look further back
+                  </Button>
+                )}
+                <Button
+                  onClick={() => {
+                    close();
+                    // The button is about to disappear.
+                    returnFocus(null);
+                  }}
+                >
+                  Remove it from the address
+                </Button>
+              </div>
+            }
+          >
+            <b>The event in this address is not among the events shown.</b>{" "}
+            {query.hasNextPage
+              ? "It may be older than these."
+              : filtered
+                ? "The filters may hide it."
+                : "This organisation has no such event."}
+          </PartialNote>
+        </div>
+      )}
+      <div ref={table} className="flex">
+        <div className={`min-w-0 flex-1 border-line ${selected === undefined ? "" : "2xl:border-r"}`}>
           <List
-            noun="audit events"
-            query={query}
+            nouns={["event", "events"]}
+            list={list}
             columns={columns}
             rowKey={(e) => e.id}
-            empty={<EmptyState title={filtered ? "No event matches the filter." : "There are no events yet."} />}
+            selection={{ selected: selected?.id ?? null, onSelect: select }}
+            refused={
+              refusal && (
+                <Refused title="These filters cannot be used" actions={<Button onClick={clear}>Clear filters</Button>}>
+                  {Object.entries(refusal.fields)
+                    .map(([name, message]) => problems[name] ?? message)
+                    .join(" ")}
+                </Refused>
+              )
+            }
+            empty={
+              filtered ? (
+                <NoMatch title="No event matches these filters" onClear={clear}>
+                  {describe(chosen)}
+                </NoMatch>
+              ) : (
+                <EmptyState Icon={RecordIcon} title="No events yet">
+                  Every sign-in and every change to people, keys and organisations will be listed here.
+                </EmptyState>
+              )
+            }
           />
+        </div>
+        {selected !== undefined && (
+          <SidePanel
+            label="Selected event"
+            noun="event"
+            slide={slide}
+            head={<Time value={selected.occurredAt} />}
+            onPrevious={step(-1)}
+            onNext={step(1)}
+            onClose={close}
+            opener={() => opener(selected)}
+          >
+            <EventDetails event={selected} />
+          </SidePanel>
         )}
       </div>
     </>
   );
 }
 
-function PersonField({ chosen }: { chosen: string }) {
-  const members = useQuery({
-    queryKey: useOrganizationKey("all-members"),
-    queryFn: ({ signal }) => listAllMembers(signal),
-  });
+function EventDetails({ event }: { event: AuditEvent }) {
   return (
-    <SelectField
-      // The options arrive later than the choice from the address, which must then be selected.
-      key={members.status}
-      name="actorUserId"
-      label="Caused by"
-      defaultValue={chosen}
-      options={withChosen(chosen, [
-        { value: "", label: "Anyone" },
-        ...(members.data ?? []).map((m) => ({ value: m.userId, label: `${m.displayName} (${m.email})` })),
-      ])}
-      hint={members.isError ? "The members could not be loaded." : undefined}
-    />
+    <>
+      <h2 className="mb-3">{actionLabels[event.action]}</h2>
+      <Facts>
+        <Fact label="Person">{person(event)}</Fact>
+        <Fact label="Target">{concerned(event)}</Fact>
+        {details(event).map(({ label, value }) => (
+          <Fact key={label} label={label}>
+            {value}
+          </Fact>
+        ))}
+        <Fact label="Address">{address(event)}</Fact>
+        {event.target !== undefined && (
+          <Fact label="Target ID">
+            <Digest label="target ID" value={event.target.id} />
+          </Fact>
+        )}
+        {event.requestId !== undefined && (
+          <Fact label="Request ID">
+            <Digest label="request ID" value={event.requestId} />
+            <span className="block text-small text-ink-2">The server log has the same ID.</span>
+          </Fact>
+        )}
+      </Facts>
+    </>
   );
 }
 
-/** Adds the value from the address if it is not an option, so that the form does not hide what is applied. */
-function withChosen(chosen: string, options: { value: string; label: string }[]) {
-  return options.some(({ value }) => value === chosen) ? options : [...options, { value: chosen, label: chosen }];
-}
+/** What the server refuses, in words about this page and not about its API. */
+const problems: Readonly<Record<string, string>> = {
+  action: "The address of this page names an event that does not exist.",
+  actorUserId: "The address of this page names a person that does not exist.",
+  from: "The first day is not a day that exists.",
+  to: "The last day is not a day that exists.",
+};
 
-function target({ target: concerned, details: { name } }: AuditEvent): string {
-  if (concerned === undefined) return "–";
-  if (concerned.type === "user") return concerned.email ?? concerned.id;
-  return name ?? (concerned.type === "organization" ? "This organisation" : concerned.id);
-}
-
-/** The details as the server recorded them. The name of the target is shown as such. */
-function details(event: AuditEvent): string {
-  const entries = Object.entries(event.details).filter(([key]) => key !== "name");
-  if (entries.length === 0) return "–";
-  return entries.map(([key, value]) => `${key}: ${key === "reason" ? value.replaceAll("_", " ") : value}`).join(", ");
+/** Which filters are on, in a sentence. */
+function describe({ action, actorUserId, from, to }: Chosen): string {
+  const labels: Readonly<Record<string, string>> = actionLabels;
+  const parts = [
+    action !== "" && `the event is ${labels[action] ?? action}`,
+    actorUserId !== "" && "one person is chosen",
+    from !== "" && `the first day is ${from}`,
+    to !== "" && `the last day is ${to}`,
+  ].filter((part) => part !== false);
+  const sentence = `${parts.slice(0, -1).join(", ")}${parts.length > 1 ? " and " : ""}${parts.at(-1) ?? ""}.`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }

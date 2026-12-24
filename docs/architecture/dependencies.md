@@ -51,23 +51,10 @@ and `web/pnpm-lock.yaml` pins everything they need. Licences were read with `pnp
 | `react-router` | 8.5.5 | MIT | Pages and their addresses |
 | `cookie-es` | 3.1.1 | MIT | Needed by react-router |
 | `@remix-run/route-pattern` | 0.22.1 | MIT | Needed by react-router |
-| `@radix-ui/react-dialog` | 1.3.6 | MIT | Dialogs: focus, Escape, hiding the page from screen readers |
-| `@radix-ui/react-dropdown-menu` | 2.3.1 | MIT | Menus: focus, arrow keys, position |
 | `tailwindcss` | 4.3.5 | MIT | Build tool; its base styles are part of the generated CSS |
 
-The two Radix packages need these. All are MIT except `tslib`, which is 0BSD (a licence
-without conditions). The rule above does not name it; ADR 0004 section 12 proposes an exception, which awaits the CTO.
-
-| Packages | Versions |
-|---|---|
-| `@radix-ui/react-arrow`, `-collection`, `-compose-refs`, `-context`, `-direction` | 1.1.21, 1.2.4, 1.1.7, 1.3.2, 1.2.2 |
-| `@radix-ui/react-dismissable-layer`, `-focus-guards`, `-focus-scope`, `-id`, `-menu` | 1.2.5, 1.2.2, 1.3.5, 1.1.7, 2.3.1 |
-| `@radix-ui/react-popper`, `-portal`, `-presence`, `-primitive`, `-roving-focus`, `-slot` | 1.5.1, 1.3.1, 1.1.15, 2.2.4, 1.2.6, 1.5.4 |
-| `@radix-ui/react-use-callback-ref`, `-use-controllable-state`, `-use-effect-event` | 1.1.7, 1.3.4, 0.0.7 |
-| `@radix-ui/react-use-is-hydrated`, `-use-layout-effect`, `-use-size`, `@radix-ui/utils` | 0.1.5, 1.1.6, 1.1.8, 0.0.6 |
-| `@floating-ui/core`, `dom`, `react-dom`, `utils` | 1.8.1, 1.8.1, 2.1.10, 0.2.13 |
-| `react-remove-scroll`, `react-remove-scroll-bar`, `react-style-singleton`, `get-nonce` | 2.7.2, 2.3.9, 2.2.3, 1.0.1 |
-| `use-callback-ref`, `use-sidecar`, `detect-node-es`, `tslib` | 1.3.3, 1.1.3, 1.1.0, 2.9.1 |
+Icons are drawings of this project (`web/src/ui/icons.tsx`) and fonts are those of the operating system, so neither
+brings a licence.
 
 ## Web build and test tools
 
@@ -121,9 +108,12 @@ product.
   typescript-eslint 8.77.0 only versions below 6.1.
 - **openapi-fetch** is the companion of openapi-typescript: it derives request and response types from the
   generated file, so no hand-written client can drift from the contract.
-- **Radix without its overlay and modal menus.** Both lock scrolling with `react-remove-scroll`, which adds a
-  `<style>` element. The Content-Security-Policy blocks that, and stays as it is. `web/src/ui` draws its own overlay and
-  locks scrolling with a rule in the stylesheet. The end-to-end journey fails on any violation of the policy.
+- **No component library.** Dialogs, menus and filters use `<dialog>`, the popover attribute and `<details>`
+  (ADR 0007). Radix was used in phase 1. It was removed because it adds `<style>` elements, which the
+  Content-Security-Policy blocks. The packages that it needed went with it, among them `tslib`, whose licence 0BSD
+  the rule above does not name. The end-to-end journey fails on any violation of the policy.
+- **The browsers that this needs.** The popover attribute works from Chrome and Edge 114, Safari 17 and Firefox 125;
+  Tailwind CSS 4 needs Chrome 111, Safari 16.4 and Firefox 128. Together: Chrome and Edge 114, Safari 17, Firefox 128.
 - **`ignore ./web/node_modules` in `go.mod`.** An npm package (`flatted`, needed by ESLint) contains Go code
   that `./...` would otherwise build and vet.
 

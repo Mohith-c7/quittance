@@ -1,0 +1,210 @@
+/*
+ * The chain of DESIGN.md, 6.1, and the slots of 6.7, which are drawn in the same way. Copied from the mockups. It is
+ * a stylesheet of its own because the bars are pseudo-elements that pass through two rings.
+ */
+
+/* ---------- row size: one drawing of 118 by 14 px ---------- */
+
+.chain-row {
+  width: 118px;
+  height: 14px;
+  overflow: visible;
+
+  & .ring {
+    fill: none;
+    stroke: var(--color-ink-2);
+    stroke-width: 2;
+  }
+  & .bar {
+    stroke: var(--color-ink-2);
+    stroke-width: 2;
+  }
+  & .todo {
+    fill: none;
+    stroke: var(--color-line-strong);
+    stroke-width: 1;
+    opacity: 0.75;
+  }
+  & .exposed {
+    fill: var(--color-exposed);
+    stroke: var(--color-exposed);
+    stroke-width: 2;
+  }
+  & .proven {
+    fill: var(--color-proven);
+    stroke: var(--color-proven);
+    stroke-width: 2;
+  }
+  & .unsure {
+    fill: none;
+    stroke: var(--color-unsure);
+    stroke-width: 2;
+    stroke-dasharray: 3 2.2;
+  }
+  & .dot,
+  & .half {
+    fill: var(--color-ink-2);
+  }
+}
+
+.chain-pip {
+  fill: var(--color-clear);
+}
+.chain-pip-open {
+  fill: none;
+  stroke: var(--color-line-strong);
+  stroke-width: 1;
+}
+
+/* ---------- page size ---------- */
+
+.chain,
+.slots {
+  --behind: var(--color-surface);
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+}
+
+.chain {
+  --behind: var(--color-sunken);
+
+  & > li {
+    padding-right: 18px;
+  }
+}
+
+.link-drawing {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin-bottom: 9px;
+
+  & > span {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 60px;
+    height: 34px;
+    border: 3px solid var(--color-ink);
+    border-radius: 17px;
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+
+  /* The link seen from its edge: a bar that passes through both rings, only where both hold. */
+  &[data-joined]::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    left: 47px;
+    right: -31px;
+    box-sizing: content-box;
+    height: 5px;
+    border: 1px solid var(--behind);
+    border-radius: 3px;
+    background: var(--color-ink);
+  }
+  &[data-open]::before {
+    content: "";
+    position: absolute;
+    left: 66px;
+    right: -12px;
+    border-top: 2px dashed var(--color-line-strong);
+    opacity: 0.7;
+  }
+
+  &[data-ring="exposed"] > span {
+    border-color: var(--color-exposed);
+    background: var(--color-exposed-soft);
+    color: var(--color-exposed);
+  }
+  &[data-ring="clear"] > span {
+    border-color: var(--color-clear);
+    background: var(--color-clear-soft);
+    color: var(--color-clear);
+  }
+  &[data-ring="proven"] > span {
+    border-color: var(--color-proven);
+    background: var(--color-proven-soft);
+    color: var(--color-proven);
+  }
+  &[data-ring="unsure"] > span {
+    border-style: dashed;
+    border-color: var(--color-unsure);
+    background: var(--color-unsure-soft);
+    color: var(--color-unsure);
+  }
+  &[data-ring="todo"] > span {
+    border-width: 2px;
+    border-color: var(--color-line-strong);
+    color: var(--color-ink-3);
+  }
+}
+
+.slots .link-drawing {
+  height: 30px;
+  margin-bottom: 6px;
+
+  & > span {
+    width: 52px;
+    height: 30px;
+  }
+  &[data-joined]::after {
+    left: 40px;
+    right: -11px;
+  }
+  &[data-open]::before {
+    left: 57px;
+    right: 5px;
+  }
+}
+
+/* On a phone the chain runs down the page. */
+@media (width < 48rem) {
+  .chain {
+    grid-template-columns: minmax(0, 1fr);
+
+    & > li {
+      display: grid;
+      grid-template-columns: 60px minmax(0, 1fr);
+      column-gap: 14px;
+      padding: 0 0 18px;
+    }
+    & > li:last-child {
+      padding-bottom: 0;
+    }
+
+    & .link-drawing {
+      align-items: flex-start;
+      height: auto;
+      margin: 0;
+
+      &[data-joined]::after {
+        left: 27px;
+        right: auto;
+        top: 26px;
+        bottom: -26px;
+        width: 5px;
+        height: auto;
+      }
+      &[data-open]::before {
+        left: 30px;
+        right: auto;
+        top: 40px;
+        bottom: -12px;
+        border-top: 0;
+        border-left: 2px dashed var(--color-line-strong);
+      }
+    }
+  }
+}
+
+/* Backgrounds are lost there, and with them the bar. */
+@media (forced-colors: active) {
+  .link-drawing[data-joined]::after {
+    forced-color-adjust: none;
+  }
+}

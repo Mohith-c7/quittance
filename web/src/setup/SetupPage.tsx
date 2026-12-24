@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 
-import { completeSetup } from "../api/client";
+import { completeSetup, signIn, type Session, type SetupRequest } from "../api/client";
 import { hasCode } from "../api/errors";
 import { GuestLayout } from "../app/GuestLayout";
-import { setupKey, type SetupState } from "../app/guards";
-import { Button } from "../ui/Button";
-import { Form, TextField } from "../ui/Form";
+import { setupKey, useSetupState, type SetupState } from "../app/guards";
 import { slugFrom, slugHint } from "../organizations/slug";
+import { startSession } from "../session/session";
+import { Button, ButtonLink } from "../ui/Button";
+import { Actions, Form, TextField } from "../ui/Form";
 
 const fields = [
   "setupToken",
@@ -19,32 +21,58 @@ const fields = [
   "repeatedPassword",
 ] as const;
 
-export function SetupPage() {
+export default function SetupPage() {
+  const { data } = useSetupState();
+  return data?.setupNeeded === false ? <SetupClosed /> : <SetupForm />;
+}
+
+function SetupClosed() {
+  return (
+    <GuestLayout title="Quittance is set up" description="Setup works once, so this page is closed for good.">
+      <ButtonLink to="/sign-in" variant="primary">
+        Go to sign-in
+      </ButtonLink>
+    </GuestLayout>
+  );
+}
+
+/** Sets up the installation and signs its first admin in, or returns null if only the second did not work. */
+async function setUp(request: SetupRequest): Promise<Session | null> {
+  await completeSetup(request);
+  const { email, password } = request;
+  // The installation is there whatever happens now, and the person can still sign in by hand.
+  return signIn({ email, password }).catch(() => null);
+}
+
+function SetupForm() {
   const client = useQueryClient();
+  const navigate = useNavigate();
   const [slug, setSlug] = useState({ value: "", edited: false });
-  // The guard of this page then goes to the sign-in page.
-  const closeSetup = (by?: { email: string }) => {
-    client.setQueryData<SetupState>(setupKey, { setupNeeded: false, ...by });
-  };
   const setup = useMutation({
-    mutationFn: completeSetup,
-    onSuccess: (_, { email }) => {
-      closeSetup({ email });
+    mutationFn: setUp,
+    onSuccess: async (session, { email }) => {
+      // The guard of this page then goes to the start page.
+      if (session !== null) await startSession(client, session);
+      // The sign-in page takes the address as a sign that setup has just happened and signing in did not work.
+      client.setQueryData<SetupState>(setupKey, { setupNeeded: false, ...(session === null && { email }) });
+      if (session === null) await navigate("/sign-in", { replace: true });
     },
     onError: (error) => {
-      if (hasCode(error, "setup_already_completed")) closeSetup();
+      if (hasCode(error, "setup_already_completed")) client.setQueryData<SetupState>(setupKey, { setupNeeded: false });
     },
   });
 
   return (
     <GuestLayout
       title="Set up Quittance"
-      description="This creates the first organisation and its admin, who is also the operator of this installation. It works once."
+      description="This creates your organisation and its first admin, who also operates this installation. This page closes for good after setup."
     >
       <Form
         fields={fields}
         error={setup.error}
-        errorFields={{ setup_token_invalid: { field: "setupToken" } }}
+        errorFields={{
+          setup_token_invalid: { field: "setupToken", message: "The setup token is not right. Copy it from the server log." },
+        }}
         validate={({ password, repeatedPassword }) =>
           password === repeatedPassword ? {} : { repeatedPassword: "The passwords are not the same." }
         }
@@ -55,7 +83,7 @@ export function SetupPage() {
         <TextField
           name="setupToken"
           label="Setup token"
-          hint="The server writes it to its log when it starts, unless the operator chose one."
+          hint="It is in the server log, unless the operator has chosen one."
           autoComplete="off"
           spellCheck={false}
           required
@@ -82,7 +110,7 @@ export function SetupPage() {
           }}
         />
         <TextField name="displayName" label="Your name" autoComplete="name" required />
-        <TextField name="email" label="Email address" type="email" autoComplete="username" required />
+        <TextField name="email" label="Email" type="email" autoComplete="username" required />
         <TextField
           name="password"
           label="Password"
@@ -98,9 +126,11 @@ export function SetupPage() {
           autoComplete="new-password"
           required
         />
-        <Button type="submit" variant="primary" pending={setup.isPending}>
-          {setup.isPending ? "Setting up…" : "Set up"}
-        </Button>
+        <Actions>
+          <Button type="submit" variant="primary" pending={setup.isPending} pendingLabel="Setting up…">
+            Set up and sign in
+          </Button>
+        </Actions>
       </Form>
     </GuestLayout>
   );
