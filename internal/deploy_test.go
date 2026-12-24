@@ -7,10 +7,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
 // These tests check the container files without a Docker engine. The running stack is tested by
@@ -38,30 +39,6 @@ func envWithout(prefixes ...string) []string {
 	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(kv, p) })
 	})
-}
-
-func bashPath(t *testing.T) string {
-	t.Helper()
-	bash, err := exec.LookPath("bash")
-	if runtime.GOOS == "windows" && (err != nil || strings.Contains(strings.ToLower(bash), "system32")) {
-		// That one belongs to WSL. Git for Windows brings its own.
-		bash = `C:\Program Files\Git\usr\bin\bash.exe`
-		_, err = os.Stat(bash)
-	}
-	if err != nil {
-		t.Fatalf("these tests need bash: %v", err)
-	}
-	return bash
-}
-
-// fakeProgram writes a shell script and returns a PATH on which it hides the real program.
-func fakeProgram(t *testing.T, name, script string) string {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return "PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 
 type composeService struct {
@@ -198,6 +175,95 @@ func TestComposeGivesEachServiceOnlyItsCredentials(t *testing.T) {
 		variable := map[string]string{"migrate": "QUITTANCE_MIGRATE_DATABASE_URL", "server": "QUITTANCE_DATABASE_URL"}[service]
 		if url := services[service].Environment[variable]; !strings.HasPrefix(url, prefix) {
 			t.Errorf("%s: %s does not use the role in %s", service, variable, prefix)
+		}
+	}
+}
+
+// serverSettings are the variables of the server that deploy/.env can set, with a valid value for each.
+var serverSettings = map[string]string{
+	"QUITTANCE_LOG_LEVEL":                "warn",
+	"QUITTANCE_SETUP_TOKEN":              "canary-setup-token-0123456789abcdefgh",
+	"QUITTANCE_TRUSTED_PROXIES":          "172.18.0.1,10.0.0.0/8",
+	"QUITTANCE_SESSION_IDLE_TIMEOUT":     "10m",
+	"QUITTANCE_SESSION_ABSOLUTE_TIMEOUT": "8h",
+}
+
+func TestComposePassesTheSettingsOfTheServer(t *testing.T) {
+	var settings strings.Builder
+	for name, value := range serverSettings {
+		settings.WriteString(name + "=" + value + "\n")
+	}
+	var file struct {
+		Services map[string]composeService `json:"services"`
+	}
+	if err := json.Unmarshal(composeConfig(t, settings.String()), &file); err != nil {
+		t.Fatal(err)
+	}
+	defaults, _ := loadCompose(t)
+	for name, value := range serverSettings {
+		if got := file.Services["server"].Environment[name]; got != value {
+			t.Errorf("%s = %q reaches the server as %q", name, value, got)
+		}
+		// Empty lets the server use its own default.
+		if got, passed := defaults["server"].Environment[name]; !passed || (got != "" && name != "QUITTANCE_LOG_LEVEL") {
+			t.Errorf("%s: without a setting the server gets %q", name, got)
+		}
+	}
+	for name, s := range file.Services {
+		if _, has := s.Environment["QUITTANCE_SETUP_TOKEN"]; has != (name == "server") {
+			t.Errorf("%s: has the setup token = %v", name, has)
+		}
+	}
+}
+
+// Nobody looks for a setting in compose.yaml, and the server's own documentation must know it too.
+func TestDeployEnvExampleDocumentsEverySetting(t *testing.T) {
+	documented := func(file string) map[string]bool {
+		names := map[string]bool{}
+		for _, m := range regexp.MustCompile(`(?m)^(?:# )?([A-Z_]+)=`).FindAllStringSubmatch(readFile(t, file), -1) {
+			names[m[1]] = true
+		}
+		return names
+	}
+	used := map[string]bool{"COMPOSE_PROJECT_NAME": true} // Compose itself reads this one.
+	for _, m := range regexp.MustCompile(`\$\{([A-Z_]+)`).FindAllStringSubmatch(readFile(t, "../deploy/compose.yaml"), -1) {
+		used[m[1]] = true
+	}
+	if got := documented("../deploy/.env.example"); !maps.Equal(got, used) {
+		t.Errorf("deploy/.env.example has %q, compose.yaml uses %q", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(used)))
+	}
+	server := documented("../.env.example")
+	for name := range serverSettings {
+		if !server[name] {
+			t.Errorf(".env.example does not document %s", name)
+		}
+	}
+}
+
+// An operator copies these commands, so they must be the ones that the workflow proves.
+func TestGuideGivesTheCommandsThatTheWorkflowRuns(t *testing.T) {
+	const (
+		guide, runbook   = "../docs/deployment/self-hosting.md", "../docs/operations/runbook.md"
+		example          = "../deploy/.env.example"
+		workflow, script = "../.github/workflows/container.yml", "../scripts/stack-journey.sh"
+	)
+	for _, tt := range []struct {
+		command string
+		files   []string
+	}{
+		{"docker network inspect quittance_web --format '{{(index .IPAM.Config 0).Gateway}}'", []string{guide, example, workflow}},
+		{"server /quittance reset-password ", []string{guide, runbook, script}},
+		{"--no-log-prefix server | ", []string{guide, script}},
+	} {
+		for _, file := range tt.files {
+			if !strings.Contains(readFile(t, file), tt.command) {
+				t.Errorf("%s does not contain %q", file, tt.command)
+			}
+		}
+	}
+	for name := range serverSettings {
+		if !strings.Contains(readFile(t, guide), "\n| `"+name+"` |") {
+			t.Errorf("%s has no row for %s", guide, name)
 		}
 	}
 }
@@ -345,9 +411,9 @@ func workflowStep(t *testing.T, name string) string {
 func TestWorkflowStepAcceptsAnyMissingPassword(t *testing.T) {
 	step := workflowStep(t, "The stack does not start without passwords")
 	run := func(t *testing.T, fake string) ([]byte, error) {
-		cmd := exec.Command(bashPath(t), "-eo", "pipefail", "-c", step)
+		cmd := exec.Command(testutil.BashPath(t), "-eo", "pipefail", "-c", step)
 		cmd.Dir = t.TempDir()
-		cmd.Env = append(envWithout("QUITTANCE_", "PATH=", "Path="), fakeProgram(t, "docker", fake))
+		cmd.Env = append(envWithout("QUITTANCE_", "PATH=", "Path="), testutil.FakeProgram(t, "docker", fake))
 		return cmd.CombinedOutput()
 	}
 	for i, first := range deployPasswords {
@@ -380,12 +446,15 @@ done
 }
 
 // runWorkflowStep runs a step of the container workflow with a shell script in the place of docker. Requests to
-// the server succeed.
+// the server succeed. The script of the journey prints $BEFORE, or $AFTER once a trusted proxy is configured.
 func runWorkflowStep(t *testing.T, name, docker string, env ...string) (string, error) {
 	t.Helper()
-	cmd := exec.Command(bashPath(t), "-eo", "pipefail", "-c", "curl() { :; }\n"+workflowStep(t, name))
+	const fakes = `curl() { :; }
+bash() { if grep -qs TRUSTED_PROXIES= .env; then echo "${AFTER}"; else echo "${BEFORE}"; fi; }
+`
+	cmd := exec.Command(testutil.BashPath(t), "-eo", "pipefail", "-c", fakes+workflowStep(t, name))
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(envWithout("QUITTANCE_", "PATH=", "Path="), fakeProgram(t, "docker", docker),
+	cmd.Env = append(envWithout("QUITTANCE_", "PATH=", "Path="), testutil.FakeProgram(t, "docker", docker),
 		"RUNNER_TEMP=.", "IMAGE=quittance:local", "BASE_URL=http://server.invalid")
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
@@ -463,13 +532,62 @@ esac
 	}
 }
 
+// The order matters: only a restart after the setup shows that data survives, and only a restore after it that a
+// backup contains the accounts.
+func TestContainerWorkflowUsesTheInstallation(t *testing.T) {
+	workflow := readFile(t, "../.github/workflows/container.yml")
+	position := 0
+	for _, want := range []string{
+		"docker compose up --detach",
+		"stack-journey.sh first-run",
+		"stack-journey.sh client-address 203.0.113.7",
+		"docker compose restart database server\n",
+		"stack-journey.sh again",
+		"docker compose down\n",
+		"docker compose up --detach",
+		"stack-journey.sh again",
+		"stack-journey.sh reset-password",
+		"pg_dump",
+		"pg_restore",
+		"stack-journey.sh again",
+	} {
+		i := strings.Index(workflow[position:], want)
+		if i < 0 {
+			t.Fatalf("the workflow does not run %q after\n%s", want, workflow[:position])
+		}
+		position += i + len(want)
+	}
+}
+
+func TestWorkflowStepComparesTheClientAddress(t *testing.T) {
+	const docker = `case "$1" in network) echo 172.18.0.1 ;; esac
+`
+	for _, tt := range []struct {
+		name, before, after string
+		ok                  bool
+	}{
+		{"as documented", "172.18.0.1", "203.0.113.7", true},
+		{"header believed from anyone", "203.0.113.7", "203.0.113.7", false},
+		{"header never believed", "172.18.0.1", "172.18.0.1", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// "bash" stands for the script of the journey, which TestStackJourney in cmd/quittance tests.
+			out, err := runWorkflowStep(t, "The server believes X-Forwarded-For from the configured proxy only",
+				docker, "BEFORE="+tt.before, "AFTER="+tt.after)
+			if (err == nil) != tt.ok {
+				t.Errorf("err = %v, want success = %v\n%s", err, tt.ok, out)
+			}
+		})
+	}
+}
+
 // The lint script reads these files, so a change to one of them must start the workflow that runs it.
 func TestContainerWorkflowRunsWhenLintedFilesChange(t *testing.T) {
 	_, paths, _ := strings.Cut(readFile(t, "../.github/workflows/container.yml"), "paths: &paths\n")
 	paths, _, _ = strings.Cut(paths, "  push:\n")
 	for _, path := range []string{
 		"Dockerfile", ".dockerignore", "deploy/**", "internal/**", "go.mod",
-		"scripts/lint-deploy.sh", "scripts/env.sh", ".github/workflows/**",
+		"scripts/lint-deploy.sh", "scripts/env.sh", "scripts/stack-journey.sh", ".github/workflows/**",
 	} {
 		if !strings.Contains(paths, "      - "+path+"\n") {
 			t.Errorf("a change to %s does not start the workflow", path)
@@ -515,9 +633,9 @@ func TestBootstrapValidatesPasswordsBeforeConnecting(t *testing.T) {
 		{name: "trailing newline", owner: "a", app: "canary\n", want: "APP_PASSWORD"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(bashPath(t), "../deploy/bootstrap-roles.sh")
+			cmd := exec.Command(testutil.BashPath(t), "../deploy/bootstrap-roles.sh")
 			cmd.Env = append(envWithout("PATH=", "Path=", "PGPASSWORD=", "OWNER_PASSWORD=", "APP_PASSWORD="),
-				fakeProgram(t, "psql", "echo connected \"$@\"\ncat > /dev/null\n"),
+				testutil.FakeProgram(t, "psql", "echo connected \"$@\"\ncat > /dev/null\n"),
 				"PGPASSWORD="+tt.superuser, "OWNER_PASSWORD="+tt.owner, "APP_PASSWORD="+tt.app)
 			b, err := cmd.CombinedOutput()
 			out := string(b)
@@ -533,8 +651,8 @@ func TestBootstrapValidatesPasswordsBeforeConnecting(t *testing.T) {
 }
 
 func TestBootstrapReportsFailureOfPsql(t *testing.T) {
-	cmd := exec.Command(bashPath(t), "../deploy/bootstrap-roles.sh")
-	cmd.Env = append(envWithout("PATH=", "Path="), fakeProgram(t, "psql", "exit 3\n"), "OWNER_PASSWORD=a", "APP_PASSWORD=b")
+	cmd := exec.Command(testutil.BashPath(t), "../deploy/bootstrap-roles.sh")
+	cmd.Env = append(envWithout("PATH=", "Path="), testutil.FakeProgram(t, "psql", "exit 3\n"), "OWNER_PASSWORD=a", "APP_PASSWORD=b")
 	if out, err := cmd.CombinedOutput(); err == nil || strings.Contains(string(out), "ready") {
 		t.Errorf("err = %v, output = %q; a failed psql must stop the start of the stack", err, out)
 	}

@@ -1,7 +1,7 @@
 # Dependencies
 
-Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0. Prefer the standard library. Add a
-row here in the same change that adds a module. Every licence below was read from the licence file of the
+Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD or MPL-2.0. Prefer the standard library. Add
+a row here in the same change that adds a module. Every licence below was read from the licence file of the
 exact module version on 2026-12-24.
 
 Toolchain: Go 1.27.5. UUIDs come from the standard library package `uuid`.
@@ -55,8 +55,8 @@ and `web/pnpm-lock.yaml` pins everything they need. Licences were read with `pnp
 | `@radix-ui/react-dropdown-menu` | 2.3.1 | MIT | Menus: focus, arrow keys, position |
 | `tailwindcss` | 4.3.5 | MIT | Build tool; its base styles are part of the generated CSS |
 
-The two Radix packages need these. All are MIT except `tslib`, which is 0BSD (a licence
-without conditions). The rule above does not name it; ADR 0004 section 12 proposes an exception, which awaits the CTO.
+The two Radix packages need these. All are MIT except `tslib`, which is 0BSD (ISC without its only
+condition; ADR 0004 section 12).
 
 | Packages | Versions |
 |---|---|

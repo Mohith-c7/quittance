@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 4 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`) and phase 1 changes (`docs/decisions/0004-phase-1-architecture-changes.md`).
+Revision 4 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`) and phase 1 changes (`docs/decisions/0004-phase-1-architecture-changes.md`, ADR 0004, accepted at the phase 1 gate).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -50,8 +50,9 @@ tag, so the production binary does not contain the embedded-database code.
 | Web tests | Vitest + Testing Library; Playwright for the end-to-end journey | |
 | CI | GitHub Actions with a `postgres:16` service container | |
 
-Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0 (unmodified), with the
-licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the standard library.
+Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD (ISC without its only condition) or MPL-2.0
+(unmodified), with the licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the
+standard library.
 
 ## 3. Repository layout and dependency direction
 
@@ -296,8 +297,10 @@ The private ledger key and connector secrets are encrypted with AES-256-GCM unde
   everything below `/healthz` and `/readyz`). As a pattern on `/` it would match every method and turn a 405
   into the web page.
 - Sessions: 256-bit random tokens; cookie `__Host-quittance_session` (`HttpOnly`, `Secure`, `SameSite=Lax`,
-  no `Domain`); new token at sign-in; idle and absolute timeouts; all sessions revoked on password or role
-  change. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
+  no `Domain`); new token at sign-in; idle and absolute timeouts. A password change or reset, and
+  `users.disabled_at`, end all sessions of the person. A change of role, or disabling a membership, ends only the
+  sessions whose active organisation is the one in which the admin acted; sessions active in another continue. Role and
+  membership are read anew on every request. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
   and state-changing requests must also be same-origin (`Origin` / `Sec-Fetch-Site`). In development the cookie
   is `quittance_session` without `Secure`, so that `http://localhost` works.
 - API keys: 256-bit random, `Authorization: Bearer`, exempt from CSRF, never combined with cookies. The

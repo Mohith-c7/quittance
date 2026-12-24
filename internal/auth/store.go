@@ -270,6 +270,15 @@ func deleteSessionsOf(ctx context.Context, tx store.Tx, userID uuid.UUID) (bool,
 	return tag.RowsAffected() > 0, nil
 }
 
+// deleteSessionsIn reports whether the user had any that are active in the organisation.
+func deleteSessionsIn(ctx context.Context, tx store.Tx, orgID, userID uuid.UUID) (bool, error) {
+	tag, err := tx.Exec(ctx, `delete from public.sessions where user_id = $1 and active_org_id = $2`, userID, orgID)
+	if err != nil {
+		return false, fmt.Errorf("revoke sessions in the organisation: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // deleteStaleSessions removes sessions of any user that have reached their end, and the one with this token.
 func deleteStaleSessions(ctx context.Context, tx store.Tx, now time.Time, tokenHash []byte) error {
 	if _, err := tx.Exec(ctx, `delete from public.sessions where expires_at <= $1 or token_hash = $2`, now, tokenHash); err != nil {

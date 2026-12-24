@@ -210,7 +210,7 @@ export interface paths {
         head?: never;
         /**
          * Change the role of a member, disable or enable them
-         * @description A new role and disabling end all sessions of the person, but API keys that they created keep working: `activeApiKeys` says how many. The membership is disabled, not the account: the person keeps access to other organisations. The last active admin can be neither demoted nor disabled (`409` `last_admin`). Needs `member.manage`.
+         * @description A new role and disabling end the sessions of the person that are active in this organisation; those in another organisation continue. API keys that they created keep working: `activeApiKeys` says how many. The membership is disabled, not the account: the person keeps access to other organisations. The last active admin can be neither demoted nor disabled (`409` `last_admin`). Needs `member.manage`.
          */
         patch: operations["updateMember"];
         trace?: never;

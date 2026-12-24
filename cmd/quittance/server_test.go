@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -19,7 +20,15 @@ import (
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
-func TestMain(m *testing.M) { testutil.Main(m) }
+// asCommandVar makes the test binary behave as the quittance command, for scripts that run it.
+const asCommandVar = "QUITTANCE_TEST_AS_COMMAND"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(asCommandVar) != "" {
+		main()
+	}
+	testutil.Main(m)
+}
 
 // syncBuffer is a log destination that can be read while the server writes to it.
 type syncBuffer struct {

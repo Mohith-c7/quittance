@@ -46,8 +46,8 @@ Independent roles never review their own work and never approve by default.
   a test to make something pass.
 - **Tests:** never delete or weaken a failing test. Fix the cause. A flaky test is a bug to investigate.
 - **Scope:** build what the current phase specifies. Do not add features, dependencies or abstractions it
-  does not need. Runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0 and recorded in
-  `docs/architecture/dependencies.md`.
+  does not need. Runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD or MPL-2.0 and recorded
+  in `docs/architecture/dependencies.md`.
 
 ## Engineering conventions
 
@@ -71,8 +71,10 @@ See section 3 of `ARCHITECTURE.md`.
 The development machine is a 16 GB Windows laptop with a nearly full C: drive and no Docker daemon.
 
 - Source `scripts/env.sh` before Go or pnpm commands; it points caches at the D: drive.
-- `scripts/check.sh` runs the full local gate. Run heavy commands one at a time, never in parallel.
+- `scripts/check.sh` runs the full local gate. Run heavy commands one at a time, never in parallel. The gate itself runs
+  three lanes at once if at least 3 GiB of memory are free, so run nothing beside it. `CHECK_SEQUENTIAL=1` turns that off.
 - Integration tests need the embedded PostgreSQL; run them with `-p 1`.
+- With the `dev` build tag the gate runs only the tests that the tag adds or can break; CI runs all of them.
 - Set timeouts on anything that could hang. Do not start load tests or long-running servers and leave them.
 
 ## Git conventions

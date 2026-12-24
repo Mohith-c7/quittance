@@ -186,6 +186,8 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		WriteRateLimited(w, r, limited.retryAfter)
 	case errors.Is(err, errWrongPassword):
 		httpx.WriteProblem(w, r, http.StatusForbidden, CodeCurrentPasswordWrong, "The current password is wrong.")
+	case errors.Is(err, errUnauthenticated):
+		writeUnauthorized(w, r, CodeUnauthenticated, "Valid credentials are required.")
 	case err != nil:
 		httpx.ServerError(w, r, s.logger, err)
 	default:
