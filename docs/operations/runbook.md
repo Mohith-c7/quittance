@@ -1,0 +1,136 @@
+# Operations runbook
+
+For the person who runs an installation. Installing, upgrading, backup and restore are in
+`docs/deployment/self-hosting.md`; the database roles are in `docs/deployment/database.md`.
+
+**How this was verified.** The responses, log lines and error messages below were produced on 2026-12-24 with a
+production binary on Windows and PostgreSQL 16.15, unless a line says otherwise; the text that the operating
+system adds to connection errors differs on Linux. The `docker compose` commands had not been run when this was
+written, because the development machine has no Docker engine; `.github/workflows/container.yml` runs the stack.
+
+**Not yet built:** metrics, tracing, alerts, scheduled backups, and everything about users, checks, vantage
+points and the ledger. The health endpoints and the log are the only sources of information.
+
+`docker compose` commands are run in the `deploy` directory.
+
+## Health endpoints
+
+Neither needs authentication.
+
+| Endpoint | Question | Use it for |
+|---|---|---|
+| `GET /healthz` | Is the process alive? Checks nothing else | Deciding whether to restart the server |
+| `GET /readyz` | Can it serve requests? | Load balancers, alerts, checking an upgrade |
+
+`/healthz` answers `200 {"status":"ok"}`. No answer means that the process is not running, hangs, or cannot be
+reached. It stays `200` while the database is down, on purpose: a restart would not help.
+
+`/readyz` answers `200` with `{"status":"ready","checks":{"database":"ok","migrations":"ok","role":"ok"}}`, or
+`503` with `"status":"not_ready"`. The checks run in this order and stop at the first failure; the rest are
+`not_checked`. They have 3 seconds in total. The reason is not in the response but in the log, in a record
+`readiness check failed` with `check` and `error`.
+
+| Failed check | Meaning | What to do |
+|---|---|---|
+| `database` | PostgreSQL does not answer, or refuses the connection | Is PostgreSQL running and reachable? Has the password changed? The server recovers by itself when the database is back |
+| `migrations` | The schema is not the one this version expects | `N migrations have not been applied` or `relation "public.schema_migrations" does not exist`: run `quittance migrate`. `which this version of quittance does not know`: the database belongs to a newer version; run that one or restore a backup. `was changed after it was applied`: the binary is not from the same history as the database; do not edit `schema_migrations`, find the right binary |
+| `role` | The database role became too powerful after the server started | Undo the change to the role: see "The server refuses to start" below. Until then tenant isolation may not hold |
+
+In the compose stack, `docker compose ps` shows the result of `/readyz` as the health of `server-health`. Docker
+does not restart anything because of it. The restart policy restarts a server that *exits*.
+
+## Logs
+
+One JSON object per line on standard output: `docker compose logs server`, or `journalctl -u quittance`. Every
+record has `time`, `level` (`DEBUG`, `INFO`, `WARN`, `ERROR`) and `msg`. A command that fails also prints one line of
+plain text, `quittance <command>: <reason>`, on standard error, so a log parser must tolerate it. The exit code is
+1 for a failure and 2 for wrong usage.
+
+Each request gives a record `http request`:
+
+```json
+{"time":"2026-12-24T07:31:55.24+05:30","level":"INFO","msg":"http request","request_id":"01a2a5c8-9328-73d5-ae42-b9fe91e1a992","method":"GET","path":"/healthz","route":"GET /healthz","status":200,"bytes":16,"duration_ms":0,"remote_addr":"127.0.0.1:54092"}
+```
+
+- `request_id` is also in the response header `X-Request-ID`. Ask users for it: it finds the records of their
+  request. An id sent by the client is ignored.
+- `remote_addr` is the peer, so behind a reverse proxy it is the proxy.
+- Query strings, headers, bodies, passwords and connection URLs are not logged. A failed connection names the
+  database role, the host and the database. Paths and addresses can still be personal data.
+
+Worth an alert: `readiness check failed`, `panic in http handler` (a defect: report it with its `stack`), and any
+start-up failure. `QUITTANCE_LOG_LEVEL` sets the level; `warn` hides the request records. The compose file keeps at
+most five files of 10 MB for the server and for the database. Send logs elsewhere if you need them longer.
+
+## Start, stop, restart
+
+```sh
+docker compose up --detach        # start, or apply changed settings
+docker compose restart server
+docker compose stop               # stop everything, keep the data
+```
+
+On SIGTERM or Ctrl+C the server logs `shutting down`, accepts no new connections, lets running requests finish for
+up to 20 seconds, logs `server stopped` and exits with 0. If requests are still running after that it cuts them off
+and exits with 1. A supervisor must therefore wait longer than 20 seconds before it kills the process; the compose
+file and the example systemd unit wait 30. (Read from the code and covered by the Go tests of `cmd/quittance`;
+CI checks the stop of the container.) There are no background jobs yet that a stop could interrupt.
+
+After the host restarts, the server may start before PostgreSQL. It then exits after a failed connection and the
+restart policy tries again until the database answers.
+
+## Common failures
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Compose: `required variable ... is missing a value` | `deploy/.env` is missing or incomplete, or the command was run in another directory. `down` and `ps` need the file too | Fill in the file; run the command in `deploy` |
+| `bootstrap: OWNER_PASSWORD is empty or has characters other than ...` | A password cannot be put into a URL as it is | Use `openssl rand -hex 32` |
+| `bootstrap: the owner and the runtime role must not have the same password` | The same value twice in `deploy/.env` | Use two values |
+| `bootstrap: the superuser must not have the same password as the owner or the runtime role` | The superuser password is used twice in `deploy/.env` | Change the owner or runtime password. To change the superuser's, see "Change a password" |
+| `bootstrap` cannot read `/bootstrap-roles.sh` (expected, not reproduced) | The source was cloned with a strict umask and the container user may not read the file | `chmod 644 deploy/bootstrap-roles.sh` |
+| `bootstrap`: password authentication failed for user "postgres" | `QUITTANCE_DB_SUPERUSER_PASSWORD` was changed after the database was created | Put the old value back, or change the role as described below |
+| `role quittance_runtime does not exist` during `migrate` | The roles were not created | `docs/deployment/database.md`, step 1 |
+| `QUITTANCE_DATABASE_URL is required`, or the same for `QUITTANCE_MIGRATE_DATABASE_URL` | The variable did not reach the process | Check the environment file of the service |
+| `reach database: failed to connect ...` and exit | The database is down, or the host, port or network is wrong | Start or fix it; the process manager restarts the server |
+| `password authentication failed for user "quittance_app"` | The password in the URL is not the one in the database | Set it again: next section |
+| `listen: listen tcp ...: bind: ...` | Another process uses the port | Free it, or change `QUITTANCE_LISTEN_ADDR`; in the stack `QUITTANCE_HTTP_PORT` |
+| Warning `not ready to serve` at start, and `/readyz` is 503 | Migrations are missing | `quittance migrate`; no restart is needed |
+| Warning `the connection to the database can be unencrypted` | `sslmode` allows plain text to another host | Expected in the compose stack. Otherwise set `sslmode=verify-full` |
+| `/` answers 503 while `/readyz` is 200 | The binary was compiled without the web application | Build `web/` before the binary |
+
+### The server refuses to start
+
+```
+quittance server: refusing to start: database role "quittance_owner" must not be used by the server: it owns or can assume ownership of tables in the application schema, and it owns ...
+```
+
+This is a safety check, not a fault. Isolation between organisations relies on row-level security, which does not
+bind such a role. Production binaries have no switch that turns the check off.
+
+- The role is `quittance_owner` or a superuser: the wrong URL is in `QUITTANCE_DATABASE_URL`. Use `quittance_app`.
+- The role is `quittance_app`: somebody gave it more rights. Take them away, for example with
+  `revoke quittance_owner from quittance_app` or `alter role quittance_app nosuperuser nobypassrls noreplication`.
+  Do not make the server use another powerful role instead.
+
+## Change a password
+
+Owner and runtime role, with containers: change the value in `deploy/.env` and run `docker compose up --detach`. The
+bootstrap step sets the new password and the server is recreated with it. Without containers: `\password
+quittance_app` in `psql` as superuser, then change the environment file and restart the server.
+
+Superuser, with containers: run `docker compose exec database psql --username=postgres --command='\password'`, enter
+the new password, put the same value into `deploy/.env` and run `docker compose up --detach`.
+
+## What to back up
+
+| What | Why |
+|---|---|
+| The database `quittance`, dumped as superuser | All data of the application |
+| `deploy/.env`, or the files in `/etc/quittance` | Passwords. They can be replaced, but a restore is faster with them |
+| The source version or image that was running, and your changes to `compose.yaml` | A dump fits the version that made it, or a later one |
+| Configuration and certificates of the reverse proxy | Not part of Quittance |
+
+The server keeps no files of its own.
+
+**Later:** the master key (`QUITTANCE_MASTER_KEY`), not yet built, will encrypt signing keys and connector secrets. From
+then on a database backup without it cannot be fully used. It must be backed up, and not next to the dumps.
