@@ -56,7 +56,7 @@ A control without a named test is a claim, not a control. The "Test" column is f
 | A11 | Someone whose access has ended goes on with an API key they created | Locking a person out of the installation stops their keys; the admin who disables or demotes a member sees how many remain (accepted risk 12) | `TestKeysOfPeopleWhoLeave` |
 | A12 | Guessing passwords or the setup token goes unnoticed | Every admitted failure is an audit event, and the first refusal after each admitted attempt | `TestRefusedAttemptsAreInTheAuditLog`, `TestLimiterAnnouncesRefusalsOnce`, `TestWrongCurrentPasswordIsInTheAuditLog` |
 | A13 | One organisation uses evidence packs to exhaust the memory or the disk of the server, or to keep the others from their packs (boundary 6) | One pack at a time, of at most 64 MiB; organisations take turns, however many requests each has; a file is sent in parts from the database, to clients that keep reading; a quota of stored packs per organisation and day (accepted risk 17) | `TestPacksAreMadeOneAtATime`, `TestOrganisationsTakeTurns`, `TestAuditOneOrganisationCannotKeepOthersFromTheirPacks`, `TestABusyServerSaysSo`, `TestAuditStalledDownloadsDoNotPileUpInMemory`, `TestQASlowDownloadsDoNotPileUpInMemory`, `TestPacksThatAreRefused`, `TestQuotaOfStoredPacks` |
-| A14 | Findings, sent again and again, fill the ledger of an organisation until it can export no pack any more, for good | Findings that tell nothing new share an entry after 1,000 entries a day; 30,000 findings a day; rate limits per caller (ADR 0016, section 7; accepted risk 21) | `TestAuditRepeatedUploadsDoNotUseUpTheLedger`, `TestRepeatedFindingsDoNotFillTheLedger`, `TestFindingsAreLimited` |
+| A14 | Findings, sent again and again, fill the ledger of an organisation until it can export no pack any more, for good | Findings that tell nothing new share an entry after 1,000 entries a day; 30,000 findings a day; 10,000 changes of cases by people and keys a day; rate limits per caller (ADR 0016, section 7; accepted risk 21) | `TestAuditRepeatedUploadsDoNotUseUpTheLedger`, `TestRepeatedFindingsDoNotFillTheLedger`, `TestFindingsAreLimited`, `TestActionsOnCasesAreLimited` |
 
 ### Boundary 2 — database
 
@@ -163,11 +163,12 @@ A control without a named test is a claim, not a control. The "Test" column is f
 20. **Many organisations that make the largest packs at the same time delay each other.** A request that has waited for two minutes
     is refused with `packs_busy`.
 21. **A ledger with more than about a million entries has no pack any more.** Findings that tell nothing new cannot fill it quickly, and what people and keys do
-    to cases is limited to 10,000 times in 24 hours (100 days). Verdicts of runs count too: at the default quota of 600 runs an hour, used without a break, that takes about 70 days, and by
+    to cases is limited to 10,000 times in 24 hours (100 days). Two keys that never stop can use that up, and then keep others in their organisation from changing cases until the keys are revoked. Verdicts of runs count too: at the default quota of 600 runs an hour, used without a break, that takes about 70 days, and by
     calculation about three weeks if somebody with an analyst's rights reopens cases on purpose. The runbook says how to see how far a ledger is.
 22. **An unused enrolment token cannot be withdrawn through the API.** For up to an hour a token that has leaked enrols one vantage point, unless its operator is locked out. The enrolment is on every ledger and in the
     list, and the vantage point can be revoked. The runbook has a statement for the database that withdraws the token.
 23. **Whoever may add and remove domains can make the ledger grow** by doing so again and again. An API key can only add, up to 1,000 domains; removing needs a session of an admin.
+    The same holds for changing the policy and for new signing keys, which have no limit of their own and need a session of an admin.
 
 ## 6. Out of scope
 

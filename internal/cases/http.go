@@ -49,9 +49,10 @@ const (
 	// The same for findings by hand. A person never gets there, but the program behind a key can.
 	findingBurst = 200
 	findingEvery = 2 * time.Second
-	// The same for what is done to cases. The burst lets a person act on a page of the longest list.
+	// The same for what is done to cases. The burst lets a person act on a page of the longest list. In a day it is less than
+	// maxPeriodActions, so that one key alone does not keep the organisation from its cases.
 	actionBurst = 200
-	actionEvery = 2 * time.Second
+	actionEvery = 10 * time.Second
 
 	contentTypeJSONLines = "application/x-ndjson"
 )

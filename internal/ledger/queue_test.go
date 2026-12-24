@@ -119,6 +119,21 @@ func (s shortened) Exec(ctx context.Context, sql string, args ...any) (pgconn.Co
 	return s.Tx.Exec(ctx, sql, args...)
 }
 
+// The test after this one shortens the wait, so it cannot tell whether Lock limits it.
+func TestLockLimitsTheWaitForOtherProcesses(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.write(e.newOrg(), func(ctx context.Context, tx store.Tx, _ *Writer) error {
+		var ms int64
+		if err := tx.QueryRow(ctx, `select setting::bigint from pg_settings where name = 'lock_timeout' and unit = 'ms'`).Scan(&ms); err != nil {
+			return err
+		}
+		if got := time.Duration(ms) * time.Millisecond; got != lockTimeout {
+			t.Errorf("lock_timeout = %s, want %s", got, lockTimeout)
+		}
+		return nil
+	}))
+}
+
 // PostgreSQL gives up waiting for a writer of another process.
 func TestALockTimeoutMeansBusy(t *testing.T) {
 	e := newEnv(t)

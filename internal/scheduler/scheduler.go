@@ -10,7 +10,6 @@
 package scheduler
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -38,8 +37,6 @@ const (
 type Task struct {
 	Name string
 	Do   func(ctx context.Context, orgID uuid.UUID) error
-	// Limit replaces taskTimeout if it is set.
-	Limit time.Duration
 }
 
 // Scheduler runs tasks.
@@ -89,7 +86,7 @@ func (s *Scheduler) Round(ctx context.Context) error {
 }
 
 func (s *Scheduler) do(ctx context.Context, task Task, orgID uuid.UUID) error {
-	ctx, cancel := context.WithTimeout(ctx, cmp.Or(task.Limit, s.taskTimeout))
+	ctx, cancel := context.WithTimeout(ctx, s.taskTimeout)
 	defer cancel()
 	return task.Do(ctx, orgID)
 }

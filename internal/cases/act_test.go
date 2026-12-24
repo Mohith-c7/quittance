@@ -261,3 +261,10 @@ func TestFindingsInEveryState(t *testing.T) {
 		c.w.verify(nil)
 	}
 }
+
+// One caller that never stops leaves the others in the organisation some room to act.
+func TestOneCallerCannotUseUpTheActionsOfADay(t *testing.T) {
+	if most := actionBurst + int(actionPeriod/actionEvery); most >= maxPeriodActions {
+		t.Errorf("one caller can act %d times in %s, and the organisation %d times", most, actionPeriod, maxPeriodActions)
+	}
+}

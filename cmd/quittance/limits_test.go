@@ -327,7 +327,7 @@ func TestActionsOnCasesAreLimited(t *testing.T) {
 	for i := range 200 {
 		act(key, i).want(200, "")
 	}
-	if r := act(key, 0).want(429, "rate_limited"); r.header.Get("Retry-After") != "2" {
+	if r := act(key, 0).want(429, "rate_limited"); r.header.Get("Retry-After") != "10" {
 		t.Errorf("Retry-After = %s", r.header.Get("Retry-After"))
 	}
 	var all, acted int

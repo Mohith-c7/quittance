@@ -85,8 +85,9 @@ the number of cases.
   file of the largest size and half of another. One caller can use it up for the whole organisation, which then adds none until the oldest are a day old.
 - **Findings by hand are limited for each caller** like files: 200 at once and one more every 2 seconds.
 - **What people and keys do to cases** (start and withdraw work, claim a fix) has an entry each time, and going back and forth has no end. One key made 46 entries in a second, which
-  would have reached a million in 6 hours. So each caller can act 200 times at once and once more every 2 seconds, and an organisation 10,000 times within 24 hours,
-  then `429` `rate_limited`. `case_entries.acted_at` says which entries count. Like the limit of findings, one caller can use it up for the whole organisation; it comes back within a day.
+  would have reached a million in 6 hours. So each caller can act 200 times at once and once more every 10 seconds, and an organisation 10,000 times within 24 hours,
+  then `429` `rate_limited`. `case_entries.acted_at` says which entries count. One caller alone reaches at most 8,840 in a day, so it cannot use up the limit
+  of the organisation. Two that never stop can, and then others get a turn only now and then until the keys are revoked.
 - Not chosen: recognising a file by its digest. A daily scan never has the same bytes, and the same file can be news for a case that was closed since. Also not chosen:
   one entry with a count, which would change the evidence format.
 - **Left open:** verdicts of runs count for the million as well (`ARCHITECTURE.md`, section 11). A pack format for longer ledgers needs a decision of its own. The runbook
