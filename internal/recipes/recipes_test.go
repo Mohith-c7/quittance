@@ -173,7 +173,7 @@ func TestResolutionStep(t *testing.T) {
 
 func TestTCPPortOpenOutcomes(t *testing.T) {
 	t.Parallel()
-	const port, control1, control2 = 5432, 444, 81
+	const port, control1, control2 = servicePort, 444, 81
 	at := func(p uint16) netip.AddrPort { return fakenet.On(2, p) }
 	yes, no := true, false
 	for _, tt := range []struct {
@@ -268,9 +268,13 @@ func TestTCPPortOpenOutcomes(t *testing.T) {
 	})
 }
 
+// servicePort is the port of the fake services under test. It is not 5432, on which a PostgreSQL listens in CI
+// and on many machines, and it is below the ports that systems hand out by themselves.
+const servicePort = 15432
+
 func TestSeveralAddresses(t *testing.T) {
 	t.Parallel()
-	const port, control = 5432, 444
+	const port, control = servicePort, 444
 	open := func(n *fakenet.Network, host byte) { n.Accept(fakenet.On(host, port)) }
 	refused := func(n *fakenet.Network, host byte) { n.Refuse(fakenet.On(host, port)) }
 	unreachable := func(n *fakenet.Network, host byte) { n.Unreachable(fakenet.On(host, port)) }
@@ -406,7 +410,7 @@ func TestAddressFamilyUnavailable(t *testing.T) {
 				if tt.noIPv6 {
 					n.WithoutIPv6()
 				}
-				v4 := fakenet.On(2, 5432)
+				v4 := fakenet.On(2, servicePort)
 				if tt.exposed {
 					v4 = n.HTTP(fakenet.Any(2), fakenet.HTTPReply{Body: gitBody}).Addr() // A free port: the tests run in parallel.
 				} else {
@@ -432,7 +436,7 @@ func TestAddressFamilyUnavailable(t *testing.T) {
 // Section 1.2: the control endpoint shows that the path works for its own address family only.
 func TestControlEndpointCountsPerFamily(t *testing.T) {
 	t.Parallel()
-	const port = 5432
+	const port = servicePort
 	v6 := netip.AddrPortFrom(netip.IPv6Loopback(), port)
 	for _, tt := range []struct {
 		name     string
@@ -492,13 +496,13 @@ func TestControlEndpointCountsPerFamily(t *testing.T) {
 func TestControlEndpointWithADeadAddress(t *testing.T) {
 	t.Parallel()
 	n := fakenet.New(t)
-	n.Drop(fakenet.On(2, 5432))
+	n.Drop(fakenet.On(2, servicePort))
 	live := n.Accept(fakenet.Any(9))
 	n.Drop(fakenet.On(8, live.Port()))
 	n.Resolver().SetHost(target, "127.0.0.2")
 	n.Resolver().SetHost("control.example.net", "127.0.0.8", "127.0.0.9")
 	env := n.Env(fakenet.EnvOptions{ControlEndpoint: "control.example.net:" + canonical(live.Port())})
-	want(t, run(t, env, "tcp.port_open", tcpParams(5432)), recipes.NotExposed, recipes.ReasonFiltered)
+	want(t, run(t, env, "tcp.port_open", tcpParams(servicePort)), recipes.NotExposed, recipes.ReasonFiltered)
 }
 
 // If the job is cancelled or runs out of time, nothing was learnt about the port, whatever the path control
@@ -507,17 +511,17 @@ func TestInterruptedJobIsInconclusive(t *testing.T) {
 	t.Parallel()
 	n := fakenet.New(t)
 	n.Resolver().SetHost(target, "127.0.0.2")
-	n.Drop(fakenet.On(2, 5432))
+	n.Drop(fakenet.On(2, servicePort))
 	n.Accept(fakenet.On(2, 0))
 	timeouts := fakenet.DefaultTimeouts
 	timeouts.Connect, timeouts.Job = 10*time.Second, 300*time.Millisecond
 	env := n.Env(fakenet.EnvOptions{Timeouts: timeouts})
-	want(t, run(t, env, "tcp.port_open", tcpParams(5432, 444)), recipes.Inconclusive, recipes.ReasonVantageError)
-	want(t, run(t, env, "http.path_exposed", httpParams(5432, nil)), recipes.Inconclusive, recipes.ReasonProtocolError)
+	want(t, run(t, env, "tcp.port_open", tcpParams(servicePort, 444)), recipes.Inconclusive, recipes.ReasonVantageError)
+	want(t, run(t, env, "http.path_exposed", httpParams(servicePort, nil)), recipes.Inconclusive, recipes.ReasonProtocolError)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	res, err := lookup(t, "tcp.port_open").Run(ctx, env, target, []byte(tcpParams(5432)))
+	res, err := lookup(t, "tcp.port_open").Run(ctx, env, target, []byte(tcpParams(servicePort)))
 	if err != nil || res.Outcome != recipes.Inconclusive {
 		t.Errorf("%+v, %v", res, err)
 	}
@@ -527,9 +531,9 @@ func TestDevelopmentPolicyIsRecorded(t *testing.T) {
 	t.Parallel()
 	n := fakenet.New(t)
 	n.Resolver().SetHost(target, "127.0.0.2")
-	n.Refuse(fakenet.On(2, 5432))
+	n.Refuse(fakenet.On(2, servicePort))
 	g := n.GuardWith(netguard.Development(), fakenet.DefaultDNSTimeout)
-	if res := run(t, n.Env(fakenet.EnvOptions{Guard: g}), "tcp.port_open", tcpParams(5432)); res.Netguard != "relaxed" {
+	if res := run(t, n.Env(fakenet.EnvOptions{Guard: g}), "tcp.port_open", tcpParams(servicePort)); res.Netguard != "relaxed" {
 		t.Errorf("netguard: %q", res.Netguard)
 	}
 }

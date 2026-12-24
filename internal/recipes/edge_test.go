@@ -66,9 +66,9 @@ func TestCheckedPortListedTwiceAsControlPortIsRejected(t *testing.T) {
 func TestMappedAddressIsProbedOnce(t *testing.T) {
 	t.Parallel()
 	n := fakenet.New(t)
-	addr := n.Refuse(fakenet.On(2, 5432))
+	addr := n.Refuse(fakenet.On(2, servicePort))
 	n.Resolver().SetHost(target, "127.0.0.2", "::ffff:127.0.0.2")
-	res := run(t, n.Env(fakenet.EnvOptions{}), "tcp.port_open", tcpParams(5432))
+	res := run(t, n.Env(fakenet.EnvOptions{}), "tcp.port_open", tcpParams(servicePort))
 	want(t, res, recipes.NotExposed, recipes.ReasonConnectionRefused)
 	if n.Dialled(addr) != 1 || len(res.Facts.PerAddress) != 1 {
 		t.Errorf("%d connections, facts %s", n.Dialled(addr), canonical(res.Facts))
@@ -167,7 +167,7 @@ func TestSixteenSilentAddressesFitIntoOneJob(t *testing.T) {
 	n := fakenet.New(t)
 	var names []string
 	for host := byte(2); host < 18; host++ {
-		for _, port := range []uint16{5432, 80, 443} {
+		for _, port := range []uint16{servicePort, 80, 443} {
 			n.Drop(fakenet.On(host, port))
 		}
 		names = append(names, fakenet.Any(host).Addr().String())
@@ -176,7 +176,7 @@ func TestSixteenSilentAddressesFitIntoOneJob(t *testing.T) {
 	timeouts := recipes.Timeouts{Connect: 250 * time.Millisecond, TLSHandshake: 250 * time.Millisecond, ResponseHeader: 500 * time.Millisecond, Job: 2250 * time.Millisecond}
 	env := n.Env(fakenet.EnvOptions{Timeouts: timeouts, ControlEndpoint: n.Drop(fakenet.On(30, 443)).String()})
 	start := time.Now()
-	res := run(t, env, "tcp.port_open", tcpParams(5432, 80, 443))
+	res := run(t, env, "tcp.port_open", tcpParams(servicePort, 80, 443))
 	if elapsed := time.Since(start); elapsed >= timeouts.Job {
 		t.Errorf("took %s, all the time of the job", elapsed)
 	}
