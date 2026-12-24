@@ -22,9 +22,9 @@ export function Section({ title, note, actions, children }: SectionProps) {
   );
 }
 
-/** Labels and values in two columns. The first is as wide as its longest label, up to a limit. */
+/** Labels and values in two columns. The first is as wide as its longest label, but leaves more than half to the values. */
 export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-[fit-content(13rem)_minmax(0,1fr)] max-md:grid-cols-[fit-content(8.5rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5">{children}</dl>;
+  return <dl className="grid grid-cols-[fit-content(min(13rem,45%))_minmax(0,1fr)] max-md:grid-cols-[fit-content(min(8.5rem,42%))_minmax(0,1fr)] gap-x-4 gap-y-1.5">{children}</dl>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {

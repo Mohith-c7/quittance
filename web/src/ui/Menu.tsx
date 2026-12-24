@@ -33,7 +33,8 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
   const opener = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const last = useRef(false);
+  // What the browser shows now. The state follows with the next rendering.
+  const shown = useRef(false);
 
   const items = () => [...(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
 
@@ -54,10 +55,6 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
 
   useEffect(() => {
     if (!open) return;
-    const all = items();
-    const chosen = all.find((item) => item.ariaChecked === "true");
-    (last.current ? all.at(-1) : (chosen ?? all[0]))?.focus();
-    last.current = false;
     window.addEventListener("scroll", place, { capture: true, passive: true });
     window.addEventListener("resize", place);
     return () => {
@@ -67,6 +64,16 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
     // The place depends only on elements that stay the same while the menu is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // The focus moves within the event that opens the menu, and does not wait for React or for the toggle event, which
+  // the browser sends later: the next key can come before either, and would press the button once more.
+  const show = (from: "chosen" | "last") => {
+    if (menu.current === null) return;
+    if (!shown.current) menu.current.showPopover();
+    const all = items();
+    const chosen = all.find((item) => item.ariaChecked === "true");
+    (from === "last" ? all.at(-1) : (chosen ?? all[0]))?.focus();
+  };
 
   const close = () => {
     menu.current?.hidePopover();
@@ -81,6 +88,10 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
       all[(to + all.length) % all.length]?.focus();
     };
     switch (event.key) {
+      case "Enter":
+        // The key that opened the menu is still down. It must not choose an item too.
+        if (event.repeat) event.preventDefault();
+        break;
       case "ArrowDown":
         go(at + 1);
         break;
@@ -118,15 +129,23 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
       <Button
         {...button}
         ref={opener}
+        // Tells the browser that a press on the button is none outside the menu.
         popoverTarget={id}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={id}
+        onClick={(event) => {
+          // Else the browser would open or close it after this, without the focus.
+          event.preventDefault();
+          if (shown.current) close();
+          else show("chosen");
+        }}
         onKeyDown={(event) => {
+          // The key that chose an item, and so brought the focus back here, is still down. It must not open the menu again.
+          if (event.key === "Enter" && event.repeat) event.preventDefault();
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
-          last.current = event.key === "ArrowUp";
-          menu.current?.showPopover();
+          show(event.key === "ArrowUp" ? "last" : "chosen");
         }}
       >
         {trigger}
@@ -138,7 +157,8 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
         role="menu"
         aria-label={button?.["aria-label"]}
         onBeforeToggle={(event) => {
-          if (event.newState === "open") place();
+          shown.current = event.newState === "open";
+          if (shown.current) place();
         }}
         onToggle={(event) => {
           setOpen(event.newState === "open");

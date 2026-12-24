@@ -8,6 +8,7 @@ import { roleLabels, roleRights } from "../session/roles";
 import { useSession } from "../session/session";
 import { ServerStatus } from "../system/ServerStatus";
 import { Button, ButtonLink } from "../ui/Button";
+import { Email } from "../ui/Email";
 import { Fact, Facts, Section } from "../ui/Facts";
 import { PageHeader } from "../ui/PageHeader";
 
@@ -82,7 +83,9 @@ export function HomePage() {
             <div className="border-t border-line pt-3">
               <Facts>
                 <Fact label="Name">{user.displayName}</Fact>
-                <Fact label="Email">{user.email}</Fact>
+                <Fact label="Email">
+                  <Email>{user.email}</Email>
+                </Fact>
                 {organization !== undefined && (
                   <Fact label="Role">
                     {roleLabels[organization.role]}

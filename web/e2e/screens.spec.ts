@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+import { hasWideFont, lines, setWideFont } from "./fit";
 import { expectNoSidewaysScroll, inspect, watch } from "./inspect";
 import * as sample from "./sample";
 
@@ -273,6 +274,87 @@ test("a link to an event far down the list brings its row into sight, and then l
     });
     await loaded;
     await expect(row).not.toBeInViewport();
+  }
+});
+
+test("a time in a table takes two lines only where the table would not fit otherwise", async ({ page, baseURL }) => {
+  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answer(page, healthy);
+  const times = page.locator("td time");
+  const fitsWithTimesOnOneLine = () =>
+    page.getByRole("table").evaluate((table) => {
+      const all = [...table.querySelectorAll<HTMLElement>("td time")];
+      for (const time of all) time.style.whiteSpace = "nowrap";
+      const fits = table.getBoundingClientRect().right <= (table.parentElement?.getBoundingClientRect().right ?? 0) + 0.5;
+      for (const time of all) time.style.whiteSpace = "";
+      return fits;
+    });
+  for (const [path, tight] of [["/members", false], ["/audit-log", false], ["/organizations", false], ["/api-keys", true]] as const) {
+    await page.goto(`${baseURL ?? ""}${path}`);
+    await times.first().waitFor();
+    for (const wide of [false, true]) {
+      await setWideFont(page, wide);
+      // The font of the system can be the wide one.
+      const isWide = await hasWideFont(page);
+      for (const width of [768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const where = `${path} at ${String(width)} px${isWide ? " in a wide font" : ""}`;
+        const breaks = tight && isWide && width === 1024;
+        expect(Math.max(...(await lines(times))), `lines of a time on ${where}`).toBe(breaks ? 2 : 1);
+        expect(await fitsWithTimesOnOneLine(), `${where} fits with every time on one line`).toBe(!breaks);
+      }
+    }
+  }
+});
+
+test("what belongs together stays on one line, and clear of the next, in a wide font", async ({ page, baseURL }) => {
+  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answer(page, healthy);
+  const open = async (path: string, shows: string) => {
+    await page.goto(`${baseURL ?? ""}${path}`);
+    await page.getByText(shows).first().waitFor();
+    await setWideFont(page, true);
+  };
+
+  // The labels in the panel leave room for the values.
+  await open(`/audit-log?event=${sample.events[14]?.id ?? ""}`, "Vantage points in a run");
+  const digests = page.getByRole("complementary").getByRole("button", { name: /^[0-9a-f]{8}…/ });
+  await expect(digests).toHaveCount(2);
+  for (const width of [320, 375, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await lines(digests), `digests in the panel at ${String(width)} px`).toEqual([1, 1]);
+  }
+
+  // Below an event its details begin where the event does.
+  await open("/audit-log", "40 events.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const event = page.getByRole("button", { name: "Organisation created" }).first();
+  const details = event.locator("xpath=following-sibling::span");
+  const [above, below] = [await event.boundingBox(), await details.boundingBox()];
+  expect(below?.y).toBeGreaterThan((above?.y ?? 0) + 10);
+  expect(below?.x).toBeCloseTo(above?.x ?? 0, 0);
+
+  // The day in the message is not cut in two at its hyphens, and the two fields stay equally wide.
+  await open("/audit-log?from=2026-02-31", "Write a day that exists");
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await lines(page.getByText("2026-12-24", { exact: true })), `the example of a day at ${String(width)} px`).toEqual([1]);
+    const [from, to] = [await page.getByLabel("From").boundingBox(), await page.getByLabel("To", { exact: true }).boundingBox()];
+    expect(from?.width).toBeCloseTo(to?.width ?? 0, 0);
+  }
+
+  // An address that needs two lines breaks after the @.
+  for (const path of ["/", "/profile"]) {
+    await open(path, path === "/" ? "What you can do" : "Session ends");
+    await page.setViewportSize({ width: 320, height: 900 });
+    const cut = await page.locator("dd", { hasText: "daniel.okafor@" }).evaluate((element) => {
+      const range = document.createRange();
+      return [...element.childNodes].filter((node) => {
+        range.selectNodeContents(node);
+        return node.nodeType === Node.TEXT_NODE && new Set([...range.getClientRects()].map(({ top }) => top)).size > 1;
+      }).length;
+    });
+    expect(cut, `parts of the address that are cut on ${path}`).toBe(0);
   }
 });
 

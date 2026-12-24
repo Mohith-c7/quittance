@@ -1,7 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "./Button";
-import { formatClock, formatDay, formatDuration, useNow } from "./clock";
+import { formatClock, formatDay, useNow } from "./clock";
+import { Duration } from "./Due";
 import { PlannedIcon } from "./icons";
 import { outcomes, reasonText, type Outcome } from "./Outcome";
 
@@ -189,9 +190,14 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
   );
 }
 
-function until(time: string, now: Date): string {
+function until(time: string, now: Date): ReactNode {
   const left = new Date(time).getTime() - now.getTime();
-  return left > 0 ? `In ${formatDuration(left)}` : "Due now";
+  if (left <= 0) return "Due now";
+  return (
+    <>
+      In <Duration ms={left} />
+    </>
+  );
 }
 
 function Cell({ outcome, children }: { outcome: Outcome; children: ReactNode }) {
@@ -204,7 +210,7 @@ function Cell({ outcome, children }: { outcome: Outcome; children: ReactNode }) 
   );
 }
 
-function Planned({ children }: { children: string }) {
+function Planned({ children }: { children: ReactNode }) {
   return (
     <div className="cell text-ink-2">
       <PlannedIcon />

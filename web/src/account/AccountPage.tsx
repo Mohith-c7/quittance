@@ -4,6 +4,7 @@ import { usePreference } from "../preference";
 import { roleLabels } from "../session/roles";
 import { useSession } from "../session/session";
 import { themeOptions, themePreference } from "../theme";
+import { Email } from "../ui/Email";
 import { Fact, Facts } from "../ui/Facts";
 import { Checkbox } from "../ui/Form";
 import { singleKeysPreference } from "../ui/keyboard";
@@ -23,7 +24,9 @@ export function AccountPage() {
       <Part title="Account" about="An admin gives you your role. Nobody can change your name or your email here.">
         <Facts>
           <Fact label="Name">{user.displayName}</Fact>
-          <Fact label="Email">{user.email}</Fact>
+          <Fact label="Email">
+            <Email>{user.email}</Email>
+          </Fact>
           <Fact label="Operator">{user.isOperator ? "Yes, of this installation" : "No"}</Fact>
           {organizations.map((o) => (
             <Fact key={o.id} label={`Role in ${o.name}`}>

@@ -61,6 +61,8 @@
 .chain,
 .slots {
   --behind: var(--color-surface);
+  /* Between the text of one link and that of the next. */
+  --between: 18px;
   display: grid;
   grid-template-columns: repeat(var(--count), minmax(0, 1fr));
 }
@@ -69,7 +71,7 @@
   --behind: var(--color-sunken);
 
   & > li {
-    padding-right: 18px;
+    padding-right: var(--between);
   }
 }
 
@@ -100,7 +102,7 @@
     position: absolute;
     z-index: 2;
     left: 47px;
-    right: -31px;
+    right: calc(-13px - var(--between));
     box-sizing: content-box;
     height: 5px;
     border: 1px solid var(--behind);
@@ -111,7 +113,7 @@
     content: "";
     position: absolute;
     left: 66px;
-    right: -12px;
+    right: calc(6px - var(--between));
     border-top: 2px dashed var(--color-line-strong);
     opacity: 0.7;
   }
@@ -159,6 +161,13 @@
   &[data-open]::before {
     left: 57px;
     right: 5px;
+  }
+}
+
+/* Room for "Reproduction" on one line, also in the wider fonts of other systems. */
+@media (width < 64rem) {
+  .chain {
+    --between: 8px;
   }
 }
 
