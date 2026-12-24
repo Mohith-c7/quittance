@@ -67,7 +67,9 @@ esac
 		t.Fatal(err)
 	}
 
-	second := startServerWith(t, map[string]string{config.DatabaseURLVar: db.RuntimeURL, config.TrustedProxiesVar: "127.0.0.1"})
+	second := startServerWith(t, map[string]string{
+		config.DatabaseURLVar: db.RuntimeURL, config.TrustedProxiesVar: "127.0.0.1", config.MasterKeyVar: testutil.MasterKey('m'),
+	})
 	succeeds(second, "are still there", "again")
 	succeeds(second, "203.0.113.7", "client-address", "203.0.113.7")
 	succeeds(second, "has been reset", "reset-password")
