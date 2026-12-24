@@ -38,13 +38,21 @@ const (
 	LedgerKeyRotated     Action = "ledger.key_rotated"
 	CheckpointIssued     Action = "ledger.checkpoint_issued"
 	PolicyChanged        Action = "policy.changed"
+	DomainAdded          Action = "domain.added"
+	DomainRemoved        Action = "domain.removed"
+	HostnameAdded        Action = "hostname.added"
+	HostnameRemoved      Action = "hostname.removed"
+	VantageTokenCreated  Action = "vantage.token_created"
+	VantageEnrolled      Action = "vantage.enrolled"
+	VantageRevoked       Action = "vantage.revoked"
 )
 
 var actions = []Action{
 	SetupCompleted, SetupRefused, SignedIn, SignInFailed, SignedOut, SessionsRevoked, OrganizationSwitched,
 	PasswordChanged, PasswordChangeFailed, PasswordReset,
 	MemberCreated, MemberRoleChanged, MemberDisabled, MemberEnabled, APIKeyCreated, APIKeyRevoked, OrganizationCreated,
-	LedgerKeyRotated, CheckpointIssued, PolicyChanged,
+	LedgerKeyRotated, CheckpointIssued, PolicyChanged, DomainAdded, DomainRemoved, HostnameAdded, HostnameRemoved,
+	VantageTokenCreated, VantageEnrolled, VantageRevoked,
 }
 
 // Actions returns every action.
@@ -57,6 +65,9 @@ const (
 	TargetUser         TargetType = "user"
 	TargetAPIKey       TargetType = "api_key"
 	TargetOrganization TargetType = "organization"
+	// TargetDomain is the target of events about host names too. The details name the host name.
+	TargetDomain  TargetType = "domain"
+	TargetVantage TargetType = "vantage"
 )
 
 // Event is one thing that happened. The address of the client and the request id come from the context.

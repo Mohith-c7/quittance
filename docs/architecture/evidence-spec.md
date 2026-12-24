@@ -108,6 +108,7 @@ resource is the name itself, and those bytes are its content.
   resolved addresses, status code, allow-listed response headers, body length, body SHA-256, matched rule
   id, certificate fingerprint and validity dates. It MUST NOT contain response bodies, excerpts of bodies,
   cookies, authorisation headers or URL query strings.
+- `control` also has `endpointReachable` and `endpointFamilies` if the control endpoint was needed (`recipes.md`, §1.2).
 - `netguard: relaxed` marks an observation made with address-range checks loosened for development.
 
 ### 4.2 Members common to every ledger entry

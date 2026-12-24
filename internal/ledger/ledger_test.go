@@ -717,6 +717,109 @@ func TestChangedRowsAreNotPassedOn(t *testing.T) {
 	e.verify(org)
 }
 
+// Only what the signed entries say decides which keys count, and only up to now.
+func TestReadVantageKeys(t *testing.T) {
+	e := newEnv(t)
+	org, other := e.newOrg(), e.newOrg()
+	a, b := evidence.ID(uuid.NewV7()), evidence.ID(uuid.NewV7())
+	key := func(fill byte, id evidence.ID) evidence.Key {
+		return evidence.VantageKey(bytes.Repeat([]byte{fill}, 32), id, evidence.Operator)
+	}
+	event := func(kind evidence.KeyEventType, k evidence.Key) {
+		t.Helper()
+		_, err := e.append(org, func(_ context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error) {
+			return &evidence.KeyEvent{EntryHeader: h, Event: kind, Key: k}, nil
+		})
+		e.must(err)
+	}
+	want := func(org uuid.UUID, want ...evidence.Key) {
+		t.Helper()
+		e.read(org, func(ctx context.Context, tx store.Tx) error {
+			keys, err := ReadVantageKeys(ctx, tx, org)
+			if err != nil {
+				return err
+			}
+			if len(keys) != len(want) {
+				t.Errorf("%d keys, want %d", len(keys), len(want))
+			}
+			for _, k := range want {
+				if got := keys[k.VantageID]; got.Fingerprint != k.Fingerprint {
+					t.Errorf("key of %s = %s", k.VantageID, got.Fingerprint)
+				}
+			}
+			return nil
+		})
+	}
+	want(org)
+	event(evidence.KeyVantageEnrolled, key(1, a))
+	event(evidence.KeyVantageEnrolled, key(2, b))
+	e.rotate(org)
+	want(org, key(1, a), key(2, b))
+	event(evidence.KeyVantageRevoked, key(1, a))
+	want(org, key(2, b))
+	event(evidence.KeyVantageEnrolled, key(3, a))
+	want(org, key(3, a), key(2, b))
+	want(other)
+	e.verify(org)
+}
+
+// The verifier rejects a ledger that breaks these rules, and an entry cannot be taken back. So none of them may be written,
+// whoever asks for it.
+func TestRulesForKeysOfVantagePoints(t *testing.T) {
+	e := newEnv(t)
+	org := e.newOrg()
+	a, b := evidence.ID(uuid.NewV7()), evidence.ID(uuid.NewV7())
+	key := func(fill byte, id evidence.ID) evidence.Key {
+		return evidence.VantageKey(bytes.Repeat([]byte{fill}, 32), id, evidence.Operator)
+	}
+	ledgerKey := evidence.VantageKey(e.keys(org)[0].Public, b, evidence.Operator)
+	const enrol, revoke = evidence.KeyVantageEnrolled, evidence.KeyVantageRevoked
+	for _, step := range []struct {
+		name  string
+		event evidence.KeyEventType
+		key   evidence.Key
+		ok    bool
+	}{
+		{"revoke a key that nobody has", revoke, key(1, a), false},
+		{"enrol", enrol, key(1, a), true},
+		{"enrol again", enrol, key(1, a), false},
+		{"second key beside the first", enrol, key(2, a), false},
+		{"key of another vantage point", enrol, key(1, b), false},
+		{"key of the ledger", enrol, ledgerKey, false},
+		{"revoke for another vantage point", revoke, key(1, b), false},
+		{"revoke another key", revoke, key(2, a), false},
+		{"revoke", revoke, key(1, a), true},
+		{"revoke again", revoke, key(1, a), false},
+		{"enrol a revoked key again", enrol, key(1, a), false},
+		{"enrol the revoked key of another", enrol, key(1, b), false},
+		{"replace the key", enrol, key(2, a), true},
+	} {
+		_, err := e.append(org, func(_ context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error) {
+			return &evidence.KeyEvent{EntryHeader: h, Event: step.event, Key: step.key}, nil
+		})
+		if step.ok && err != nil || !step.ok && !errors.Is(err, ErrVantageKey) {
+			t.Errorf("%s: err = %v, want success = %v", step.name, err, step.ok)
+		}
+	}
+	e.verify(org)
+
+	// Two servers that enrol the same key at the same time: the second one waits for the lock and then sees the first.
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := e.append(org, func(_ context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error) {
+				return &evidence.KeyEvent{EntryHeader: h, Event: enrol, Key: key(3, b)}, nil
+			})
+			errs <- err
+		}()
+	}
+	first, second := <-errs, <-errs
+	if (first == nil) == (second == nil) || !errors.Is(errors.Join(first, second), ErrVantageKey) {
+		t.Errorf("errors = %v, %v", first, second)
+	}
+	e.verify(org)
+}
+
 func TestReadRange(t *testing.T) {
 	e := newEnv(t)
 	org := e.newOrg()

@@ -42,6 +42,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 	"uuid"
 
@@ -58,6 +59,8 @@ var (
 	ErrNoLedger = errors.New("the organisation has no ledger")
 	// ErrKeyChanged means that another rotation came first.
 	ErrKeyChanged = errors.New("the current ledger key is another one")
+	// ErrVantageKey means that an event about the key of a vantage point breaks a rule of evidence-spec.md, section 4.3.
+	ErrVantageKey = errors.New("the ledger does not allow this event about the key of a vantage point")
 )
 
 // Ledger signs entries with the keys that the master key protects.
@@ -134,6 +137,12 @@ func (l *Ledger) Lock(ctx context.Context, tx store.Tx, orgID uuid.UUID) (*Write
 // Head returns the last entry.
 func (w *Writer) Head() Head { return w.head }
 
+// OrgID returns the organisation of the ledger.
+func (w *Writer) OrgID() uuid.UUID { return w.orgID }
+
+// Now returns the time that an entry would get now. It is never before the time of the last entry.
+func (w *Writer) Now() time.Time { return w.now() }
+
 // now is the time for what is signed next: that of the clock, or of the last entry if the clock has stepped back.
 // The database keeps microseconds, so a signed time has no more than that.
 func (w *Writer) now() time.Time {
@@ -148,7 +157,8 @@ func (w *Writer) now() time.Time {
 type Build func(ctx context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error)
 
 // Append signs what build returns as the next entry. It does not accept events about ledger keys, which belong to
-// Genesis and Rotate. If it fails, the transaction must be rolled back.
+// Genesis and Rotate. Events about keys of vantage points must follow evidence-spec.md, section 4.3; otherwise it fails with
+// ErrVantageKey. If it fails, the transaction must be rolled back.
 func (w *Writer) Append(ctx context.Context, actor evidence.Actor, build Build) (Entry, error) {
 	key, err := w.activeKey(ctx)
 	if err != nil {
@@ -156,11 +166,42 @@ func (w *Writer) Append(ctx context.Context, actor evidence.Actor, build Build) 
 	}
 	return w.append(ctx, actor, func(ctx context.Context, h evidence.EntryHeader) (evidence.LedgerPredicate, error) {
 		p, err := build(ctx, h)
-		if e, ok := p.(*evidence.KeyEvent); ok && err == nil && e.Key.Role != evidence.RoleVantage {
-			return nil, errors.New("a ledger key is changed with Rotate only")
+		if e, ok := p.(*evidence.KeyEvent); ok && err == nil {
+			if e.Key.Role != evidence.RoleVantage {
+				return nil, errors.New("a ledger key is changed with Rotate only")
+			}
+			err = w.checkVantageKey(ctx, e)
 		}
 		return p, err
 	}, key.private)
+}
+
+// checkVantageKey allows a vantage point one key at a time, and every key to be introduced once, in whatever role. The
+// verifier rejects a ledger that breaks this, and what is on it cannot be taken back. The lock keeps the answer true until
+// the entry is there.
+func (w *Writer) checkVantageKey(ctx context.Context, e *evidence.KeyEvent) error {
+	events, err := readKeyEvents(ctx, w.tx, w.orgID)
+	if err != nil {
+		return err
+	}
+	fingerprint := evidence.FormatFingerprint(e.Key.Fingerprint)
+	current, enrolled := activeVantageKeys(events)[e.Key.VantageID]
+	switch e.Event {
+	case evidence.KeyVantageEnrolled:
+		if enrolled {
+			return fmt.Errorf("%w: vantage point %s has key %s, which is not revoked", ErrVantageKey, e.Key.VantageID, evidence.FormatFingerprint(current.Fingerprint))
+		}
+		if slices.ContainsFunc(events, func(old *evidence.KeyEvent) bool { return old.Key.Fingerprint == e.Key.Fingerprint }) {
+			return fmt.Errorf("%w: key %s has been used before", ErrVantageKey, fingerprint)
+		}
+	case evidence.KeyVantageRevoked:
+		if !enrolled || current.Fingerprint != e.Key.Fingerprint {
+			return fmt.Errorf("%w: %s is not the enrolled key of vantage point %s", ErrVantageKey, fingerprint, e.Key.VantageID)
+		}
+	default:
+		return fmt.Errorf("%w: %q is not an event about a vantage point", ErrVantageKey, e.Event)
+	}
+	return nil
 }
 
 func (w *Writer) append(ctx context.Context, actor evidence.Actor, build Build, keys ...ed25519.PrivateKey) (Entry, error) {

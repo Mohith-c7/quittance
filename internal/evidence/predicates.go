@@ -66,6 +66,15 @@ func optionalText(member, value string, limit int) error {
 	return nil
 }
 
+func families(member string, values []string) error {
+	for i, f := range values {
+		if (f != "ipv4" && f != "ipv6") || slices.Contains(values[:i], f) {
+			return fmt.Errorf("%s must list ipv4 and ipv6 at most once each", member)
+		}
+	}
+	return nil
+}
+
 func set(member string, v interface{ IsZero() bool }) error {
 	if v.IsZero() {
 		return fmt.Errorf("%s is not set", member)
@@ -110,6 +119,8 @@ type Control struct {
 	Resolver          string `json:"resolver"`
 	Resolved          bool   `json:"resolved"`
 	EndpointReachable *bool  `json:"endpointReachable,omitzero"`
+	// EndpointFamilies are those in which the control endpoint accepted a connection (recipes.md, section 1.2).
+	EndpointFamilies []string `json:"endpointFamilies,omitzero"`
 }
 
 // Observation is what one vantage point saw. It is signed by that vantage point and is not a ledger entry.
@@ -145,6 +156,7 @@ func (o *Observation) Validate() error {
 		enum("outcome", o.Outcome, Exposed, NotExposed, Inconclusive),
 		text("outcomeReason", o.OutcomeReason, maxText),
 		optionalText("control.resolver", o.Control.Resolver, maxText),
+		families("control.endpointFamilies", o.Control.EndpointFamilies),
 		object("facts", o.Facts),
 		enum("netguard", o.Netguard, NetguardEnforced, NetguardRelaxed),
 		text("agentVersion", o.AgentVersion, maxText),

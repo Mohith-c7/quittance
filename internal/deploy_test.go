@@ -107,12 +107,7 @@ func loadCompose(t *testing.T) (services map[string]composeService, internalNetw
 // composeConfig returns the output of `docker compose config` with the secrets and more lines in the .env file.
 func composeConfig(t *testing.T, settings string) []byte {
 	t.Helper()
-	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatalf("docker compose: %v", err)
-		}
-		t.Skipf("needs the docker command with its compose plugin: %v", err)
-	}
+	needCompose(t)
 	envFile := filepath.Join(t.TempDir(), "env")
 	var values strings.Builder
 	for _, name := range deploySecrets {
@@ -129,6 +124,16 @@ func composeConfig(t *testing.T, settings string) []byte {
 		t.Fatalf("docker compose config: %v", err)
 	}
 	return out
+}
+
+func needCompose(t *testing.T) {
+	t.Helper()
+	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("docker compose: %v", err)
+		}
+		t.Skipf("needs the docker command with its compose plugin: %v", err)
+	}
 }
 
 // The guide promises that COMPOSE_PROJECT_NAME separates two installations on one machine.
@@ -200,6 +205,58 @@ func TestComposeGivesEachServiceOnlyItsCredentials(t *testing.T) {
 		if url := services[service].Environment[variable]; !strings.HasPrefix(url, prefix) {
 			t.Errorf("%s: %s does not use the role in %s", service, variable, prefix)
 		}
+	}
+}
+
+// A vantage point runs on a machine that is less trusted than the server, so it gets nothing of the server's.
+func TestComposeFileOfAVantagePoint(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), "env")
+	content := "QUITTANCE_VANTAGE_SERVER_URL=https://quittance.example.com\nQUITTANCE_VANTAGE_ENROLMENT_TOKEN=canary-token\n"
+	for _, name := range deploySecrets {
+		content += name + "=canary-" + name + "\n"
+	}
+	if err := os.WriteFile(envFile, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	needCompose(t)
+	cmd := exec.Command("docker", "compose", "--env-file", envFile, "--file", "../deploy/compose.vantage.yaml", "config", "--format", "json")
+	cmd.Env = envWithout("QUITTANCE_", "COMPOSE_")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("docker compose config: %v", err)
+	}
+	for _, name := range deploySecrets {
+		if strings.Contains(string(out), "canary-"+name) {
+			t.Errorf("a vantage point gets %s", name)
+		}
+	}
+	var file struct {
+		Name     string `json:"name"`
+		Services map[string]struct {
+			composeService
+			Volumes []struct{ Type, Source, Target string } `json:"volumes"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(out, &file); err != nil {
+		t.Fatal(err)
+	}
+	s, ok := file.Services["vantage"]
+	if !ok || len(file.Services) != 1 || file.Name == "quittance" {
+		t.Fatalf("project %s has the services %v", file.Name, slices.Collect(maps.Keys(file.Services)))
+	}
+	if !s.ReadOnly || !slices.Equal(s.CapDrop, []string{"ALL"}) || !slices.Contains(s.SecurityOpt, "no-new-privileges:true") || s.Privileged || len(s.Ports) != 0 ||
+		s.Restart != "unless-stopped" || !slices.Equal(s.Command, []string{"vantage"}) || s.Image != "quittance:local" {
+		t.Errorf("service = %+v", s)
+	}
+	if len(s.Volumes) != 1 || s.Volumes[0].Type != "volume" || !strings.HasPrefix(s.Environment["QUITTANCE_VANTAGE_STATE_FILE"], s.Volumes[0].Target+"/") {
+		t.Errorf("volumes = %v, state file %s", s.Volumes, s.Environment["QUITTANCE_VANTAGE_STATE_FILE"])
+	}
+	// The image has that directory, or the volume would belong to root.
+	if !strings.Contains(readFile(t, "../Dockerfile"), "/out/state"+s.Volumes[0].Target+" &&") {
+		t.Error("the image has no directory for the state")
+	}
+	if s.Environment["QUITTANCE_DNS_RESOLVERS"] == "" || s.Environment["QUITTANCE_VANTAGE_ENROLMENT_TOKEN"] != "canary-token" {
+		t.Errorf("environment = %v", s.Environment)
 	}
 }
 
@@ -290,7 +347,8 @@ func TestDockerfileFinalStage(t *testing.T) {
 	for _, c := range copies {
 		targets = append(targets, c[1])
 	}
-	if want := []string{"/etc/ssl/certs/ca-certificates.crt", "/quittance"}; !slices.Equal(targets, want) {
+	// The last one is an empty directory for the state of a vantage point.
+	if want := []string{"/etc/ssl/certs/ca-certificates.crt", "/quittance", "/"}; !slices.Equal(targets, want) {
 		t.Errorf("the image receives %q, want %q", targets, want)
 	}
 	if regexp.MustCompile(`go build[^\n]*-tags`).MatchString(dockerfile) {

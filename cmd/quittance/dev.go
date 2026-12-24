@@ -61,6 +61,10 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	if err != nil {
 		return err
 	}
+	checks, err := config.LoadChecks(getenv)
+	if err != nil {
+		return err
+	}
 	logger := newLogger(stdout, common.LogLevel)
 
 	dataDir := filepath.Join(devDir, "data")
@@ -108,7 +112,7 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	if err != nil {
 		return err
 	}
-	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), MasterKey: masterKey, Access: access}, logger, false)
+	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), MasterKey: masterKey, Access: access, Checks: checks}, logger, false)
 }
 
 func newMasterKey() string {

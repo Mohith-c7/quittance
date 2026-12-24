@@ -22,6 +22,7 @@ const (
 	accessSignedIn
 	accessPasswordChange
 	accessPermission
+	accessVantage
 )
 
 // Public routes need no credentials, and ignore any that are sent.
@@ -36,6 +37,10 @@ func SignedInWithAnyPassword() Access { return Access{kind: accessPasswordChange
 // Require admits callers that hold the permission.
 func Require(p Permission) Access { return Access{kind: accessPermission, permission: p} }
 
+// VantagePoint routes are for enrolled vantage points, which identify themselves with their credential. No person and no API
+// key can use them. VantageFrom returns the caller.
+func VantagePoint() Access { return Access{kind: accessVantage} }
+
 func (a Access) String() string {
 	switch a.kind {
 	case accessPublic:
@@ -46,6 +51,8 @@ func (a Access) String() string {
 		return "signed in (also before a required password change)"
 	case accessPermission:
 		return string(a.permission)
+	case accessVantage:
+		return "credential of a vantage point"
 	}
 	return "undeclared"
 }

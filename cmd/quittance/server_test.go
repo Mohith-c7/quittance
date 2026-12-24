@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -19,7 +22,16 @@ import (
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
-func TestMain(m *testing.M) { testutil.Main(m) }
+func TestMain(m *testing.M) {
+	if name := os.Getenv(processVar); name != "" {
+		if err := runTestProcess(name); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(exitFailure)
+		}
+		os.Exit(0)
+	}
+	testutil.Main(m)
+}
 
 // syncBuffer is a log destination that can be read while the server writes to it.
 type syncBuffer struct {
@@ -45,6 +57,19 @@ type runningServer struct {
 	stop func() error
 }
 
+// noResolver is where nothing answers, for servers whose vantage point has nothing to look up.
+var noResolver = config.Checks{DNSResolvers: []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:9")}}
+
+// withResolver returns the environment, with noResolver if it does not name a resolver itself.
+func withResolver(env map[string]string) config.Getenv {
+	return func(name string) string {
+		if v, ok := env[name]; ok || name != config.DNSResolversVar {
+			return v
+		}
+		return noResolver.DNSResolvers[0].String()
+	}
+}
+
 // startServer runs the real `server` command on a random port.
 func startServer(t *testing.T, databaseURL string) *runningServer {
 	t.Helper()
@@ -57,7 +82,7 @@ func startServerWith(t *testing.T, env map[string]string) *runningServer {
 		if name == config.ListenAddrVar {
 			return "127.0.0.1:0"
 		}
-		return env[name]
+		return withResolver(env)(name)
 	}
 	return startCommand(t, 30*time.Second, func(ctx context.Context, stdout io.Writer) error {
 		return serverCommand(ctx, getenv, stdout)
@@ -253,6 +278,10 @@ func TestRunCommandLine(t *testing.T) {
 		{[]string{"version", "extra"}, exitUsage, "", "Usage:"},
 		{[]string{"server"}, exitFailure, "", config.DatabaseURLVar + " is required"},
 		{[]string{"server"}, exitFailure, "", config.MasterKeyVar + " or " + config.MasterKeyFileVar + " is required"},
+		{[]string{"server"}, exitFailure, "", config.DNSResolversVar + " is required"},
+		{[]string{"vantage"}, exitFailure, "", config.VantageServerURLVar + " is required"},
+		{[]string{"vantage"}, exitFailure, "", config.VantageStateFileVar + " is required"},
+		{[]string{"vantage"}, exitFailure, "", config.DNSResolversVar + " is required"},
 		{[]string{"key"}, exitUsage, "", "key <organisation>"},
 		{[]string{"key", "first"}, exitFailure, "", config.DatabaseURLVar + " is required"},
 		{[]string{"verify"}, exitUsage, "", "Usage: quittance verify"},

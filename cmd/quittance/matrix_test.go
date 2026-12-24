@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/Mohith-c7/quittance/internal/auth"
+	"github.com/Mohith-c7/quittance/internal/checks"
+	"github.com/Mohith-c7/quittance/internal/evidence"
+	"github.com/Mohith-c7/quittance/internal/recipes"
 )
 
 // callers are the columns of the matrix. Every caller except the last two belongs to the organisation
@@ -70,7 +73,38 @@ var matrix = map[string]expectation{
 	"GET /api/v1/ledger/checkpoints/{checkpointId}": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
 	"GET /api/v1/policy":                            {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
 	"PUT /api/v1/policy":                            {fixed(map[string]any{}), [12]int{401, 403, 403, 403, 422, 403, 403, 403, 403, 403, 422, 403}},
-	"GET /api/v1/organizations":                     {nil, [12]int{401, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403}},
+	"GET /api/v1/domains":                           {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"POST /api/v1/domains": {func(n int) any {
+		return map[string]any{"name": fmt.Sprintf("n%d.example", n)}
+	}, [12]int{401, 403, 201, 201, 201, 403, 403, 201, 201, 201, 201, 201}},
+	"GET /api/v1/domains/{domainId}": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	// Of a domain that no other row needs.
+	"DELETE /api/v1/domains/{domainId}": {nil, [12]int{401, 403, 403, 403, 204, 403, 403, 403, 403, 403, 404, 403}},
+	// The first who may starts a run. The others are told that it is under way.
+	"POST /api/v1/domains/{domainId}/checks":   {nil, [12]int{401, 403, 202, 409, 409, 403, 403, 409, 409, 409, 404, 404}},
+	"GET /api/v1/domains/{domainId}/hostnames": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"POST /api/v1/domains/{domainId}/hostnames": {func(n int) any {
+		return map[string]any{"name": fmt.Sprintf("n%d.target.example", n)}
+	}, [12]int{401, 403, 201, 201, 201, 403, 403, 201, 201, 201, 404, 404}},
+	// The first who may removes it.
+	"DELETE /api/v1/domains/{domainId}/hostnames/{hostnameId}": {nil, [12]int{401, 403, 204, 404, 404, 403, 403, 404, 404, 404, 404, 404}},
+	"GET /api/v1/runs/{runId}":                                 {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"GET /api/v1/observations/{observationId}/envelope":        {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	// They belong to the installation, so the other organisation sees the same ones.
+	"GET /api/v1/vantages": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"POST /api/v1/vantage-enrolment-tokens": {func(n int) any {
+		return map[string]any{"name": fmt.Sprintf("vp-%d", n)}
+	}, [12]int{401, 403, 403, 403, 403, 201, 403, 403, 403, 403, 403, 403}},
+	"DELETE /api/v1/vantages/{vantageId}": {nil, [12]int{401, 403, 403, 403, 403, 204, 403, 403, 403, 403, 403, 403}},
+	// Whoever has no token learns nothing, and whoever has no credential of a vantage point is nobody here.
+	"POST /vantage/v1/enrolment-challenges": {fixed(map[string]any{"token": "qtv_x"}), [12]int{403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403}},
+	"POST /vantage/v1/enrolments": {fixed(map[string]any{
+		"token": "qtv_x", "publicKey": strings.Repeat("A", 43) + "=", "signature": strings.Repeat("A", 86) + "==",
+	}), [12]int{403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403}},
+	"POST /vantage/v1/leases":        {fixed(map[string]any{}), [12]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
+	"POST /vantage/v1/lease-returns": {fixed(map[string]any{}), [12]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
+	"POST /vantage/v1/observations":  {fixed(map[string]any{}), [12]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
+	"GET /api/v1/organizations":      {nil, [12]int{401, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403}},
 	"POST /api/v1/organizations": {func(n int) any {
 		return map[string]any{"name": "N", "slug": fmt.Sprintf("n%d", n)}
 	}, [12]int{401, 403, 403, 403, 403, 201, 403, 403, 403, 403, 403, 403}},
@@ -96,6 +130,14 @@ func TestAuthorizationMatrix(t *testing.T) {
 	targetKey, _ := setupAdmin.addKey("target key", auth.Viewer)
 	targetCheckpoint := setupAdmin.do("POST", "/api/v1/ledger/checkpoints", nil).want(201, "").str("id")
 	ledgerKey := setupAdmin.do("GET", "/api/v1/ledger/keys", nil).want(200, "").items()[0]["fingerprint"].(string)
+	targetDomain := setupAdmin.addDomain("target.example")
+	removedDomain := setupAdmin.addDomain("removed.example")
+	targetHostname := setupAdmin.do("POST", "/api/v1/domains/"+targetDomain+"/hostnames", map[string]any{"name": "www.target.example"}).want(201, "").str("id")
+	vantage := a.fake.Enrol("core", evidence.BuiltIn)
+	targetRun := setupAdmin.do("POST", "/api/v1/domains/"+targetDomain+"/checks", nil).want(202, "").str("runningCheck.runId")
+	targetVantage := a.fake.Enrol("vp-target", evidence.Operator).ID.String()
+	a.clk.Advance(checks.StartDelay)
+	targetObservation := vantage.Work(recipes.ReasonValuePublished).ID.String()
 	for _, role := range auth.Roles() {
 		email := string(role) + "@first.example"
 		if role != auth.Admin {
@@ -133,7 +175,11 @@ func TestAuthorizationMatrix(t *testing.T) {
 		}
 		covered[route.Pattern] = true
 		method, path, _ := strings.Cut(route.Pattern, " ")
-		path = strings.NewReplacer("{userId}", targetUser, "{keyId}", targetKey, "{seq}", "2", "{checkpointId}", targetCheckpoint).Replace(path)
+		if route.Pattern == "DELETE /api/v1/domains/{domainId}" {
+			path = "/api/v1/domains/" + removedDomain
+		}
+		path = strings.NewReplacer("{domainId}", targetDomain, "{hostnameId}", targetHostname, "{runId}", targetRun, "{observationId}", targetObservation,
+			"{userId}", targetUser, "{keyId}", targetKey, "{seq}", "2", "{checkpointId}", targetCheckpoint, "{vantageId}", targetVantage).Replace(path)
 		if strings.Contains(path, "{") {
 			t.Errorf("route %s has a parameter that this test does not fill", route.Pattern)
 		}
@@ -149,7 +195,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 				t.Errorf("%s as %s = %d, want %d: %s", route.Pattern, caller, r.status, row.want[i], r.raw)
 			}
 			if strings.HasPrefix(caller, "other") && r.status < 300 {
-				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg, targetCheckpoint, ledgerKey} {
+				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg, targetCheckpoint, ledgerKey, targetDomain, targetRun, "target.example"} {
 					if strings.Contains(string(r.raw), foreign) {
 						t.Errorf("%s as %s reveals %q of another organisation: %s", route.Pattern, caller, foreign, r.raw)
 					}

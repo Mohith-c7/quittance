@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 5 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`).
+Revision 7 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`), domains and runs (`docs/decisions/0013-domains-and-runs.md`), vantage points (`docs/decisions/0010-vantage-and-checks.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -74,14 +74,15 @@ internal/
   policy/                 per-organisation policy (owns `policies`); defaults, limits, what a change applies to
   recipes/                check recipes
   recipes/netguard/       the only place that dials the network or builds an HTTP client
-  checks/                 owns `runs`, `jobs`, `observations`; quorum evaluation; job leasing
+  checks/                 owns `runs`, `jobs`, `observations`; job leasing, acceptance of results, quorum evaluation
   vantage/                vantage protocol server handlers and the vantage client loop
-  assets/                 domains, hostnames, ownership proofs
+  assets/                 owns `domains`, `ownership_proofs`, `hostnames`; decides which targets may be checked
   cases/                  findings ingestion, dedupe, state machine, teams, owner rules, SLA, statements
   actions/                connectors, proposals, approvals, execution
   packs/                  evidence-pack export, metrics queries
   scheduler/              periodic work: reproduction, verification, regression watch, proof re-checks, expiries
   testutil/               embedded-PostgreSQL harness, fixtures, fake DNS/HTTP/TLS/TCP targets, fake webhook receiver
+  testutil/fakevantage/   an installation with vantage points that sign real observations
   testutil/localpg/       runs the embedded PostgreSQL and creates the roles; used by the harness and `quittance dev` only
 pkg/verifier/             offline verifier; imports only `internal/evidence` and `internal/evidence/rules`
 web/                      React application; `web/embed.go` embeds `web/dist` (a committed placeholder keeps a fresh clone building)
@@ -119,7 +120,7 @@ behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL 
 - Global (non-tenant, no RLS) tables: `organizations`, `users`, `sessions`, `vantages`,
   `vantage_enrolment_tokens`, `schema_migrations`. They are reached through `store.SystemTx`, which only
   `auth`, `tenancy`, `vantage`, `checks` (job leasing) and `scheduler` may use.
-- Look-ups that happen before the organisation is known (API key by hash, membership list for a user)
+- Look-ups that happen before the organisation is known (API key by hash, membership list for a user, organisations with jobs for a vantage point)
   use narrowly scoped `SECURITY DEFINER` functions owned by `quittance_owner`. FORCE applies to the owner too, so
   the tables they read have a second policy that lets the owner select while such a function runs.
 - The scheduler lists organisations through `SystemTx`, then does each organisation's work in its own `TenantTx`.
@@ -147,18 +148,18 @@ Primary keys are UUIDv7 generated in the application. Timestamps are `timestampt
 | `api_keys` | yes | secret stored as SHA-256; `created_by`; role; `revoked_at`; `last_used_at` |
 | `audit_events` | yes (nullable org for pre-auth events) | append-only; rows without an organisation can be inserted, but not read, by the server |
 | `signing_keys` | yes | organisation ledger keys: public key; private key encrypted, null once retired; `active_from_seq` and `retired_at_seq`, the first and last entry the key signs; one active key per org |
-| `vantages` | global | name, public key, operator class (`built_in`, `operator`), `last_seen_at`, `revoked_at`, credential hash |
-| `vantage_enrolment_tokens` | global | hashed, single-use, one-hour expiry |
+| `vantages` | global | name (unique among those not revoked), public key (unique for good), operator class (`built_in`, `operator`), credential hash, `revoked_at` and by whom; for the built-in one the private key, encrypted, null once revoked; from its last report: time, version, address families, clock offset |
+| `vantage_enrolment_tokens` | global | hashed, single-use, one-hour expiry; name of the vantage point; the challenge to sign |
 | `policies` | yes | one row per org: quorum M and N, closure K and minimum interval, verification window, re-check interval, proof validity (≤ 90 days), SLA days per severity, four-eyes flag, quotas; `ledger_seq` of the policy-event in force, which is also the version for optimistic concurrency; check constraints `1 <= M <= N` and `(N = 1 or 2*M > N)` |
-| `domains` | yes | unique (`org_id`,`name`) |
-| `ownership_proofs` | yes | challenge value (hashed at rest is not needed: it is public in DNS), state, `verified_at`, `expires_at`, consecutive failures |
+| `domains` | yes | unique (`org_id`,`name`); at most 1,000 per organisation; two organisations may have the same domain; removed for good, with its proof and host names |
+| `ownership_proofs` | yes | one per domain: challenge value (hashed at rest is not needed: it is public in DNS), state, `verified_at`, `expires_at`, consecutive misses, the entries it rests on, time of the next check if one is planned |
 | `hostnames` | yes | unique (`org_id`,`name`); FK to domain |
 | `teams`, `owner_rules` | yes | routing; unique rule priority per org |
 | `findings` | yes | raw claim (allow-listed fields only), source, FK to case |
 | `cases` | yes | unique (`org_id`,`fingerprint`); state check; `reproduce_status`; policy snapshot taken when verification starts |
-| `runs` | yes | purpose (`ownership`, `reproduce`, `verify_fix`, `regression`), the case state it was created for, effective M/N, verdict, reason |
-| `jobs` | yes | one per run per vantage; lease columns; unique (`run_id`,`vantage_id`) |
-| `observations` | yes | unique `job_id`; exact envelope bytes (`bytea`); envelope digest; append-only |
+| `runs` | yes | purpose (`ownership`, `reproduce`, `verify_fix`, `regression`), target, recipe, canonical parameters, the state it was created for and the ledger entry it answers, M/N, deadline; verdict, reason, eligible vantages and entry, written once; one open run per domain and per case |
+| `jobs` | yes | at most N per run, one per vantage; state and lease columns; unique (`run_id`,`vantage_id`) |
+| `observations` | yes | PK `job_id`; exact envelope bytes (`bytea`, ≤ 256 KiB); envelope digest; append-only |
 | `statements` | yes | risk acceptances and closure attestations; expiry |
 | `connectors` | yes | type, config version, secret config encrypted |
 | `actions` | yes | immutable after proposal; `intent_digest`; state check; approval expiry |
@@ -221,8 +222,9 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
   a `key-event` naming the incoming key, signed by both the outgoing and the incoming key; the same transaction erases the
   private part of the outgoing key. Vantage enrolment
   and revocation are `key-event` entries appended to every organisation's ledger (and existing vantages are recorded when an
-  organisation is created). A vantage has one active key at a time (ADR 0005,
-  section 8). Key validity is a `seq` range, never a wall-clock window.
+  organisation is created). The table `vantages` is ahead of the ledgers: each ledger is brought up to date in a transaction of its own, after the
+  change and again by the scheduler, and only vantages on which both agree count. A vantage has one active key at a time (ADR 0005,
+  section 8) and no key is introduced twice; `ledger.Append` enforces both. Key validity is a `seq` range, never a wall-clock window.
 - **No secrets in evidence.** An observation carries only bounded structured facts: status code, an
   allow-list of response headers, body length, body SHA-256, the id of the matching rule, certificate
   fingerprints, resolved addresses, resolver used, outcome and outcome reason. Response bodies are never
@@ -282,17 +284,25 @@ are shown only if they follow from the signed key events. Ciphertext format:
   (default-deny for non-global space, including NAT64, 6to4 and Teredo), then dials the validated literal.
   A test fails the build on `http.DefaultClient`, `http.Get`, `http.DefaultTransport` or bare `net.Dial`
   outside netguard. Tests reach fake targets through an injected allow-list of exact addresses, not a
-  global bypass. Recipes are relaxed only when `QUITTANCE_ENV=development`, and observations made that
-  way carry `netguard: relaxed`, which the verifier reports. Connectors use the same dialer with a
+  global bypass. Every vantage uses the strict policy, in development too (ADR 0010). An observation under a relaxed
+  one would carry `netguard: relaxed`, which the verifier reports. Connectors use the same dialer with a
   separate operator-set `QUITTANCE_CONNECTOR_ALLOWED_CIDRS` (empty by default).
 - **Vantage points are installation-level**, enrolled by an operator. Enrolment tokens are 256-bit,
-  stored hashed, single-use, valid for one hour. Enrolment proves possession of the vantage key by
+  stored hashed, single-use, valid for one hour and only while the person who made them is an operator who is not locked out. Enrolment proves possession of the vantage key by
   signing a server nonce and returns a bearer credential (stored hashed). Jobs are leased with
   `FOR UPDATE SKIP LOCKED`, round-robin across organisations, with lease expiry and bounded retries.
   A result is accepted only if the bearer credential matches the vantage, the observation is signed by
   that vantage's enrolled key, and the predicate repeats the job id, recipe id and version, parameters
-  and target exactly; a job accepts one result.
-- **Built-in vantage:** the server runs one vantage in-process (operator class `built_in`).
+  and target exactly; a job accepts one result. Results with members or values that recipes do not record are refused, and
+  so are those whose times do not fit the entry that the run answers, the receipt or, for recipes that depend on the clock,
+  the lease. A vantage whose clock is off by more than 2 seconds gets no job (ADR 0013).
+- **A run ends** when every job is answered or given up, at the latest 15 minutes after it could start. Jobs of a vantage that
+  does not report, or whose clock is off, are given up after about a minute. Accepting the last result concludes the run; the scheduler concludes
+  whatever is left, so no run depends on a process that survives.
+- **Built-in vantage:** the server runs one vantage in-process (operator class `built_in`). Its private key is in the database, encrypted under the
+  master key, so it stays the same over restarts and in several servers.
+- **The program of a vantage** is one loop, for the built-in one and for `quittance vantage`. It runs only recipes that it has itself, with parameters that
+  they accept, and signs only what it has observed. When it stops it gives its leases back. A remote one keeps its key in a file with mode 0600.
 - **Quorum** (pure function in `evidence/rules`): with `e` exposed and `c` not-exposed observations,
   the verdict is `exposed` if `e >= M`; `not_exposed` if `c >= M` and `e = 0`; otherwise `inconclusive`
   with a reason (`split`, `insufficient_vantages`, `insufficient_results`). M is never lowered: if fewer
@@ -303,9 +313,10 @@ are shown only if they follow from the signed key events. Ciphertext format:
   `exposed` returns the case to `confirmed`; inconclusive runs neither count nor reset.
 - **Target authorisation:** jobs are created only for hostnames under a domain whose DNS-TXT proof is
   valid, and proof validity is re-checked when the job is leased. Ownership runs use only installation
-  vantages. Proofs are re-verified at least daily and fail after a small number of consecutive misses.
+  vantages. Proofs are re-verified at least daily and fail after three consecutive checks that find the record missing.
+  Whatever the policy says, hosts are checked only within 48 hours after a check has seen the record, and the quotas do not hold up the re-verification of a valid proof (ADR 0013).
 - **Budgets:** per-organisation quotas (hostnames, open cases, pending runs, runs per hour) and
-  per-hostname minimum spacing between checks are enforced when runs are created.
+  per-hostname minimum spacing between checks are enforced when runs are created. The number of domains has a fixed limit.
 
 ## 7. API conventions
 
@@ -330,14 +341,14 @@ are shown only if they follow from the signed key events. Ciphertext format:
 - First-run setup requires a one-time setup token printed to the server log at first start (or supplied
   as `QUITTANCE_SETUP_TOKEN`) and is disabled permanently once an organisation exists.
 - Authorisation: every route is registered through `auth.Routes` with exactly one access: public, signed in, or one
-  permission. A central table maps roles to permissions (`docs/security/permissions.md` is generated from it).
+  permission, or the credential of a vantage point, which is good for `/vantage/v1` only. A central table maps roles to permissions (`docs/security/permissions.md` is generated from it).
 - Validation: strict decoding (unknown fields rejected), size limits, explicit validation.
 - Lists: cursor pagination (`limit` ≤ 200, opaque `cursor`), deterministic ordering.
 - A change of the policy names the version it is based on, and a rotation the key it replaces. If either is no longer
   current the answer is 409 and nothing changes. The policy is returned with what a change applies to
   (`docs/decisions/0008-ledger-and-policy.md`, section 7).
 - Every member may read the ledger and issue a checkpoint.
-- Rate limiting: in-memory token buckets for sign-in (per IP and per account) and ingestion (per key).
+- Rate limiting: in-memory token buckets for sign-in (per IP and per account), enrolment of vantages (per IP) and ingestion (per key).
   Client IP comes from `X-Forwarded-For` only for peers listed in `QUITTANCE_TRUSTED_PROXIES`.
 - Security headers on all responses; strict Content-Security-Policy for the web app. Pack downloads are
   served as attachments with `nosniff` and are limited to admin and approver.

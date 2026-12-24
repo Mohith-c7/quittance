@@ -308,6 +308,8 @@ func TestParseStatementRejects(t *testing.T) {
 		{"Observation", "recipe version a fraction", set("recipe.version", 1.5), "invalid JSON"},
 		{"Observation", "recipe id", set("recipe.id", "x\x1b[0m"), "recipe id"},
 		{"Observation", "control.resolved missing", set("control.resolved", nil), "control.resolved is missing"},
+		{"Observation", "unknown address family", set("control.endpointFamilies", []any{"ipx"}), "endpointFamilies"},
+		{"Observation", "address family twice", set("control.endpointFamilies", []any{"ipv4", "ipv4"}), "endpointFamilies"},
 		{"Observation", "identifier in capitals", set("runId", strings.ToUpper(evidencetest.ID("x").String())), "UUID"},
 
 		{"KeyEvent genesis", "seq zero", set("ledger.seq", 0), "seq"},

@@ -22,6 +22,10 @@ const (
 	outdatedBody = `{"status":"not_ready","checks":{"database":"ok","migrations":"failed","role":"not_checked"}}`
 )
 
+// notOfVantages selects the entries of ledgers without a rotation that are not about the vantage point inside the server,
+// which a server records when it gets to it.
+const notOfVantages = `(kind <> 'key-event' or seq = 1)`
+
 // An older organisation has no ledger and a newer one has. A start with the wrong master key must not start the missing
 // ledger under it: nothing could remove that, and neither key would then open both.
 func TestWrongMasterKeyWritesNothing(t *testing.T) {
@@ -36,7 +40,7 @@ func TestWrongMasterKeyWritesNothing(t *testing.T) {
 		alter table ledger_entries enable trigger all; alter table signing_keys enable trigger all`)
 	state := func() string {
 		return a.db.QueryAdmin(t, `
-			select concat_ws(' ', (select count(*) from ledger_entries), (select count(*) from signing_keys), (select count(*) from policies))`)
+			select concat_ws(' ', (select count(*) from ledger_entries where `+notOfVantages+`), (select count(*) from signing_keys), (select count(*) from policies))`)
 	}
 	env := map[string]string{config.DatabaseURLVar: a.db.RuntimeURL, config.MasterKeyVar: testutil.MasterKey('w'), config.ListenAddrVar: "127.0.0.1:0"}
 	code, _, stderr := runWith(t, env, "server")
@@ -57,8 +61,10 @@ func TestWrongMasterKeyWritesNothing(t *testing.T) {
 func TestRequestAfterALateMigrationFindsALedger(t *testing.T) {
 	a, _ := newOrgApp(t)
 	a.db.ExecAdmin(t, `
+		drop function organizations_with_jobs(uuid, timestamptz);
+		drop table observations, jobs, runs, hostnames, ownership_proofs, domains, vantage_enrolment_tokens, vantages;
 		drop table policies, ledger_checkpoints, signing_keys, ledger_entries;
-		drop function check_ledger_entry(), check_signing_key_change();
+		drop function check_run_change(), check_ledger_entry(), check_signing_key_change();
 		delete from schema_migrations where version >= 4`)
 	s := startServer(t, a.db.RuntimeURL)
 	if status, body := get(t, s.url+"/api/v1/policy"); status != http.StatusServiceUnavailable || !strings.Contains(body, `"code":"not_ready"`) {
@@ -73,7 +79,7 @@ func TestRequestAfterALateMigrationFindsALedger(t *testing.T) {
 	if status, body := get(t, s.url+"/api/v1/policy"); status != http.StatusUnauthorized {
 		t.Errorf("after the migration = %d %s", status, body)
 	}
-	if got := a.db.QueryAdmin(t, `select count(*)::text from ledger_entries`); got != "2" {
+	if got := a.db.QueryAdmin(t, `select count(*)::text from ledger_entries where `+notOfVantages); got != "2" {
 		t.Errorf("%s entries, want 2", got)
 	}
 	wantReadiness(t, s, 200, readyBody)
@@ -127,8 +133,8 @@ func TestLedgerCheckMayOutlastTheOtherSteps(t *testing.T) {
 	}
 	began := time.Now()
 	s := startCommand(t, 30*time.Second, func(ctx context.Context, stdout io.Writer) error {
-		cfg := config.Server{ListenAddr: "127.0.0.1:0", DatabaseURL: config.Secret(a.db.RuntimeURL), MasterKey: master}
-		return runServerWithin(ctx, limits, cfg, newLogger(stdout, slog.LevelInfo), false)
+		cfg := config.Server{ListenAddr: "127.0.0.1:0", DatabaseURL: config.Secret(a.db.RuntimeURL), MasterKey: master, Checks: noResolver}
+		return runServerWithin(ctx, limits, cfg, newLogger(stdout, slog.LevelInfo), false, realSurroundings)
 	})
 	if took := time.Since(began); took < limits.database {
 		t.Errorf("the server started after %s, so the test did not hold it up", took)

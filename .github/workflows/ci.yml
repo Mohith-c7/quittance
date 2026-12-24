@@ -16,7 +16,7 @@ jobs:
   go:
     name: Go
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16
@@ -50,10 +50,10 @@ jobs:
       - name: Build with the dev tag
         run: go build -tags dev ./...
       - name: Test
-        run: go test -p 1 ./...
+        run: go test -p 1 -timeout 25m ./...
       # Downloads PostgreSQL: `quittance dev` always uses its own, not the service above.
       - name: Test the command with the dev tag
-        run: go test -tags dev ./cmd/quittance
+        run: go test -timeout 25m -tags dev ./cmd/quittance
 
   web:
     name: Web

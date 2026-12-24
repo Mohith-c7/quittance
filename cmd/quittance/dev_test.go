@@ -40,12 +40,14 @@ func TestDevStartsMigratesServesAndKeepsItsData(t *testing.T) {
 		return map[string]string{
 			config.ListenAddrVar: "127.0.0.1:0",
 			// The development server must use its own database whatever the environment says.
-			config.DatabaseURLVar: "postgres://app@127.0.0.1:1/other",
+			config.DatabaseURLVar:  "postgres://app@127.0.0.1:1/other",
+			config.DNSResolversVar: noResolver.DNSResolvers[0].String(),
 		}[name]
 	}
 
 	// The second start must open the database of the first with the stored password, and its ledger with the stored key.
 	masterKey := ""
+	var builtIn []string
 	for _, start := range []struct{ name, migrated string }{
 		{"first start", `"msg":"applied migration"`},
 		{"second start", `"applied":0`},
@@ -68,6 +70,7 @@ func TestDevStartsMigratesServesAndKeepsItsData(t *testing.T) {
 		} else if strings.TrimSpace(string(b)) != masterKey {
 			t.Error("the second start has made another master key")
 		}
+		builtIn = append(builtIn, wantBuiltInVantage(t, s))
 		if status, body := get(t, s.url+"/"); status != 200 && !strings.Contains(body, "web_app_not_built") {
 			t.Errorf("%s: / = %d %s", start.name, status, body)
 		}
@@ -90,6 +93,24 @@ func TestDevStartsMigratesServesAndKeepsItsData(t *testing.T) {
 			t.Errorf("%s: logs contain a database URL:\n%s", start.name, logs)
 		}
 	}
+	if len(builtIn) != 2 || builtIn[0] != builtIn[1] {
+		t.Errorf("the vantage point inside the server is not the same after a restart: %q", builtIn)
+	}
+}
+
+// wantBuiltInVantage waits until the vantage point inside the server reports, and returns its id.
+func wantBuiltInVantage(t *testing.T, s *runningServer) string {
+	t.Helper()
+	a := &app{t: t, doc: loadContract(t), url: s.url, logs: s.logs}
+	admin := a.signIn(adminEmail, adminPassword)
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		r := admin.do("GET", "/api/v1/vantages", nil).want(200, "")
+		if v := byName(r)["core"]; v != nil && v["state"] == "reporting" && v["class"] == "built_in" && r.at("quorum.available") == 1.0 {
+			return v["id"].(string)
+		}
+	}
+	t.Fatalf("the vantage point inside the server does not report:\n%s", s.logs)
+	return ""
 }
 
 // setUpDevelopmentServer creates the first organisation, with its ledger, with the token from the log.

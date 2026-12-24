@@ -37,10 +37,11 @@ section "Go: build with the dev tag"
 go build -tags dev ./...
 
 section "Go: tests"
-go test -p 1 ./...
+# The tests of the command take longer than the 10 minutes that Go allows a package by default.
+go test -p 1 -timeout 25m ./...
 
 section "Go: tests of the command with the dev tag"
-go test -tags dev ./cmd/quittance
+go test -timeout 25m -tags dev ./cmd/quittance
 
 cd "${root}/web"
 

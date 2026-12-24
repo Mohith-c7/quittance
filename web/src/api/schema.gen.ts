@@ -392,7 +392,7 @@ export interface paths {
         };
         /**
          * Read the policy
-         * @description The policy in force for the active organisation. This version records it. The checks, cases and actions that it governs come with later versions. Needs `policy.read`.
+         * @description The policy in force for the active organisation. Domains and runs follow it. The cases and actions that it governs come with later versions. Needs `policy.read`.
          */
         get: operations["getPolicy"];
         /**
@@ -425,6 +425,318 @@ export interface paths {
          * @description The operator becomes its first admin. The ledger of the organisation starts with a new key and the default policy. The active organisation does not change. A slug that is in use gets `409` `slug_taken`. For operators.
          */
         post: operations["createOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vantages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List vantage points
+         * @description The vantage points of the installation, by name, revoked ones last. The numbers of checks are those of the active organisation only. `quorum` compares the vantage points that can take part now with the policy of the organisation. Needs `vantage.read`.
+         */
+        get: operations["listVantages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vantage-enrolment-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a token to enrol a vantage point
+         * @description For operators. The answer is the only one that ever contains the token. It enrols one vantage point, once, within an hour. A name that an active vantage point or an unused token has gets `409` `vantage_name_taken`. Needs `vantage.manage`.
+         */
+        post: operations["createVantageEnrolmentToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vantages/{vantageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a vantage point
+         * @description For operators. Its credential and key stop working at once and for good, which every organisation's ledger records. Runs that are under way are concluded without it. Revoking it again changes nothing. The vantage point inside the server cannot be revoked (`409` `built_in_vantage`). An unknown id gets `404` `not_found`. Needs `vantage.manage`.
+         */
+        delete: operations["revokeVantage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List domains
+         * @description The domains of the active organisation. Those whose proof is failing or has expired come first, then those that were never proven, then the proven ones, each by name. Needs `domain.read`.
+         */
+        get: operations["listDomains"];
+        put?: never;
+        /**
+         * Add a domain
+         * @description Makes a random challenge for this organisation and this domain and records it on the ledger. The answer has the TXT record to create. Nothing under the domain is checked before the proof holds. The name is normalised: lower case, no trailing dot, A-label form. An invalid name, an IP address and a public suffix such as `co.uk` get `422` `validation_failed`; a domain that the organisation has already gets `409` `domain_exists`, and a new one beyond 1,000 domains `409` `domain_quota_exceeded`. Another organisation may have the same domain, with a challenge of its own. Nobody is told. Needs `domain.manage`.
+         */
+        post: operations["addDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domains/{domainId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a domain
+         * @description With the TXT record to create and to keep, and what each name server told each vantage point in the last check. An unknown id gets `404` `not_found`. Needs `domain.read`.
+         */
+        get: operations["getDomain"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a domain
+         * @description Ends the proof with a ledger entry and removes the domain with its host names. Checks stop at once, also the ones that watch closed cases. Cases and evidence stay; the cases are blocked until the domain is added and proven again, with a new challenge. An unknown id gets `404` `not_found`. Needs `domain.remove`.
+         */
+        delete: operations["removeDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domains/{domainId}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the proof of a domain now
+         * @description Starts one ownership run from the vantage points. Read the domain again for its result. While a run of this domain is under way the answer is `409` `check_running`; sooner after the last one than the policy allows, or 15 minutes if that is less, `429` `check_spacing`; with the quota of runs used up, `429` `run_quota_exceeded`. An unknown id gets `404` `not_found`. Needs `domain.manage`.
+         */
+        post: operations["checkDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domains/{domainId}/hostnames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the host names of a domain
+         * @description By name. An unknown id gets `404` `not_found`. Needs `domain.read`.
+         */
+        get: operations["listHostnames"];
+        put?: never;
+        /**
+         * Add a host name
+         * @description The name is the domain itself or a name under it, and is normalised like that of a domain. Any other name, and one that belongs to a longer domain of the organisation, gets `422` `validation_failed`. A name that exists gets `409` `hostname_exists`. With the quota of the policy used up the answer is `409` `hostname_quota_exceeded`. Findings add the host names that they need by themselves. An unknown id gets `404` `not_found`. Needs `domain.manage`.
+         */
+        post: operations["addHostname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domains/{domainId}/hostnames/{hostnameId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a host name
+         * @description A host name that has a case, also a closed one, stays: `409` `hostname_in_use`. An unknown id gets `404` `not_found`. Needs `domain.manage`.
+         */
+        delete: operations["removeHostname"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a run
+         * @description One round of checks: verdict, reason, the quorum it was made under, and one result for each vantage point with the recorded facts, the digest of the signed envelope and whether its signature is valid. The body of a response is never stored, so it is not here. An unknown id gets `404` `not_found`. Needs `run.read`.
+         */
+        get: operations["getRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/observations/{observationId}/envelope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the signed envelope of an observation
+         * @description The exact bytes that the vantage point signed and sent. Their SHA-256 is `envelopeDigest`. An unknown id gets `404` `not_found`. Needs `run.read`.
+         */
+        get: operations["downloadObservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vantage/v1/enrolment-challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a challenge to sign
+         * @description The first of the two steps with which a vantage point enrols. The answer has 32 random bytes to sign with the new key, within five minutes. Another challenge for the same token replaces this one. A token that is unknown, used or expired gets `403` `enrolment_token_invalid`, and so does one whose operator has been locked out or is no operator any more. Too many attempts from one address get `429` `rate_limited`, together with those of `enrolVantage`.
+         */
+        post: operations["createEnrolmentChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vantage/v1/enrolments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enrol a vantage point
+         * @description The second step. The signature shows that the vantage point has the private key, which it never sends. It is the Ed25519 signature over these bytes, one after the other: the text `quittance-vantage-enrolment-v1`, a zero byte, the 32 bytes of the challenge, the 32 bytes of the SHA-256 of the token as text, and the 32 bytes of the public key. The token is used up, and the answer is the only one that ever contains the credential: if it is lost, an operator revokes the vantage point and makes another token. A signature over something else or over an expired challenge gets `403` `enrolment_proof_invalid`, a token that is unknown, used or expired `403` `enrolment_token_invalid`, a key that any vantage point has or had `409` `vantage_key_used`, a name that another one has got meanwhile `409` `vantage_name_taken`. Too many attempts from one address get `429` `rate_limited`.
+         */
+        post: operations["enrolVantage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vantage/v1/leases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report and ask for a job
+         * @description A vantage point calls it at least every 30 seconds, whether it wants work or not: without a report for 70 seconds it counts as not reporting. `job` is absent if there is nothing to do. A job is leased until `leaseExpiresAt` by the clock of the server, and three times at most. If the clock of the vantage point differs from that of the server by more than two seconds, the report counts, but the answer is `409` `clock_out_of_bounds`. A vantage point that has been revoked gets `401` `unauthenticated`, here and below.
+         */
+        post: operations["leaseJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vantage/v1/lease-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a lease back
+         * @description For a vantage point that will not finish a job, for example because it is stopping. The job can be leased again at once; the lease counts as one of the three. Nothing happens if the vantage point does not have this lease any more, also if it has leased the job again.
+         */
+        post: operations["returnLease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vantage/v1/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a signed observation
+         * @description The body is the DSSE envelope with the observation of a leased job, signed with the key that the vantage point enrolled. These bytes are kept as they are, up to 256 KiB. The same bytes can be sent again and are accepted again, so a lost answer does no harm. `404` `unknown_job`: the vantage point has no such job. `409` `lease_expired`: the lease has run out or the run is over. `409` `already_answered`: the job has another result. `409` `observation_in_future`: it finished later than now, because the clock of the vantage point is a little ahead; the same bytes are accepted a moment later. `422` `invalid_signature`: another key has signed it. `422` `job_mismatch`: recipe, version, parameters or target are not those of the job. `422` `observation_too_old`: it started before the entry that it has to answer. `422` `malformed_observation`: it is not an observation, or has more in it than recipes record.
+         */
+        post: operations["submitObservation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -510,7 +822,7 @@ export interface components {
         /** @enum {string} */
         Role: "admin" | "approver" | "analyst" | "viewer";
         /** @enum {string} */
-        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "ledger.read" | "ledger.issue_checkpoint" | "ledger.rotate_key" | "policy.read" | "policy.manage" | "action.approve" | "case.accept_risk" | "case.attest_closure";
+        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "ledger.read" | "ledger.issue_checkpoint" | "ledger.rotate_key" | "policy.read" | "policy.manage" | "domain.read" | "domain.manage" | "domain.remove" | "run.read" | "vantage.read" | "vantage.manage" | "action.approve" | "case.accept_risk" | "case.attest_closure";
         /** @description An organisation and the role the person has in it. */
         Membership: {
             /**
@@ -610,7 +922,7 @@ export interface components {
             secret: string;
         };
         /** @enum {string} */
-        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created" | "ledger.key_rotated" | "ledger.checkpoint_issued" | "policy.changed";
+        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created" | "ledger.key_rotated" | "ledger.checkpoint_issued" | "policy.changed" | "domain.added" | "domain.removed" | "hostname.added" | "hostname.removed" | "vantage.token_created" | "vantage.enrolled" | "vantage.revoked";
         /** @description `actor` is absent when nobody was signed in, as in a failed sign-in. */
         AuditEvent: {
             /** Format: uuid */
@@ -621,7 +933,7 @@ export interface components {
             actor?: components["schemas"]["UserReference"];
             target?: {
                 /** @enum {string} */
-                type: "user" | "api_key" | "organization";
+                type: "user" | "api_key" | "organization" | "domain" | "vantage";
                 /** Format: uuid */
                 id: string;
                 /** @description Present for a user. */
@@ -799,7 +1111,7 @@ export interface components {
             maxOpenCases: number;
             maxPendingRuns: number;
             maxRunsPerHour: number;
-            /** @description Least time between two checks of the same hostname. */
+            /** @description Least time between two checks of the same hostname. Checks of the proof of a domain wait 15 minutes at most, because they ask name servers and not the host. */
             minCheckSpacingSeconds: number;
         };
         OrganizationPolicy: {
@@ -851,6 +1163,612 @@ export interface components {
                 message: string;
             }[];
         };
+        /** @description Who did something. */
+        Actor: {
+            /** @enum {string} */
+            type: "system" | "user" | "api_key" | "vantage";
+            /** @description Id of the user, API key or vantage point, or `system`. */
+            id: string;
+            /** @description Name of the person, key or vantage point. Absent for `system`. */
+            name?: string;
+        };
+        /** @description Lower case, A-label form, no trailing dot. */
+        DomainName: string;
+        IpAddress: string;
+        /**
+         * Format: int64
+         * @description Number of a ledger entry.
+         */
+        Seq: number;
+        /**
+         * @description What one vantage point observed, and the verdict of a run. For a domain proof `exposed` means that the record is published.
+         * @enum {string}
+         */
+        Outcome: "exposed" | "not_exposed" | "inconclusive";
+        /**
+         * @description Why the verdict is what it is. `quorum`: enough vantage points agree. The others give `inconclusive`: some saw it and too few agree (`split`), too few vantage points were available (`insufficient_vantages`), or too few could tell (`insufficient_results`).
+         * @enum {string}
+         */
+        QuorumReason: "quorum" | "split" | "insufficient_vantages" | "insufficient_results";
+        /**
+         * @description The codes of the outcome tables in `docs/architecture/recipes.md`, sections 1 to 6. Section 7 there has the plain words for those from `certificate_expired` on. `alias_target_exists` and `service_name_in_use` do not say who created the name, so the interface must not suggest that creating it again closes the case.
+         * @enum {string}
+         */
+        OutcomeReason: "non_public_address" | "name_not_found" | "no_address" | "resolver_failure" | "too_many_addresses" | "connection_accepted" | "connection_refused" | "filtered" | "host_unreachable" | "address_family_unavailable" | "vantage_error" | "value_published" | "value_absent" | "authoritative_disagreement" | "content_matched" | "marker_absent" | "access_denied" | "not_found" | "redirect" | "status_mismatch" | "rate_limited" | "server_error" | "tls_error" | "protocol_error" | "certificate_expired" | "certificate_name_mismatch" | "certificate_not_yet_valid" | "certificate_untrusted" | "certificate_valid" | "watched_defect_absent" | "validity_boundary" | "no_alias" | "alias_target_exists" | "alias_target_not_found" | "alias_domain_not_found" | "alias_within_domain" | "service_name_not_found" | "service_says_unclaimed" | "service_name_in_use" | "service_answer_unclear" | "service_unreachable";
+        /**
+         * @description `ownership` proves a domain, `reproduce` tests a new claim, `verify_fix` a claimed fix, and `regression` watches a closed case.
+         * @enum {string}
+         */
+        RunPurpose: "ownership" | "reproduce" | "verify_fix" | "regression";
+        /**
+         * @description `relaxed` marks observations made with the address rules loosened for development. Whatever shows the verdict has to say so.
+         * @enum {string}
+         */
+        Netguard: "enforced" | "relaxed";
+        /** @description `m` of at most `n` vantage points must agree. */
+        Quorum: {
+            m: number;
+            n: number;
+        };
+        /**
+         * @description `built_in` runs inside the server, `operator` elsewhere. Both belong to the installation.
+         * @enum {string}
+         */
+        VantageClass: "built_in" | "operator";
+        VantageReference: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["VantageName"];
+            class: components["schemas"]["VantageClass"];
+        };
+        /** @description Lower case letters, digits and hyphens. It appears in tables, files and commands. */
+        VantageName: string;
+        Vantage: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["VantageName"];
+            class: components["schemas"]["VantageClass"];
+            /**
+             * @description `not_reporting`: it missed two reports in a row, or has not reported yet.
+             * @enum {string}
+             */
+            state: "reporting" | "not_reporting" | "revoked";
+            /** Format: date-time */
+            enrolledAt: string;
+            /**
+             * Format: date-time
+             * @description Absent if it has never reported.
+             */
+            lastReportAt?: string;
+            /**
+             * Format: date-time
+             * @description Present if the state is `revoked`.
+             */
+            revokedAt?: string;
+            keyFingerprint: components["schemas"]["KeyFingerprint"];
+            /** @description Version of the program. Absent if it has never reported. */
+            agentVersion?: string;
+            /** @description Checks for the active organisation in the last 24 hours. Those of others are not shown or counted. */
+            checks24h: {
+                total: number;
+                /** @description Those with the outcome `inconclusive`. */
+                undecided: number;
+            };
+            /** @description For which it has a route. Without `ipv6` it can never show that a host name with IPv6 addresses is closed. Empty if it has never reported. */
+            addressFamilies: ("ipv4" | "ipv6")[];
+            clock: {
+                /**
+                 * @description `out_of_bounds`: it differs so much from the clock of the server that the vantage point gets no work. `unknown`: not measured yet.
+                 * @enum {string}
+                 */
+                state: "in_bounds" | "out_of_bounds" | "unknown";
+                /**
+                 * Format: int64
+                 * @description Its clock minus that of the server at the last report. Absent if unknown.
+                 */
+                offsetMilliseconds?: number;
+            };
+        };
+        VantageList: {
+            items: components["schemas"]["Vantage"][];
+            /** @description With fewer than `m` available every verdict is `inconclusive`. About all vantage points, not only this page. */
+            quorum: {
+                m: number;
+                n: number;
+                /** @description Vantage points that are `reporting` with a clock `in_bounds`. */
+                available: number;
+            };
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        CreateVantageEnrolmentTokenRequest: {
+            name: components["schemas"]["VantageName"];
+        };
+        VantageEnrolmentToken: {
+            name: components["schemas"]["VantageName"];
+            /** @description Shown only now. */
+            token: string;
+            /**
+             * Format: date-time
+             * @description One hour after it was made.
+             */
+            expiresAt: string;
+        };
+        EnrolmentChallengeRequest: {
+            /** @description From `createVantageEnrolmentToken`. */
+            token: string;
+        };
+        EnrolmentChallenge: {
+            challenge: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        EnrolVantageRequest: {
+            token: string;
+            /** @description The 32 bytes of an Ed25519 public key that no vantage point has used before. */
+            publicKey: string;
+            /** @description 64 bytes. */
+            signature: string;
+        };
+        EnrolledVantage: {
+            /** Format: uuid */
+            vantageId: string;
+            name: components["schemas"]["VantageName"];
+            /** @description Shown only now. */
+            credential: string;
+        };
+        LeaseRequest: {
+            /**
+             * Format: date-time
+             * @description The time of the clock of the vantage point when it sends this.
+             */
+            clock: string;
+            agentVersion: string;
+            /** @description For which it has a route to the internet. */
+            addressFamilies: ("ipv4" | "ipv6")[];
+            /** @description Only report. The answer has no job. */
+            busy?: boolean;
+        };
+        Lease: {
+            job?: components["schemas"]["LeasedJob"];
+        };
+        /** @description What to observe. The observation repeats the ids, the recipe, the parameters and the target. A vantage point runs only recipes that its own program has. */
+        LeasedJob: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            vantageId: string;
+            recipe: {
+                id: string;
+                version: number;
+            };
+            /** @description In the canonical form of the recipe. */
+            params: Record<string, never>;
+            target: components["schemas"]["DomainName"];
+            /** @description The number of this lease of the job. It goes into `LeaseReturn`. */
+            attempt: number;
+            /** Format: date-time */
+            leaseExpiresAt: string;
+        };
+        LeaseReturn: {
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            jobId: string;
+            /** @description That of the leased job. Another lease of the same job is not given back. */
+            attempt: number;
+        };
+        /**
+         * @description `not_proven`: no proof has succeeded yet. `proven`: valid, and the last check that could decide saw the record. `failing`: it was proven, and the last check that could decide did not see the record. `expired`: it ended without a renewal. Whether checks may run is `checksAllowed`.
+         * @enum {string}
+         */
+        ProofState: "not_proven" | "proven" | "failing" | "expired";
+        OwnershipProof: {
+            state: components["schemas"]["ProofState"];
+            /** @description Whether host names of the domain may be checked now. A failing proof stays valid until `misses.count` reaches `misses.limit`. Also false, whatever the state, if no check has seen the record for 48 hours, for example because too few vantage points could tell. The next check that sees it makes it true again. */
+            checksAllowed: boolean;
+            /**
+             * Format: date-time
+             * @description When the proof ends, or ended, without a renewal. Absent if it has never succeeded, and if it has failed: it ended with `entry` then.
+             */
+            validUntil?: string;
+            /** @description Checks in a row that decided that the record is not there. Present while the state is `failing`. */
+            misses?: {
+                count: number;
+                /** @description With this many the proof fails and checks stop. */
+                limit: number;
+            };
+            /** @description The entry that last proved, renewed or ended the proof. Absent if there is none. */
+            entry?: components["schemas"]["Seq"];
+        };
+        DomainCheckSummary: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            policy: components["schemas"]["Quorum"];
+            verdict: components["schemas"]["Outcome"];
+            reason: components["schemas"]["QuorumReason"];
+        };
+        Domain: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["DomainName"];
+            proof: components["schemas"]["OwnershipProof"];
+            /** @description The last concluded check. Absent before the first. */
+            lastCheck?: components["schemas"]["DomainCheckSummary"];
+            hostnames: number;
+            /** @description Cases whose checks are stopped because the proof does not hold, closed ones under watch included. As many as `listCases` returns with this `domainId` and `blocked=true`. */
+            blockedCases: number;
+            /** Format: date-time */
+            addedAt: string;
+        };
+        DomainList: {
+            items: components["schemas"]["Domain"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        /** @description The TXT record to create, and to keep after the proof. It is public in the DNS and no secret. */
+        ChallengeRecord: {
+            /** @constant */
+            type: "TXT";
+            name: string;
+            value: string;
+        };
+        /** @description What one name server of the domain said. `match`: it has the record. `no_match`: it answers without it. `alias`: the name is an alias, which does not count. `not_authoritative`: it does not know the zone. `no_answer`: nothing usable. */
+        NameServerAnswer: {
+            name: string;
+            address: components["schemas"]["IpAddress"];
+            /** @enum {string} */
+            result: "match" | "no_match" | "alias" | "not_authoritative" | "no_answer";
+            /** @description TXT records at the name itself. Their values are not kept. */
+            txtRecords: number;
+        };
+        DomainCheckResult: components["schemas"]["ObservedDomainResult"] | components["schemas"]["MissingResult"];
+        ObservedDomainResult: {
+            vantage: components["schemas"]["VantageReference"];
+            /** @constant */
+            state: "observed";
+            outcome: components["schemas"]["Outcome"];
+            outcomeReason: components["schemas"]["OutcomeReason"];
+            /** @description Empty if no name server was found. */
+            nameServers: components["schemas"]["NameServerAnswer"][];
+        };
+        DomainCheck: {
+            summary: components["schemas"]["DomainCheckSummary"];
+            /** @description The ledger entry of the run. Absent if the run changed nothing and has none. */
+            entry?: components["schemas"]["Seq"];
+            /** @description One for each vantage point that took part, by name. */
+            results: components["schemas"]["DomainCheckResult"][];
+        };
+        DomainDetail: {
+            domain: components["schemas"]["Domain"];
+            record: components["schemas"]["ChallengeRecord"];
+            /** @description The entry that recorded the challenge. */
+            issuedEntry: components["schemas"]["Seq"];
+            addedBy: components["schemas"]["Actor"];
+            /** @description Absent before the first concluded check. */
+            lastCheck?: components["schemas"]["DomainCheck"];
+            /** @description Absent while no check is under way. */
+            runningCheck?: {
+                /** Format: uuid */
+                runId: string;
+                /** Format: date-time */
+                startedAt: string;
+            };
+            /**
+             * Format: date-time
+             * @description When the next automatic check is due. Absent while one is under way, and for a domain that has not been proven within 30 days: it is checked only when somebody asks for it.
+             */
+            nextCheckAt?: string;
+        };
+        AddDomainRequest: {
+            /** @description As people write it. Capitals, a trailing dot and other scripts are converted. */
+            name: string;
+        };
+        Hostname: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["DomainName"];
+            /**
+             * @description Whether a person or program added it, or a finding needed it.
+             * @enum {string}
+             */
+            origin: "manual" | "finding";
+            addedBy: components["schemas"]["Actor"];
+            /** Format: date-time */
+            addedAt: string;
+            openCases: number;
+            /**
+             * Format: date-time
+             * @description Absent if it was never checked.
+             */
+            lastCheckedAt?: string;
+        };
+        HostnameList: {
+            items: components["schemas"]["Hostname"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        AddHostnameRequest: {
+            name: string;
+        };
+        RunCheck: components["schemas"]["PortCheck"] | components["schemas"]["PathCheck"] | components["schemas"]["CertificateCheck"] | components["schemas"]["AliasCheck"] | components["schemas"]["OwnershipCheck"];
+        /** @description Ports that show, if the checked one does not answer, whether the host can be reached at all. */
+        ControlPorts: components["schemas"]["Port"][];
+        Port: number;
+        /** @description Whether a TCP port accepts connections, and nothing else. What the title of a finding says about the service behind the port is not confirmed by it, and the interface must not suggest that it is. */
+        PortCheck: {
+            /** @constant */
+            recipe: "tcp.port_open";
+            version: number;
+            target: components["schemas"]["DomainName"];
+            params: {
+                port: components["schemas"]["Port"];
+                controlPorts: components["schemas"]["ControlPorts"];
+            };
+        };
+        /** @description Whether a path answers a visitor who is not signed in with a certain content. */
+        PathCheck: {
+            /** @constant */
+            recipe: "http.path_exposed";
+            version: number;
+            target: components["schemas"]["DomainName"];
+            params: {
+                scheme: components["schemas"]["Scheme"];
+                port: components["schemas"]["Port"];
+                path: components["schemas"]["CheckedPath"];
+                expectStatus: number[];
+                matcher: {
+                    /** @description One of `NamedMatcher`, or `custom`. */
+                    id: string;
+                    /** @enum {string} */
+                    kind: "contains" | "regex";
+                    pattern: string;
+                };
+                controlPorts: components["schemas"]["ControlPorts"];
+            };
+        };
+        /** @description Whether the certificate on a port has one of the watched defects. */
+        CertificateCheck: {
+            /** @constant */
+            recipe: "tls.certificate";
+            version: number;
+            target: components["schemas"]["DomainName"];
+            params: {
+                port: components["schemas"]["Port"];
+                defects: components["schemas"]["WatchedDefects"];
+                controlPorts: components["schemas"]["ControlPorts"];
+            };
+        };
+        /**
+         * @description The defects of `docs/architecture/recipes.md`, section 5.1.
+         * @enum {string}
+         */
+        CertificateDefect: "expired" | "name_mismatch" | "not_yet_valid" | "untrusted_chain";
+        WatchedDefects: components["schemas"]["CertificateDefect"][];
+        /** @description Whether the host name is an alias (CNAME) that leads to something that does not exist. Nobody tries whether a stranger could take it, and the interface must not say that one can. */
+        AliasCheck: {
+            /** @constant */
+            recipe: "dns.dangling_cname";
+            version: number;
+            target: components["schemas"]["DomainName"];
+            /** @description The recipe has no parameters. */
+            params: Record<string, never>;
+        };
+        /** @description Whether the name servers of a domain have the challenge. */
+        OwnershipCheck: {
+            /** @constant */
+            recipe: "ownership.dns_txt";
+            version: number;
+            target: components["schemas"]["DomainName"];
+            params: {
+                domain: components["schemas"]["DomainName"];
+                expected: string;
+            };
+        };
+        /** @enum {string} */
+        Scheme: "https" | "http";
+        /** @description No `?`, `#`, control character or `..` segment, also not after percent-decoding. */
+        CheckedPath: string;
+        /** @description The facts that `docs/architecture/recipes.md` allows, as the vantage point signed them. Members that do not belong to the recipe, or that were not reached, are absent. No body, no excerpt of one, no other header. */
+        ObservationFacts: {
+            /** @description Public addresses of the host name that were checked. */
+            addresses?: components["schemas"]["IpAddress"][];
+            /** @description Public addresses beyond the first 16. Nobody looked at them. */
+            uncheckedAddresses?: number;
+            /** @description Addresses that are not public. They were not contacted. */
+            deniedAddresses?: components["schemas"]["IpAddress"][];
+            perAddress?: components["schemas"]["AddressResult"][];
+            controlPorts?: {
+                address: components["schemas"]["IpAddress"];
+                port: components["schemas"]["Port"];
+                /** @enum {string} */
+                result: "accepted" | "refused" | "no_answer";
+            }[];
+            /** @description The zone whose name servers were asked. */
+            zone?: string;
+            nameServers?: components["schemas"]["NameServerAnswer"][];
+            /** @description The names that the alias leads through, in order, without the target itself. The chain that decided. */
+            aliases?: components["schemas"]["DnsName"][];
+            /** @description Another chain, if the two answers of the resolver showed different ones. */
+            otherAliases?: components["schemas"]["DnsName"][];
+            /** @description The end of the chain. Present if it does not exist. */
+            missingName?: components["schemas"]["DnsName"];
+            /** @description The domain that is not in the DNS. Only with `alias_domain_not_found`. */
+            missingDomain?: components["schemas"]["DomainName"];
+            /**
+             * @description The hosting service of `docs/architecture/recipes.md`, section 6.4, that the alias leads to.
+             * @enum {string}
+             */
+            service?: "aws-s3" | "aws-elastic-beanstalk" | "azure-app-service";
+        };
+        /** @description A name as the DNS writes it, with unusual bytes escaped by a backslash and `.` for the root. It is text from outside and need not be a host name. */
+        DnsName: string;
+        AddressResult: {
+            address: components["schemas"]["IpAddress"];
+            outcome: components["schemas"]["Outcome"];
+            reason: components["schemas"]["OutcomeReason"];
+            http?: components["schemas"]["HttpFacts"];
+            /** @description Only for `tls.certificate`, if the handshake was completed. */
+            certificate?: components["schemas"]["CertificateFacts"];
+        };
+        /** @description The certificate that was judged. Its names, issuer and serial number are not recorded. */
+        CertificateFacts: {
+            /**
+             * Format: date-time
+             * @description By the clock of the vantage point.
+             */
+            judgedAt: string;
+            tlsVersion: string;
+            leafSha256: components["schemas"]["Sha256"];
+            /** Format: date-time */
+            notBefore: string;
+            /** Format: date-time */
+            notAfter: string;
+            selfSigned: boolean;
+            /** @description How many certificates the server sent. */
+            sentCertificates: number;
+            /** @description The root that the chain ends in. Absent without an acceptable chain, or if it is not certain which. */
+            rootSha256?: components["schemas"]["Sha256"];
+            /** @description All that are certain, also those that the check does not watch. */
+            defects: components["schemas"]["CertificateDefect"][];
+            /** @description Those that depend on minutes, and so on how exact the clock is. */
+            uncertainDefects: components["schemas"]["CertificateDefect"][];
+        };
+        HttpFacts: {
+            status: number;
+            contentType?: string;
+            /** @description The header as it was sent. */
+            contentLength?: string;
+            server?: string;
+            /** @description Of a redirect only the scheme and the host are kept. It is not followed. */
+            locationScheme?: string;
+            locationHost?: string;
+            /** @description Absent if the status decided and the body was not read. */
+            body?: {
+                /** @description Bytes that were read. */
+                length: number;
+                sha256: components["schemas"]["Sha256"];
+                /** @description Whether there was more than the limit, 1 MiB or, for an alias, 64 KiB. */
+                truncated: boolean;
+                /** @description For an alias the `service`. */
+                matcherId: string;
+                matched: boolean;
+            };
+            /** @description Absent without TLS. */
+            tls?: {
+                version: string;
+                leafSha256: components["schemas"]["Sha256"];
+                chainValidated: boolean;
+            };
+        };
+        /** @description What one vantage point signed. */
+        Observation: {
+            /**
+             * Format: uuid
+             * @description The `jobId` in the signed statement.
+             */
+            id: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: string;
+            /** @description Whether the vantage point was in a position to observe. */
+            control: {
+                /** @description Address and port of the resolver that answered. Absent if none did. */
+                resolver?: string;
+                resolved: boolean;
+                /** @description Whether the control endpoint of the operator answered. Absent if it was not needed or not set. */
+                endpointReachable?: boolean;
+                endpointFamilies?: ("ipv4" | "ipv6")[];
+            };
+            facts: components["schemas"]["ObservationFacts"];
+            netguard: components["schemas"]["Netguard"];
+            agentVersion: string;
+            envelopeDigest: components["schemas"]["Sha256"];
+            /**
+             * @description Whether the stored bytes carry a valid signature of the key that was enrolled for the vantage point, checked for this answer.
+             * @enum {string}
+             */
+            signature: "valid" | "invalid";
+            keyFingerprint: components["schemas"]["KeyFingerprint"];
+        };
+        /** @description A vantage point without a result: still at work (`waiting`), given up (`no_answer`), or revoked before the verdict, so that its result does not count (`revoked`). */
+        MissingResult: {
+            vantage: components["schemas"]["VantageReference"];
+            /** @enum {string} */
+            state: "waiting" | "no_answer" | "revoked";
+        };
+        ObservedResult: {
+            vantage: components["schemas"]["VantageReference"];
+            /** @constant */
+            state: "observed";
+            outcome: components["schemas"]["Outcome"];
+            outcomeReason: components["schemas"]["OutcomeReason"];
+            /** @description Only in the answer of `getRun`. */
+            observation?: components["schemas"]["Observation"];
+        };
+        RunResult: components["schemas"]["ObservedResult"] | components["schemas"]["MissingResult"];
+        ConcludedRun: {
+            /** Format: uuid */
+            id: string;
+            purpose: components["schemas"]["RunPurpose"];
+            attempt?: components["schemas"]["AttemptNumber"];
+            /** @constant */
+            state: "concluded";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            concludedAt: string;
+            policy: components["schemas"]["Quorum"];
+            /** @description Vantage points with a valid key when the verdict was recorded. */
+            eligibleVantages: number;
+            verdict: components["schemas"]["Outcome"];
+            reason: components["schemas"]["QuorumReason"];
+            /** @description False if the case had left the state that the run was made for. The verdict then changed nothing. */
+            applied: boolean;
+            /** @description The ledger entry with the verdict. Absent if there is none, as for a run that was not applied. */
+            entry?: components["schemas"]["Seq"];
+            /** @description Clean runs that count after this one. Only for `verify_fix`. */
+            cleanStreak?: number;
+            netguard: components["schemas"]["Netguard"];
+            /** @description One for each vantage point that got a job, in the same order in every run, by name. */
+            results: components["schemas"]["RunResult"][];
+        };
+        RunningRun: {
+            /** Format: uuid */
+            id: string;
+            purpose: components["schemas"]["RunPurpose"];
+            attempt?: components["schemas"]["AttemptNumber"];
+            /** @constant */
+            state: "running";
+            /** Format: date-time */
+            createdAt: string;
+            policy: components["schemas"]["Quorum"];
+            results: components["schemas"]["RunResult"][];
+        };
+        /** @description Counts, for each purpose, how often the case began it: the first reproduction, the second fix. Absent for `ownership`. */
+        AttemptNumber: number;
+        Run: components["schemas"]["ConcludedRun"] | components["schemas"]["RunningRun"];
+        RunDetail: {
+            run: components["schemas"]["Run"];
+            check: components["schemas"]["RunCheck"];
+            /**
+             * Format: uuid
+             * @description Absent for `ownership`.
+             */
+            caseId?: string;
+            /**
+             * Format: uuid
+             * @description Only for `ownership`, while the organisation has the domain.
+             */
+            domainId?: string;
+        };
     };
     responses: {
         /** @description An error. */
@@ -889,6 +1807,15 @@ export interface components {
         LedgerFrom: string;
         /** @description Only entries recorded before this time. */
         LedgerTo: string;
+        VantageId: string;
+        DomainId: string;
+        HostnameId: string;
+        RunId: string;
+        /** @description The `jobId` in the signed statement. */
+        ObservationId: string;
+        /** @description Only items whose host name, domain name or title contains this text, without regard to case. */
+        Search: string;
+        ProofState: components["schemas"]["ProofState"];
     };
     requestBodies: never;
     headers: {
@@ -1631,6 +2558,483 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Organization"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listVantages: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of vantage points. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VantageList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createVantageEnrolmentToken: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVantageEnrolmentTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The token. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VantageEnrolmentToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeVantage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                vantageId: components["parameters"]["VantageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vantage point is revoked. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDomains: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                proofState?: components["parameters"]["ProofState"];
+                /** @description Only items whose host name, domain name or title contains this text, without regard to case. */
+                q?: components["parameters"]["Search"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of domains. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addDomain: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDomainRequest"];
+            };
+        };
+        responses: {
+            /** @description The new domain and the record to create. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domainId: components["parameters"]["DomainId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeDomain: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                domainId: components["parameters"]["DomainId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain is removed. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkDomain: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                domainId: components["parameters"]["DomainId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain, with the run that has started. */
+            202: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listHostnames: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Only items whose host name, domain name or title contains this text, without regard to case. */
+                q?: components["parameters"]["Search"];
+            };
+            header?: never;
+            path: {
+                domainId: components["parameters"]["DomainId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of host names. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostnameList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addHostname: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                domainId: components["parameters"]["DomainId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddHostnameRequest"];
+            };
+        };
+        responses: {
+            /** @description The new host name. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hostname"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeHostname: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path: {
+                domainId: components["parameters"]["DomainId"];
+                hostnameId: components["parameters"]["HostnameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The host name is removed. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `jobId` in the signed statement. */
+                observationId: components["parameters"]["ObservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed envelope. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Content-Disposition": components["headers"]["Attachment"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createEnrolmentChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrolmentChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description The challenge. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolmentChallenge"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    enrolVantage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrolVantageRequest"];
+            };
+        };
+        responses: {
+            /** @description The vantage point is enrolled. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolledVantage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    leaseJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaseRequest"];
+            };
+        };
+        responses: {
+            /** @description The report is recorded. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lease"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    returnLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaseReturn"];
+            };
+        };
+        responses: {
+            /** @description The vantage point does not have the lease. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    submitObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Envelope"];
+            };
+        };
+        responses: {
+            /** @description The server has the observation. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

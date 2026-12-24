@@ -67,6 +67,16 @@ type dnsDanglingCNAMEv1 struct{}
 func (dnsDanglingCNAMEv1) ID() string   { return "dns.dangling_cname" }
 func (dnsDanglingCNAMEv1) Version() int { return 1 }
 
+func (dnsDanglingCNAMEv1) Reasons() []Reason {
+	return []Reason{
+		ReasonResolverFailure, ReasonNameNotFound, ReasonNoAlias, ReasonServiceNameNotFound, ReasonAliasWithinDomain,
+		ReasonAliasTargetExists, ReasonAliasDomainNotFound, ReasonAliasTargetNotFound, ReasonVantageError,
+		// Of the HTTP request, section 6.5.
+		ReasonServiceSaysUnclaimed, ReasonServiceNameInUse, ReasonServiceAnswerUnclear, ReasonRateLimited, ReasonServerError,
+		ReasonServiceUnreachable,
+	}
+}
+
 func (dnsDanglingCNAMEv1) CanonicalParams(params []byte) ([]byte, error) {
 	var none struct{}
 	if err := decodeStrict(params, &none); err != nil {

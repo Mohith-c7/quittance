@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -25,7 +28,7 @@ const target = "www.example.com"
 
 func lookup(t *testing.T, id string) recipes.Recipe {
 	t.Helper()
-	registry, err := recipes.NewRegistry(append(recipes.All(), recipes.TLSCertificateForTest)...)
+	registry, err := recipes.NewRegistry(recipes.All()...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,16 +105,83 @@ func TestRegistry(t *testing.T) {
 	}
 }
 
-// recipes.md, section 5.3, point 3: no jobs for tls.certificate before internal/checks refuses its observations with
-// impossible times: startedAt more than 5 minutes before the lease, or finishedAt more than 5 minutes after the
-// receipt. Whoever adds that rule, with its test, to internal/checks adds the recipe to All and reverses this test.
-func TestCertificateRecipeIsNotOfferedForJobs(t *testing.T) {
-	var offered []string
+// recipes.md, section 5.3, point 3: the server must know that the certificate recipe depends on the clock, or it would not
+// refuse observations with impossible times. TestTimesOfClockDependentRecipes in internal/checks tests that it does.
+func TestCertificateRecipeIsOfferedAsClockDependent(t *testing.T) {
+	var offered, dependent []string
 	for _, r := range recipes.All() {
 		offered = append(offered, r.ID())
+		if c, ok := r.(recipes.ClockDependent); ok {
+			dependent = append(dependent, r.ID())
+			if c.ClockTolerance() != 5*time.Minute {
+				t.Errorf("%s tolerates %s", r.ID(), c.ClockTolerance())
+			}
+		}
 	}
-	if want := []string{"ownership.dns_txt", "tcp.port_open", "http.path_exposed", "dns.dangling_cname"}; !slices.Equal(offered, want) {
-		t.Errorf("jobs may be created for %q, want %q; tls.certificate needs the rule of recipes.md, section 5.3, point 3, in internal/checks first", offered, want)
+	if want := []string{"ownership.dns_txt", "tcp.port_open", "http.path_exposed", "tls.certificate", "dns.dangling_cname"}; !slices.Equal(offered, want) {
+		t.Errorf("jobs may be created for %q, want %q", offered, want)
+	}
+	if want := []string{"tls.certificate"}; !slices.Equal(dependent, want) {
+		t.Errorf("%q depend on the clock, want %q", dependent, want)
+	}
+}
+
+// Every pair of outcome and reason in the tables of the specification is the one that the server accepts.
+func TestOutcomeOfMatchesTheSpecification(t *testing.T) {
+	spec, err := os.ReadFile("../../docs/architecture/recipes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs := regexp.MustCompile("`(exposed|not_exposed|inconclusive)`(?: \\||, reason) `([a-z_]+)`").FindAllStringSubmatch(string(spec), -1)
+	named := map[string]bool{}
+	for _, m := range pairs {
+		named[m[2]] = true
+		if got, ok := recipes.OutcomeOf(recipes.Reason(m[2])); !ok || string(got) != m[1] {
+			t.Errorf("%s stands for %q, %v; the specification says %s", m[2], got, ok, m[1])
+		}
+	}
+	if len(named) < 35 {
+		t.Errorf("only %d reasons were found in the specification: %v", len(named), named)
+	}
+	if o, ok := recipes.OutcomeOf("body"); ok {
+		t.Errorf("an unknown reason stands for %q", o)
+	}
+}
+
+// The reasons of each recipe are those of its own section, and those of section 1.1 if it uses the shared steps.
+func TestReasonsOfEachRecipeMatchTheSpecification(t *testing.T) {
+	spec, err := os.ReadFile("../../docs/architecture/recipes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := regexp.MustCompile("`(?:exposed|not_exposed|inconclusive)`(?: \\||, reason) `([a-z_]+)`")
+	section := func(from, to string) (reasons []string) {
+		t.Helper()
+		_, text, found := strings.Cut(string(spec), "\n"+from)
+		text, _, ends := strings.Cut(text, "\n"+to)
+		if !found || !ends {
+			t.Fatalf("recipes.md has no section from %q to %q", from, to)
+		}
+		for _, m := range pair.FindAllStringSubmatch(text, -1) {
+			reasons = append(reasons, m[1])
+		}
+		return reasons
+	}
+	shared := section("### 1.1 ", "### 1.2 ")
+	for i, r := range recipes.All() {
+		want := section(fmt.Sprintf("## %d. `%s` version %d", i+2, r.ID(), r.Version()), fmt.Sprintf("## %d. ", i+3))
+		if r.ID() != "ownership.dns_txt" && r.ID() != "dns.dangling_cname" {
+			want = append(want, shared...)
+		}
+		var got []string
+		for _, reason := range r.Reasons() {
+			got = append(got, string(reason))
+		}
+		slices.Sort(want)
+		slices.Sort(got)
+		if want = slices.Compact(want); !slices.Equal(got, want) {
+			t.Errorf("%s has the reasons\n%q, the specification\n%q", r.ID(), got, want)
+		}
 	}
 }
 

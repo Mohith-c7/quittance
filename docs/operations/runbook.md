@@ -10,7 +10,9 @@ written, because the development machine has no Docker engine; `.github/workflow
 
 The parts about the master key and the ledger were checked with the Go tests of `cmd/quittance`, not by hand.
 
-**Not yet built:** metrics, tracing, alerts, scheduled backups, and everything about checks and vantage points. The health endpoints and the log are the only sources of information.
+The parts about vantage points were checked with the Go tests of `internal/vantage` and `cmd/quittance`, in which a server and three vantage points run as processes.
+
+**Not yet built:** metrics, tracing, alerts, scheduled backups. The health endpoints, the log and the list of vantage points are the only sources of information.
 
 `docker compose` commands are run in the `deploy` directory.
 
@@ -75,7 +77,8 @@ On SIGTERM or Ctrl+C the server logs `shutting down`, accepts no new connections
 up to 20 seconds, logs `server stopped` and exits with 0. If requests are still running after that it cuts them off
 and exits with 1. A supervisor must therefore wait longer than 20 seconds before it kills the process; the compose
 file and the example systemd unit wait 30. (Read from the code and covered by the Go tests of `cmd/quittance`;
-CI checks the stop of the container.) There are no background jobs yet that a stop could interrupt.
+CI checks the stop of the container.) The vantage point inside the server gives its unfinished checks back, and the next start goes on with them. After a
+crash that takes up to 90 seconds longer.
 
 After the host restarts, the server may start before PostgreSQL. It then exits after a failed connection and the
 restart policy tries again until the database answers.
@@ -98,6 +101,8 @@ restart policy tries again until the database answers.
 | Warning `not ready to serve` at start, and `/readyz` is 503 | Migrations are missing | `quittance migrate`; no restart is needed. The server then checks the master key, and stops with `refusing to go on` if it is wrong |
 | Warning `the connection to the database can be unencrypted` | `sslmode` allows plain text to another host | Expected in the compose stack. Otherwise set `sslmode=verify-full` |
 | `/` answers 503 while `/readyz` is 200 | The binary was compiled without the web application | Build `web/` before the binary |
+
+| `QUITTANCE_DNS_RESOLVERS is required` | The server has a vantage point inside it, which needs resolvers | Name one to four. `.env.example` says which are suitable |
 
 ### The server refuses to start: the master key
 
@@ -173,9 +178,40 @@ from the table. Copies remain in write-ahead logs and backups, and in the table 
 Give a checkpoint (`POST /api/v1/ledger/checkpoints`, then download it) regularly to somebody outside, such as the auditor.
 It is the only protection against a ledger that is rewritten by whoever holds the database and the master key.
 
+## Vantage points
+
+`GET /api/v1/vantages` shows them all. `quorum.available` counts those that report and whose clock is right; with fewer than `quorum.m` every verdict is `inconclusive`. An operator, in a session, adds one with a
+token (`docs/deployment/self-hosting.md`) and revokes one with `DELETE /api/v1/vantages/{id}`.
+
+| What you see | Cause | Fix |
+|---|---|---|
+| State `not_reporting` | No report for 70 seconds: the program or its machine is down, or it does not reach the server | Look at its log. It tries again by itself, at least every 25 seconds |
+| Clock `out_of_bounds`; its log says `the clock differs too much from that of the server` | More than 2 seconds of difference | Synchronise both clocks (NTP). It gets work again with the next report. Runs do not wait for it longer than about a minute |
+| Its log: `the server cannot be asked for work`, with `503 not_ready` | The server waits for its migrations | See `/readyz` |
+| The same with `does not come from a Quittance server` | A proxy answers in place of the server | Let `/vantage/v1/` through |
+| It ends: `the server does not accept vantage point ... any more` | It was revoked, or the server has another database, for example after a restore | Delete the state file and enrol again with a new token |
+| It ends: `the server does not accept the enrolment token` | The token is unknown, used or older than an hour. If its name is in the list, an earlier answer was lost | Revoke the one in the list, make a new token |
+| It ends: `the state file has the mode ...` | Others can read its private key | `chmod 600`. If somebody may have read it, revoke the vantage point |
+| `429` while enrolling many from one address | Ten attempts at once and one every 6 seconds are admitted, and each enrolment is two | Wait. The program does |
+| Server log: `an observation was refused` | `code` says why. `lease_expired` and `already_answered` can follow an interruption | Anything else from a vantage point of the same version deserves a look: its machine may have been taken over. Revoke it if in doubt |
+| Server log: `an enrolment was refused` | Somebody tried a token that is wrong, used, expired or that of an operator who is locked out; `client_ip` says from where | Harmless in small numbers |
+| Server log: `the key of the vantage point inside the server cannot be used` | Its row was changed, or the key was made under another master key | Nothing. It has been replaced by a new one, which every ledger shows. If nobody changed the database on purpose, treat it as tampering |
+
+**If the machine of a vantage point has been taken over, revoke it first.** That works at once, for runs that are under way too, and is recorded on the ledger of every organisation. Verdicts that were recorded before stay as they
+are: look at the runs in which it took part, above all those with a policy of 1 of 1. A revoked vantage point does not come back; its machine enrols as a new one.
+
+After a restore of the database, vantage points that enrolled after the backup are unknown to the server and end. Enrol them again.
+
+**If the session or the account of an operator has been taken over,** lock the account or take the operator flag away. That also ends the enrolment tokens that it has made. A new password or the end of its
+sessions does not: a token works for up to an hour. Then look at the list for vantage points that nobody knows, and revoke them. To withdraw a single token that has leaked, run this as `quittance_owner`:
+
+```sql
+delete from vantage_enrolment_tokens where name = 'vp-frankfurt' and used_at is null;
+```
+
 ## The clock
 
-Keep the clock of the host synchronised (NTP). The time of ledger entries never decreases. If the clock was ahead for a while and
+Keep the clock of the host synchronised (NTP). Vantage points need that too: see above. The time of ledger entries never decreases. If the clock was ahead for a while and
 has been corrected, new entries get the time of the last one until the clock has caught up, and the log has the warning
 `the clock of this machine is behind the last ledger entry`.
 

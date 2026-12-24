@@ -163,6 +163,7 @@ jobs:
           echo "::add-mask::${token}"
           password="$(openssl rand -hex 16)"
           echo "::add-mask::${password}"
+          (umask 077 && echo "${password}" > "${RUNNER_TEMP}/ci-password")
           jq --null-input --arg token "${token}" --arg password "${password}" '{setupToken: $token, organizationName: "CI",
             organizationSlug: "ci", email: "ci@example.com", displayName: "CI", password: $password}' |
             curl --fail --silent --show-error --max-time 30 --header 'Content-Type: application/json' --data @- "${BASE_URL}/api/v1/setup"
@@ -172,6 +173,42 @@ jobs:
           [ "${code}" -eq 1 ]
           grep --quiet --fixed-strings 'this is not the master key' <<< "${output}"
           docker compose run --rm --no-deps -T server key ci | tee /dev/stderr | grep 'ed25519:'
+
+      # On the network of the host, where the server has a loopback address: a vantage point accepts plain HTTP for nothing else.
+      - name: A second vantage point enrols, reports and is still itself after a restart
+        run: |
+          umask 077
+          api() { curl --fail --silent --show-error --max-time 30 --header 'Content-Type: application/json' "$@"; }
+          jq --null-input --arg password "$(cat "${RUNNER_TEMP}/ci-password")" '{email: "ci@example.com", password: $password}' |
+            api --dump-header "${RUNNER_TEMP}/headers" --data @- "${BASE_URL}/api/v1/session" > "${RUNNER_TEMP}/session.json"
+          cookie="$(sed -n 's/^set-cookie: \(__Host-quittance_session=[^;]*\).*/\1/Ip' "${RUNNER_TEMP}/headers")"
+          csrf="$(jq --raw-output .csrfToken "${RUNNER_TEMP}/session.json")"
+          rm "${RUNNER_TEMP}/headers" "${RUNNER_TEMP}/session.json" "${RUNNER_TEMP}/ci-password"
+          token="$(api --header "Cookie: ${cookie}" --header "X-CSRF-Token: ${csrf}" --data '{"name":"vp-ci"}' "${BASE_URL}/api/v1/vantage-enrolment-tokens" | jq --raw-output .token)"
+          for secret in "${cookie}" "${csrf}" "${token}"; do echo "::add-mask::${secret}"; done
+          printf 'services: {vantage: {network_mode: host}}\n' > "${RUNNER_TEMP}/host.yaml"
+          printf 'QUITTANCE_VANTAGE_SERVER_URL=%s\n' "${BASE_URL}" > .env.vantage
+          vantage() { docker compose --env-file .env.vantage --file compose.vantage.yaml --file "${RUNNER_TEMP}/host.yaml" "$@"; }
+          reports() {
+            for _ in $(seq 30); do
+              api --header "Cookie: ${cookie}" "${BASE_URL}/api/v1/vantages" |
+                jq --exit-status --arg since "$1" '.items | any(.name == "vp-ci" and .state == "reporting" and .lastReportAt > $since)' && return 0
+              sleep 1
+            done
+            vantage logs --no-color >&2
+            return 1
+          }
+          QUITTANCE_VANTAGE_ENROLMENT_TOKEN="${token}" vantage up --detach --no-build
+          reports ""
+          vantage down
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          vantage up --detach --no-build
+          reports "${since}"
+          container="$(vantage ps --quiet vantage)"
+          vantage stop
+          docker logs "${container}" 2>&1 | tail -n 1 | grep '"msg":"vantage point stopped"'
+          [ "$(docker inspect --format '{{.State.ExitCode}}' "${container}")" -eq 0 ]
+          vantage down --volumes
 
       - name: Bootstrap and migrations can run again
         run: |
@@ -208,4 +245,5 @@ jobs:
         if: always()
         run: |
           if [ -f .env ]; then docker compose down --volumes --remove-orphans; fi
-          rm -f .env "${RUNNER_TEMP}/quittance.dump"
+          if [ -f .env.vantage ]; then docker compose --env-file .env.vantage --file compose.vantage.yaml down --volumes; fi
+          rm -f .env .env.vantage "${RUNNER_TEMP}/quittance.dump" "${RUNNER_TEMP}/ci-password"
