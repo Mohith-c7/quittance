@@ -1,0 +1,16 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "createVantageEnrolmentToken",
+  "request": {
+    "name": "vp-mumbai"
+  },
+  "status": 409,
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "code": "vantage_name_taken",
+    "detail": "A vantage point has this name already.",
+    "requestId": "req-d4bb74583328"
+  }
+}

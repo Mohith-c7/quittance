@@ -1,0 +1,920 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b439f-5e1a-7736-8296-a41ddff78d99",
+      "version": 2084,
+      "title": "FTP port open to the internet",
+      "severity": "medium",
+      "state": "closed_verified",
+      "stateChange": {
+        "entry": 1823,
+        "at": "2026-12-17T13:30:12Z",
+        "event": "closed_verified",
+        "runId": "019b4043-5e5e-7a63-8911-0bd3e2eac9e8"
+      },
+      "hostname": "ftp.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "manual"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "tcp.port_open",
+          "version": 1,
+          "target": "ftp.example.com",
+          "params": {
+            "port": 21,
+            "controlPorts": [
+              80,
+              443
+            ]
+          }
+        }
+      },
+      "overdue": false,
+      "createdAt": "2026-12-14T09:58:00Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1720,
+          "at": "2026-12-14T09:58:00Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "exposed",
+          "holds": true,
+          "entry": 1722,
+          "at": "2026-12-14T10:00:12Z"
+        },
+        {
+          "link": "action",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1755,
+          "at": "2026-12-15T13:20:00Z"
+        },
+        {
+          "link": "verification",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1822,
+          "at": "2026-12-17T13:30:12Z"
+        },
+        {
+          "link": "closure",
+          "state": "closed_verified",
+          "holds": true,
+          "entry": 1823,
+          "at": "2026-12-17T13:30:12Z"
+        }
+      ],
+      "lastRun": {
+        "id": "019b4841-d36a-7872-89c6-3af6bf9e5846",
+        "purpose": "regression",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-23T13:30:00Z",
+        "concludedAt": "2026-12-23T13:30:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "not_exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 2084,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "connection_refused"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "connection_refused"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "connection_refused"
+          }
+        ]
+      },
+      "fixAttempts": 1,
+      "nextStep": {
+        "actor": "check",
+        "purpose": "regression",
+        "running": false,
+        "at": "2026-12-24T13:30:00Z"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ]
+    },
+    "fingerprint": "e232e597290e9eb11771df58eb8b8755573662ef7cd2bb2e6320079886f618d6",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b40fa-6909-7d8f-81f8-44dafdc9f031",
+          "source": "manual",
+          "title": "FTP port open to the internet",
+          "severity": "medium",
+          "matchedAt": {
+            "host": "ftp.example.com",
+            "port": 21
+          },
+          "receivedAt": "2026-12-14T09:58:00Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+            "name": "Daniel Okafor"
+          },
+          "entry": 1720
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "verify_fix",
+        "attempt": 1,
+        "claim": {
+          "entry": 1755,
+          "at": "2026-12-15T13:20:00Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          },
+          "endsAt": "2026-12-22T13:20:00Z"
+        },
+        "end": {
+          "entry": 1823,
+          "at": "2026-12-17T13:30:12Z",
+          "event": "closed_verified",
+          "runId": "019b4043-5e5e-7a63-8911-0bd3e2eac9e8"
+        },
+        "runs": [
+          {
+            "id": "019b4043-5e5e-7a63-8911-0bd3e2eac9e8",
+            "purpose": "verify_fix",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-17T13:30:00Z",
+            "concludedAt": "2026-12-17T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1822,
+            "cleanStreak": 3,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "purpose": "regression",
+        "attempt": 1,
+        "runs": [
+          {
+            "id": "019b49de-8a6a-7b1e-8398-ff89b38f123f",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-18T13:30:00Z",
+            "concludedAt": "2026-12-18T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1863,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b4d04-2f87-76e2-8a9d-ea35ee9d0822",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-19T13:30:00Z",
+            "concludedAt": "2026-12-19T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1901,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b402e-4b40-7712-8c1d-2104484ec4e0",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-20T13:30:00Z",
+            "concludedAt": "2026-12-20T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1932,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b4dd5-dc8d-7839-879c-0f5df1d70318",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-21T13:30:00Z",
+            "concludedAt": "2026-12-21T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1967,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              }
+            ]
+          },
+          {
+            "id": "019b4320-09e3-7b33-8a6c-da7338ec432d",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-22T13:30:00Z",
+            "concludedAt": "2026-12-22T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 2020,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          },
+          {
+            "id": "019b4841-d36a-7872-89c6-3af6bf9e5846",
+            "purpose": "regression",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-23T13:30:00Z",
+            "concludedAt": "2026-12-23T13:30:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 2084,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "connection_refused"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "earlierRuns": 3,
+    "closure": {
+      "entry": 1823,
+      "at": "2026-12-17T13:30:12Z",
+      "rule": {
+        "m": 2,
+        "n": 3,
+        "k": 3,
+        "minIntervalSeconds": 172800,
+        "windowSeconds": 604800
+      },
+      "reproducedByEntry": 1722,
+      "runEntries": [
+        1761,
+        1784,
+        1822
+      ],
+      "firstCleanAt": "2026-12-15T13:30:07Z",
+      "lastCleanAt": "2026-12-17T13:30:07Z"
+    },
+    "limits": [
+      "vantage_points_of_installation",
+      "port_only",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 2084,
+          "event": "recheck_clean",
+          "at": "2026-12-23T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "fe093f138ad528aa38cb529e918a562a326915d014c043a30160860c3621afa7",
+          "run": {
+            "id": "019b4841-d36a-7872-89c6-3af6bf9e5846",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-24T13:30:00Z"
+        },
+        {
+          "entry": 2020,
+          "event": "recheck_clean",
+          "at": "2026-12-22T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "e22c00a4f3d4dd2ebedf534089003d69dfb18e9329da61134c39fcba7c7f7bae",
+          "run": {
+            "id": "019b4320-09e3-7b33-8a6c-da7338ec432d",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-23T13:30:00Z"
+        },
+        {
+          "entry": 1967,
+          "event": "recheck_clean",
+          "at": "2026-12-21T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "b11dfeb6676aa8844f8078a333b1c7aac616dba46a8048e7acd985526a9e111f",
+          "run": {
+            "id": "019b4dd5-dc8d-7839-879c-0f5df1d70318",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 2,
+              "inconclusive": 1
+            }
+          },
+          "nextRecheckAt": "2026-12-22T13:30:00Z"
+        },
+        {
+          "entry": 1932,
+          "event": "recheck_clean",
+          "at": "2026-12-20T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "84245af7c2388b3ea320eb1da368c0c130553dde1ab0047f54045da01fd633d0",
+          "run": {
+            "id": "019b402e-4b40-7712-8c1d-2104484ec4e0",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-21T13:30:00Z"
+        },
+        {
+          "entry": 1901,
+          "event": "recheck_clean",
+          "at": "2026-12-19T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "77467bb1d0086dbad7a188b326f6c577d71023a20d63a8491b9759ee9151fa6e",
+          "run": {
+            "id": "019b4d04-2f87-76e2-8a9d-ea35ee9d0822",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-20T13:30:00Z"
+        },
+        {
+          "entry": 1863,
+          "event": "recheck_clean",
+          "at": "2026-12-18T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "9ee899e2721ec4b88b5522e8345ce5abb7bfcc1e97ad3c667f456326c2faa808",
+          "run": {
+            "id": "019b49de-8a6a-7b1e-8398-ff89b38f123f",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            }
+          },
+          "nextRecheckAt": "2026-12-19T13:30:00Z"
+        },
+        {
+          "entry": 1823,
+          "event": "closed_verified",
+          "at": "2026-12-17T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "8d4b4f8e188f0656dc091d74f0bc72dbdc97671b4411050f7a539be33b411e31",
+          "from": "verifying",
+          "to": "closed_verified",
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          },
+          "nextRecheckAt": "2026-12-18T13:30:00Z"
+        },
+        {
+          "entry": 1822,
+          "event": "verification_run",
+          "at": "2026-12-17T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "876f96712b1264bc4882cc366c2b42decee6f1535f7972f00352b756bbc04002",
+          "run": {
+            "id": "019b4043-5e5e-7a63-8911-0bd3e2eac9e8",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            },
+            "cleanStreak": 3
+          }
+        },
+        {
+          "entry": 1784,
+          "event": "verification_run",
+          "at": "2026-12-16T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "3a4ec78f53978aa2e2733db6c2e06b5227282e95473b93cb49a77b3f10c0ba4c",
+          "run": {
+            "id": "019b474b-2a41-7447-8692-d5acae827a83",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            },
+            "cleanStreak": 2
+          }
+        },
+        {
+          "entry": 1761,
+          "event": "verification_run",
+          "at": "2026-12-15T13:30:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "d1e6366e4f87063bf7546be144ae64096c7bdd2796fca5509c7d827bfe889a79",
+          "run": {
+            "id": "019b4c64-c158-7d80-8390-3832f0a44cbb",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            },
+            "cleanStreak": 1
+          }
+        },
+        {
+          "entry": 1755,
+          "event": "fix_claimed",
+          "at": "2026-12-15T13:20:00Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "f5108e3ef9637110b5bfcf9093ad82600d7c9293ea6b65b650f7c962a32ed4a5",
+          "from": "confirmed",
+          "to": "verifying",
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          }
+        },
+        {
+          "entry": 1722,
+          "event": "reproduction_verdict",
+          "at": "2026-12-14T10:00:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "503985396ff7732c770ae16a02388e7f18eb1de95935add0d4f117c933889cde",
+          "from": "new",
+          "to": "confirmed",
+          "run": {
+            "id": "019b4cc8-f766-7f22-8594-044792c454b2",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 3,
+              "not_exposed": 0,
+              "inconclusive": 0
+            }
+          }
+        },
+        {
+          "entry": 1720,
+          "event": "created",
+          "at": "2026-12-14T09:58:00Z",
+          "actor": {
+            "type": "user",
+            "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+            "name": "Daniel Okafor"
+          },
+          "entryHash": "2d219f7ec1f61caa1062e00c946d12d0384069863ab728bfde2ea88df701d6b1",
+          "to": "new",
+          "source": "manual",
+          "severity": "medium"
+        }
+      ]
+    }
+  }
+}

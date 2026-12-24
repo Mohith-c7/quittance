@@ -1,0 +1,31 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "previewFinding",
+  "request": {
+    "target": "build.example.com",
+    "title": "Weak password policy",
+    "severity": "medium",
+    "check": {
+      "kind": "none"
+    }
+  },
+  "status": 200,
+  "body": {
+    "acceptable": true,
+    "hostname": "build.example.com",
+    "newHostname": false,
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "mapping": {
+      "verifiable": false,
+      "mappingVersion": 1,
+      "cause": "declared_unverifiable"
+    }
+  }
+}

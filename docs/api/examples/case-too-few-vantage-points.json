@@ -1,0 +1,258 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b4a9a-dcb1-710c-8897-18abf8586849",
+      "version": 23,
+      "title": "PostgreSQL port open to the internet",
+      "severity": "high",
+      "state": "new",
+      "stateChange": {
+        "entry": 21,
+        "at": "2026-12-24T07:19:10Z",
+        "event": "created"
+      },
+      "hostname": "db.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "manual"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "tcp.port_open",
+          "version": 1,
+          "target": "db.example.com",
+          "params": {
+            "port": 5432,
+            "controlPorts": [
+              80,
+              443
+            ]
+          }
+        }
+      },
+      "reproduceStatus": "partially_observed",
+      "overdue": false,
+      "createdAt": "2026-12-24T07:19:10Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 21,
+          "at": "2026-12-24T07:19:10Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 18,
+          "at": "2026-12-24T07:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "undecided",
+          "holds": false,
+          "entry": 23,
+          "at": "2026-12-24T07:20:12Z"
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "lastRun": {
+        "id": "019b437e-0c51-787e-8de9-2bb79f476aed",
+        "purpose": "reproduce",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-24T07:20:00Z",
+        "concludedAt": "2026-12-24T07:20:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 1,
+        "verdict": "inconclusive",
+        "reason": "insufficient_vantages",
+        "applied": true,
+        "entry": 23,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "connection_accepted"
+          }
+        ]
+      },
+      "fixAttempts": 0,
+      "nextStep": {
+        "actor": "other",
+        "move": "add_vantage_point",
+        "who": "operator"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": true
+        }
+      ]
+    },
+    "fingerprint": "a60e1de69e0bf5006a32144f8d10b990691c40b325c2df622d3e1939fc3c1600",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-01-23T07:10:12Z",
+      "entry": 18
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b4a08-f947-7a58-889f-c571f69088ad",
+          "source": "manual",
+          "title": "PostgreSQL port open to the internet",
+          "severity": "high",
+          "matchedAt": {
+            "host": "db.example.com",
+            "port": 5432
+          },
+          "receivedAt": "2026-12-24T07:19:10Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entry": 21
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "reproduce",
+        "attempt": 1,
+        "runs": [
+          {
+            "id": "019b437e-0c51-787e-8de9-2bb79f476aed",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-24T07:20:00Z",
+            "concludedAt": "2026-12-24T07:20:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 1,
+            "verdict": "inconclusive",
+            "reason": "insufficient_vantages",
+            "applied": true,
+            "entry": 23,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "connection_accepted"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "earlierRuns": 0,
+    "limits": [
+      "vantage_points_of_installation",
+      "port_only",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 23,
+          "event": "reproduction_verdict",
+          "at": "2026-12-24T07:20:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "a655fdf4a4fc18aea10b1a8a52561e4caa427d233d99a07c6b26798fb30df479",
+          "from": "new",
+          "to": "new",
+          "run": {
+            "id": "019b437e-0c51-787e-8de9-2bb79f476aed",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "inconclusive",
+            "reason": "insufficient_vantages",
+            "outcomes": {
+              "exposed": 1,
+              "not_exposed": 0,
+              "inconclusive": 0
+            }
+          }
+        },
+        {
+          "entry": 21,
+          "event": "created",
+          "at": "2026-12-24T07:19:10Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "533fbf8d556a3f190c2816c5f860db9d76e2708c71a3a203696aa6c8447bbf14",
+          "to": "new",
+          "source": "manual",
+          "severity": "high"
+        }
+      ]
+    }
+  }
+}

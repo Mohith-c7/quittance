@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // PayloadType is the DSSE payload type of an in-toto Statement in JSON.
@@ -29,7 +30,14 @@ func PAE(payloadType string, payload []byte) []byte {
 func Fingerprint(key ed25519.PublicKey) Digest { return DigestOf(key) }
 
 // FormatFingerprint returns the form shown to people.
-func FormatFingerprint(d Digest) string { return "ed25519:" + d.String() }
+func FormatFingerprint(d Digest) string { return fingerprintPrefix + d.String() }
+
+// ParseFingerprint reads that form, and also the 64 hexadecimal characters alone.
+func ParseFingerprint(s string) (Digest, error) {
+	return ParseDigest(strings.TrimPrefix(s, fingerprintPrefix))
+}
+
+const fingerprintPrefix = "ed25519:"
 
 // Envelope is a DSSE envelope together with the exact bytes it was read from. The bytes are what is
 // stored, exported and hashed; they are never produced again from the parsed members.

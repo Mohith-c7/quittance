@@ -12,12 +12,15 @@ export default defineConfig({
   },
   // `pnpm dev` serves the page itself and passes API requests to a running Quittance server.
   server: {
-    proxy: { "/api": server, "/healthz": server, "/readyz": server },
+    // "/api/" with its slash: /api-keys is a page of the application.
+    proxy: { "/api/": server, "/healthz": server, "/readyz": server },
   },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
     unstubGlobals: true,
+    // Longer than a test waits for one thing (src/test/setup.ts), so that a failure names what was missing.
+    testTimeout: 30_000,
   },
 });

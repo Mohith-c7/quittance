@@ -26,13 +26,13 @@ var (
 )
 
 // Checks what this binary really embeds, which depends on whether `pnpm build` ran before compilation.
-// scripts/check.sh and CI run it after a build too.
+// scripts/check.sh builds the web application before it compiles anything; CI runs this after a build too.
 func TestEmbeddedWebApp(t *testing.T) {
 	app, err := httpx.WebApp(web.Assets())
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := newRouter(slog.New(slog.DiscardHandler), nil)
+	router := routesWithoutDatabase().Router()
 	router.SetFallback(app)
 	h := newHandler(config.Server{}, slog.New(slog.DiscardHandler), clock.Real{}, router)
 	fetch := func(path string) *httptest.ResponseRecorder {

@@ -1,0 +1,843 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b4257-8227-7994-8a71-630196e2b1b5",
+      "version": 2101,
+      "title": "Git Config File - Detect",
+      "severity": "high",
+      "state": "verifying",
+      "stateChange": {
+        "entry": 1990,
+        "at": "2026-12-22T08:30:20Z",
+        "event": "fix_claimed"
+      },
+      "hostname": "shop.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "nuclei"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "http.path_exposed",
+          "version": 1,
+          "target": "shop.example.com",
+          "params": {
+            "scheme": "https",
+            "port": 443,
+            "path": "/.git/config",
+            "expectStatus": [
+              200
+            ],
+            "matcher": {
+              "id": "git-config",
+              "kind": "regex",
+              "pattern": "\\[(core|credentials)\\]"
+            },
+            "controlPorts": [
+              80
+            ]
+          }
+        }
+      },
+      "dueAt": "2027-01-01T09:31:12Z",
+      "overdue": false,
+      "createdAt": "2026-12-18T09:12:04Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1841,
+          "at": "2026-12-18T09:12:04Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "exposed",
+          "holds": true,
+          "entry": 1846,
+          "at": "2026-12-18T09:31:12Z"
+        },
+        {
+          "link": "action",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1990,
+          "at": "2026-12-22T08:30:20Z"
+        },
+        {
+          "link": "verification",
+          "state": "counting",
+          "holds": false,
+          "entry": 2101,
+          "at": "2026-12-23T21:00:12Z"
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "lastRun": {
+        "id": "019b4bf9-8c40-7eb2-8f01-a5bdc4d41b9e",
+        "purpose": "verify_fix",
+        "attempt": 2,
+        "state": "concluded",
+        "createdAt": "2026-12-23T21:00:00Z",
+        "concludedAt": "2026-12-23T21:00:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "inconclusive",
+        "reason": "insufficient_results",
+        "applied": true,
+        "entry": 2101,
+        "cleanStreak": 2,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "server_error"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "not_found"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "host_unreachable"
+          }
+        ]
+      },
+      "verification": {
+        "attempt": 2,
+        "claimEntry": 1990,
+        "claimedAt": "2026-12-22T08:30:20Z",
+        "rule": {
+          "m": 2,
+          "n": 3,
+          "k": 3,
+          "minIntervalSeconds": 172800,
+          "windowSeconds": 604800
+        },
+        "cleanRuns": 2,
+        "firstCleanAt": "2026-12-22T09:00:07Z",
+        "nextRunAt": "2026-12-24T09:01:00Z",
+        "closesIfNextIsClean": true,
+        "endsAt": "2026-12-29T08:30:20Z"
+      },
+      "fixAttempts": 2,
+      "nextStep": {
+        "actor": "check",
+        "purpose": "verify_fix",
+        "running": false,
+        "at": "2026-12-24T09:01:00Z"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ]
+    },
+    "fingerprint": "eac7b0ce614dcc1201fcda4ffa0f951863e6168870e926bef0584d2f3d8da641",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b490b-fe6a-7fa8-824f-c7ed4cdd858c",
+          "source": "nuclei",
+          "sourceRuleId": "git-config",
+          "type": "http",
+          "title": "Git Config File - Detect",
+          "severity": "high",
+          "matchedAt": {
+            "scheme": "https",
+            "host": "shop.example.com",
+            "port": 443,
+            "path": "/.git/config"
+          },
+          "observedAt": "2026-12-18T08:55:31Z",
+          "receivedAt": "2026-12-18T09:12:04Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "fileSha256": "c31b1b96ba2935494dcfef2bd8f575ff8638ea42b958558500afd9ae8e6e5976",
+          "entry": 1841
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "reproduce",
+        "attempt": 1,
+        "end": {
+          "entry": 1846,
+          "at": "2026-12-18T09:31:12Z",
+          "event": "reproduction_verdict",
+          "runId": "019b4d8a-d2ca-71ae-8518-d890767f84ba"
+        },
+        "runs": [
+          {
+            "id": "019b4c39-44fb-7086-8095-ce1ab9448d2c",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-18T09:14:00Z",
+            "concludedAt": "2026-12-18T09:14:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "inconclusive",
+            "reason": "split",
+            "applied": true,
+            "entry": 1844,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "rate_limited"
+              }
+            ]
+          },
+          {
+            "id": "019b4d8a-d2ca-71ae-8518-d890767f84ba",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-18T09:31:00Z",
+            "concludedAt": "2026-12-18T09:31:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1846,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "access_denied"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "purpose": "verify_fix",
+        "attempt": 1,
+        "claim": {
+          "entry": 1861,
+          "at": "2026-12-18T13:05:41Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          },
+          "endsAt": "2026-12-25T13:05:41Z"
+        },
+        "end": {
+          "entry": 1866,
+          "at": "2026-12-18T14:05:12Z",
+          "event": "state_changed",
+          "reason": "still_exposed",
+          "runId": "019b45a2-da0a-76b9-8f36-c21585953f58"
+        },
+        "runs": [
+          {
+            "id": "019b45a2-da0a-76b9-8f36-c21585953f58",
+            "purpose": "verify_fix",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-18T14:05:00Z",
+            "concludedAt": "2026-12-18T14:05:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1865,
+            "cleanStreak": 0,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "content_matched"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "purpose": "verify_fix",
+        "attempt": 2,
+        "claim": {
+          "entry": 1990,
+          "at": "2026-12-22T08:30:20Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          },
+          "endsAt": "2026-12-29T08:30:20Z"
+        },
+        "runs": [
+          {
+            "id": "019b469b-626e-7dfd-8c1f-054aa81513c2",
+            "purpose": "verify_fix",
+            "attempt": 2,
+            "state": "concluded",
+            "createdAt": "2026-12-22T09:00:00Z",
+            "concludedAt": "2026-12-22T09:00:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1994,
+            "cleanStreak": 1,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "not_found"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "not_found"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "access_denied"
+              }
+            ]
+          },
+          {
+            "id": "019b420c-c071-7399-84fe-f713c29118d0",
+            "purpose": "verify_fix",
+            "attempt": 2,
+            "state": "concluded",
+            "createdAt": "2026-12-23T09:00:00Z",
+            "concludedAt": "2026-12-23T09:00:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 2063,
+            "cleanStreak": 2,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "not_found"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "not_found"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              }
+            ]
+          },
+          {
+            "id": "019b4bf9-8c40-7eb2-8f01-a5bdc4d41b9e",
+            "purpose": "verify_fix",
+            "attempt": 2,
+            "state": "concluded",
+            "createdAt": "2026-12-23T21:00:00Z",
+            "concludedAt": "2026-12-23T21:00:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "inconclusive",
+            "reason": "insufficient_results",
+            "applied": true,
+            "entry": 2101,
+            "cleanStreak": 2,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "server_error"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "not_found"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "inconclusive",
+                "outcomeReason": "host_unreachable"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "earlierRuns": 0,
+    "limits": [
+      "vantage_points_of_installation",
+      "refused_may_be_public_elsewhere",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 2101,
+          "event": "verification_run",
+          "at": "2026-12-23T21:00:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "ec0c48c7b9c96e93a02d8ef859592d5e176ed54ad11e696f26553d47a3ca87ba",
+          "run": {
+            "id": "019b4bf9-8c40-7eb2-8f01-a5bdc4d41b9e",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "inconclusive",
+            "reason": "insufficient_results",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 1,
+              "inconclusive": 2
+            },
+            "cleanStreak": 2
+          }
+        },
+        {
+          "entry": 2063,
+          "event": "verification_run",
+          "at": "2026-12-23T09:00:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "6e7fc15dc392f77132354f1047fef8ef9c8289dc2fab5f4952df030f27848716",
+          "run": {
+            "id": "019b420c-c071-7399-84fe-f713c29118d0",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 2,
+              "inconclusive": 1
+            },
+            "cleanStreak": 2
+          }
+        },
+        {
+          "entry": 1994,
+          "event": "verification_run",
+          "at": "2026-12-22T09:00:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "50b7f4618c0cef68112b096739cb73a0f5dcee1676fc0d04023c5df44a59c99c",
+          "run": {
+            "id": "019b469b-626e-7dfd-8c1f-054aa81513c2",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "not_exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 0,
+              "not_exposed": 3,
+              "inconclusive": 0
+            },
+            "cleanStreak": 1
+          }
+        },
+        {
+          "entry": 1990,
+          "event": "fix_claimed",
+          "at": "2026-12-22T08:30:20Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "8d0a8ff770eefc68ff3cb269e666079554f276ed079e76cdbe5f4e802dd89ac3",
+          "from": "confirmed",
+          "to": "verifying",
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          }
+        },
+        {
+          "entry": 1866,
+          "event": "state_changed",
+          "at": "2026-12-18T14:05:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "c1f242f5eacb71ffdbe41ff056e6fe963aa596ebb66b277648a6f26f161b7dca",
+          "from": "verifying",
+          "to": "confirmed",
+          "reason": "still_exposed"
+        },
+        {
+          "entry": 1865,
+          "event": "verification_run",
+          "at": "2026-12-18T14:05:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "a8e9bcd8651d5121f032f0d80145f52f8d490dcbb90a43d1848b7aed1f261bff",
+          "run": {
+            "id": "019b45a2-da0a-76b9-8f36-c21585953f58",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 3,
+              "not_exposed": 0,
+              "inconclusive": 0
+            },
+            "cleanStreak": 0
+          }
+        },
+        {
+          "entry": 1861,
+          "event": "fix_claimed",
+          "at": "2026-12-18T13:05:41Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "d8455b8cff43cd22a294d424c97baa573a1ded0808da8e1cf659c1ea3467daae",
+          "from": "remediating",
+          "to": "verifying",
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          }
+        },
+        {
+          "entry": 1852,
+          "event": "state_changed",
+          "at": "2026-12-18T11:40:02Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "385a0715eff51b3934a8b00175d1f690da9dfe8b9e2e9822b82dc298cab4e3ea",
+          "from": "confirmed",
+          "to": "remediating",
+          "reason": "work_started"
+        },
+        {
+          "entry": 1846,
+          "event": "reproduction_verdict",
+          "at": "2026-12-18T09:31:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "f2bc7a6394593fb2efb8202b6674e634938b04cb5bc4f0a4bc9a5a764988655f",
+          "from": "new",
+          "to": "confirmed",
+          "run": {
+            "id": "019b4d8a-d2ca-71ae-8518-d890767f84ba",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 2,
+              "not_exposed": 1,
+              "inconclusive": 0
+            }
+          }
+        },
+        {
+          "entry": 1844,
+          "event": "reproduction_verdict",
+          "at": "2026-12-18T09:14:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "b4a0feb7461c781259a3ae8ab8de82f8dd3f50bc7c143ce46794fa0c51ab7813",
+          "from": "new",
+          "to": "new",
+          "run": {
+            "id": "019b4c39-44fb-7086-8095-ce1ab9448d2c",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "inconclusive",
+            "reason": "split",
+            "outcomes": {
+              "exposed": 1,
+              "not_exposed": 0,
+              "inconclusive": 2
+            }
+          }
+        },
+        {
+          "entry": 1841,
+          "event": "created",
+          "at": "2026-12-18T09:12:04Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "bd1bd1d2724ec198f898ef816f407dee0fe6f7994c416c8c0d19dd34c4e91cdf",
+          "to": "new",
+          "source": "nuclei",
+          "severity": "high"
+        }
+      ]
+    }
+  }
+}

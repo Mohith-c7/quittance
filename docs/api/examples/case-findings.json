@@ -1,0 +1,47 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listCaseFindings",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b4d26-25fa-7446-8a42-9d6fa64b5984",
+        "source": "manual",
+        "title": "Redis port open to the internet",
+        "severity": "critical",
+        "matchedAt": {
+          "host": "cache-eu.example.com",
+          "port": 6379
+        },
+        "receivedAt": "2026-12-16T18:36:40Z",
+        "receivedBy": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "entry": 1789
+      },
+      {
+        "id": "019b4a62-278a-798b-8119-c9fac640faa4",
+        "source": "nuclei",
+        "sourceRuleId": "redis-detect",
+        "type": "tcp",
+        "title": "Redis Service - Detect",
+        "severity": "info",
+        "matchedAt": {
+          "host": "cache-eu.example.com",
+          "port": 6379
+        },
+        "observedAt": "2026-12-16T18:21:07Z",
+        "receivedAt": "2026-12-16T18:30:00Z",
+        "receivedBy": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "fileSha256": "d21193f7cb18fc0c46012bfad7f8d789dbcbaee08bdc2996d9b35a6d6f5c58ae",
+        "entry": 1788
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "createVantageEnrolmentToken",
+  "request": {
+    "name": "vp-tokyo"
+  },
+  "status": 201,
+  "body": {
+    "name": "vp-tokyo",
+    "token": "qtv_87IBojTNdajrpuNc7KzEvFW2TVS7VZeW5tapAoKVt6U",
+    "expiresAt": "2026-12-24T08:35:00Z"
+  }
+}

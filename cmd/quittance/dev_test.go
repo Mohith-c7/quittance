@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Mohith-c7/quittance/internal/config"
+	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/testutil/localpg"
 )
 
@@ -41,7 +44,8 @@ func TestDevStartsMigratesServesAndKeepsItsData(t *testing.T) {
 		}[name]
 	}
 
-	// The second start must open the database of the first with the stored password.
+	// The second start must open the database of the first with the stored password, and its ledger with the stored key.
+	masterKey := ""
 	for _, start := range []struct{ name, migrated string }{
 		{"first start", `"msg":"applied migration"`},
 		{"second start", `"applied":0`},
@@ -51,6 +55,19 @@ func TestDevStartsMigratesServesAndKeepsItsData(t *testing.T) {
 			return runDev(ctx, getenv, stdout, cacheDir, devDir)
 		})
 		wantReadiness(t, s, 200, `{"status":"ready","checks":{"database":"ok","migrations":"ok","role":"ok"}}`)
+		b, err := os.ReadFile(filepath.Join(devDir, "master-key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := secrets.ParseMasterKey(string(b)); err != nil {
+			t.Error(err)
+		}
+		if masterKey == "" {
+			masterKey = strings.TrimSpace(string(b))
+			setUpDevelopmentServer(t, s)
+		} else if strings.TrimSpace(string(b)) != masterKey {
+			t.Error("the second start has made another master key")
+		}
 		if status, body := get(t, s.url+"/"); status != 200 && !strings.Contains(body, "web_app_not_built") {
 			t.Errorf("%s: / = %d %s", start.name, status, body)
 		}
@@ -66,8 +83,37 @@ func TestDevStartsMigratesServesAndKeepsItsData(t *testing.T) {
 		if server < 0 || database < server {
 			t.Errorf("%s: wrong shutdown order:\n%s", start.name, logs)
 		}
+		if strings.Contains(logs, masterKey) {
+			t.Errorf("%s: logs contain the master key", start.name)
+		}
 		if strings.Contains(logs, "postgres://") || strings.Contains(logs, "postgresql://") {
 			t.Errorf("%s: logs contain a database URL:\n%s", start.name, logs)
 		}
+	}
+}
+
+// setUpDevelopmentServer creates the first organisation, with its ledger, with the token from the log.
+func setUpDevelopmentServer(t *testing.T, s *runningServer) {
+	t.Helper()
+	body := setupBody()
+	for line := range strings.Lines(s.logs.String()) {
+		var rec struct {
+			Token string `json:"setup_token"`
+		}
+		if json.Unmarshal([]byte(line), &rec) == nil && rec.Token != "" {
+			body["setupToken"] = rec.Token
+		}
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.Post(s.url+"/api/v1/setup", "application/json", strings.NewReader(string(encoded)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusCreated {
+		t.Errorf("setup = %d", res.StatusCode)
 	}
 }

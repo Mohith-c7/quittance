@@ -49,7 +49,9 @@ func TestServerStartFailures(t *testing.T) {
 		{"superuser", db.AdminURL, "127.0.0.1:0", "refusing to start"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			code, stdout, stderr := runWith(t, map[string]string{config.DatabaseURLVar: tt.url, config.ListenAddrVar: tt.addr}, "server")
+			code, stdout, stderr := runWith(t, map[string]string{
+				config.DatabaseURLVar: tt.url, config.ListenAddrVar: tt.addr, config.MasterKeyVar: testutil.MasterKey('m'),
+			}, "server")
 			if code != exitFailure || !strings.Contains(stderr, tt.want) {
 				t.Errorf("code %d, stderr %q; want code %d and %q", code, stderr, exitFailure, tt.want)
 			}
@@ -140,7 +142,9 @@ func TestProductionWarnsAboutUnprotectedDatabaseConnections(t *testing.T) {
 		{"migrate", config.MigrateDatabaseURLVar, "production", true},
 		{"server", config.DatabaseURLVar, "development", false},
 	} {
-		code, stdout, _ := runWith(t, map[string]string{tt.variable: remote, config.EnvVar: tt.environment}, tt.command)
+		code, stdout, _ := runWith(t, map[string]string{
+			tt.variable: remote, config.EnvVar: tt.environment, config.MasterKeyVar: testutil.MasterKey('m'),
+		}, tt.command)
 		if code != exitFailure || strings.Contains(stdout, warning) != tt.want || strings.Contains(stdout, "canary") {
 			t.Errorf("%s in %q: code %d, output %q, want a warning = %v", tt.command, tt.environment, code, stdout, tt.want)
 		}

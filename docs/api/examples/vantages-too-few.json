@@ -1,0 +1,73 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listVantages",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+        "name": "core",
+        "class": "built_in",
+        "state": "reporting",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-24T07:39:52Z",
+        "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 12,
+          "undecided": 0
+        },
+        "addressFamilies": [
+          "ipv4"
+        ],
+        "clock": {
+          "state": "in_bounds",
+          "offsetMilliseconds": 0
+        }
+      },
+      {
+        "id": "019b4d7b-d6c3-7d48-8ba9-b3b356ae3caf",
+        "name": "vp-osaka",
+        "class": "operator",
+        "state": "reporting",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-24T07:39:31Z",
+        "keyFingerprint": "ed25519:3d20fa5f6765226681486a5ff343f6c50bf757e1b200aeb615fdaf7adb5d8962",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 0,
+          "undecided": 0
+        },
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "clock": {
+          "state": "out_of_bounds",
+          "offsetMilliseconds": 91500
+        }
+      },
+      {
+        "id": "019b48c3-b3a1-7e81-8ca3-a8e082a36f15",
+        "name": "vp-tokyo",
+        "class": "operator",
+        "state": "not_reporting",
+        "enrolledAt": "2026-12-24T07:38:00Z",
+        "keyFingerprint": "ed25519:1e5fed8d32b884003e0ceea4b08950d05919d63186caae9c7077ec9099aff8c4",
+        "checks24h": {
+          "total": 0,
+          "undecided": 0
+        },
+        "addressFamilies": [],
+        "clock": {
+          "state": "unknown"
+        }
+      }
+    ],
+    "quorum": {
+      "m": 2,
+      "n": 3,
+      "available": 1
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "previewFinding",
+  "request": {
+    "target": "www.example.edu",
+    "title": "Mail server reachable from everywhere",
+    "severity": "low",
+    "check": {
+      "kind": "port",
+      "port": 25
+    }
+  },
+  "status": 200,
+  "body": {
+    "acceptable": false,
+    "reason": "outside_organisation_domains"
+  }
+}

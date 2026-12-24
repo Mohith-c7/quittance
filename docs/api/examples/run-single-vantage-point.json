@@ -1,0 +1,77 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b495b-be5b-7fce-8c1b-b47f78663474",
+      "purpose": "verify_fix",
+      "attempt": 1,
+      "state": "concluded",
+      "createdAt": "2026-12-24T06:45:00Z",
+      "concludedAt": "2026-12-24T06:45:12Z",
+      "policy": {
+        "m": 1,
+        "n": 1
+      },
+      "eligibleVantages": 1,
+      "verdict": "not_exposed",
+      "reason": "quorum",
+      "applied": true,
+      "entry": 94,
+      "cleanStreak": 1,
+      "netguard": "enforced",
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "connection_refused",
+          "observation": {
+            "id": "019b4ab0-a91d-7344-88bc-a471a976070a",
+            "startedAt": "2026-12-24T06:45:03Z",
+            "finishedAt": "2026-12-24T06:45:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.70"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.70",
+                  "outcome": "not_exposed",
+                  "reason": "connection_refused"
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "9d271058affc4bd4e56e1460c3e6600aa99391fc388882e273217dc85aa6ce16",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        }
+      ]
+    },
+    "check": {
+      "recipe": "tcp.port_open",
+      "version": 1,
+      "target": "lab.example.com",
+      "params": {
+        "port": 23,
+        "controlPorts": [
+          80,
+          443
+        ]
+      }
+    },
+    "caseId": "019b46ca-f1c9-7aad-8018-f3d6ad788b8a"
+  }
+}

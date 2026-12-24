@@ -1,0 +1,157 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b4b8c-f066-790f-80c9-6a3374dbd0f9",
+      "version": 1843,
+      "title": "Jenkins Script Console - Detect",
+      "severity": "critical",
+      "state": "unverifiable",
+      "stateChange": {
+        "entry": 1843,
+        "at": "2026-12-18T09:12:04Z",
+        "event": "created"
+      },
+      "hostname": "build.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "nuclei"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": false,
+        "mappingVersion": 1,
+        "cause": "no_mapping"
+      },
+      "overdue": false,
+      "createdAt": "2026-12-18T09:12:04Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1843,
+          "at": "2026-12-18T09:12:04Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "fixAttempts": 0,
+      "nextStep": {
+        "actor": "nobody",
+        "reason": "no_recipe"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ]
+    },
+    "fingerprint": "09d2d7b82e102e2c3b00a5ec4198a1068e5c4e5c52de94f2bca741a8645397fa",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b4a61-4206-7065-885c-012be0887490",
+          "source": "nuclei",
+          "sourceRuleId": "jenkins-script",
+          "type": "http",
+          "title": "Jenkins Script Console - Detect",
+          "severity": "critical",
+          "matchedAt": {
+            "scheme": "https",
+            "host": "build.example.com",
+            "port": 443,
+            "path": "/script",
+            "queryRemoved": true
+          },
+          "observedAt": "2026-12-18T08:56:10Z",
+          "receivedAt": "2026-12-18T09:12:04Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "fileSha256": "c31b1b96ba2935494dcfef2bd8f575ff8638ea42b958558500afd9ae8e6e5976",
+          "entry": 1843
+        }
+      ]
+    },
+    "runGroups": [],
+    "earlierRuns": 0,
+    "limits": [
+      "no_check",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 1843,
+          "event": "created",
+          "at": "2026-12-18T09:12:04Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "81d54d8c1577edba18c3b7818250d886caddd85f9dceef74b8cd513089795d6e",
+          "to": "unverifiable",
+          "source": "nuclei",
+          "severity": "critical"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getCase",
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b49e3-0a01-75a1-816f-db7b943ac64d",
+      "version": 2112,
+      "title": "API description readable",
+      "severity": "medium",
+      "state": "new",
+      "stateChange": {
+        "entry": 2112,
+        "at": "2026-12-24T07:02:30Z",
+        "event": "created"
+      },
+      "hostname": "api.example.org",
+      "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+      "sources": [
+        "manual"
+      ],
+      "findings": 1,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "http.path_exposed",
+          "version": 1,
+          "target": "api.example.org",
+          "params": {
+            "scheme": "https",
+            "port": 443,
+            "path": "/openapi.json",
+            "expectStatus": [
+              200
+            ],
+            "matcher": {
+              "id": "custom",
+              "kind": "contains",
+              "pattern": "\"openapi\""
+            },
+            "controlPorts": [
+              80
+            ]
+          }
+        }
+      },
+      "reproduceStatus": "blocked_no_ownership_proof",
+      "block": {
+        "reason": "no_ownership_proof",
+        "since": "2026-12-24T07:02:30Z",
+        "ownership": {
+          "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+          "domain": "example.org",
+          "state": "not_proven",
+          "checksAllowed": false
+        }
+      },
+      "overdue": false,
+      "createdAt": "2026-12-24T07:02:30Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2112,
+          "at": "2026-12-24T07:02:30Z"
+        },
+        {
+          "link": "ownership",
+          "state": "blocked",
+          "holds": false
+        },
+        {
+          "link": "reproduction",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "action",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "verification",
+          "state": "not_reached",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "fixAttempts": 0,
+      "nextStep": {
+        "actor": "you",
+        "move": "prove_domain"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "no_ownership_proof"
+        }
+      ]
+    },
+    "fingerprint": "d705155164dd81363971aab33f08514fb277af00ede3a25477073f2bb48a8207",
+    "ownership": {
+      "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+      "domain": "example.org",
+      "state": "not_proven",
+      "checksAllowed": false
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b4ade-68e2-773a-8528-bcc3b5fe2061",
+          "source": "manual",
+          "title": "API description readable",
+          "severity": "medium",
+          "receivedAt": "2026-12-24T07:02:30Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entry": 2112
+        }
+      ]
+    },
+    "runGroups": [],
+    "earlierRuns": 0,
+    "limits": [
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 2112,
+          "event": "created",
+          "at": "2026-12-24T07:02:30Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "ff8ef7d3ceb8ac8057ec850e3d6785ed5b5566bf9e8f99d15de39a7651d655ea",
+          "to": "new",
+          "source": "manual",
+          "severity": "medium"
+        }
+      ]
+    }
+  }
+}

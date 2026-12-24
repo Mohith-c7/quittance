@@ -4,14 +4,54 @@ info:
   version: 0.1.0
   description: |
     JSON over HTTP. Every error under `/api/v1` is an RFC 9457 problem document whose `code` is stable.
+    While the server is not prepared (see `GET /readyz`), every path except `/api/v1/meta` returns `503` with code
+    `not_ready`, unknown paths included.
     Unknown paths return `404` with code `not_found`. A known path with an unsupported method returns
     `405` with code `method_not_allowed` and an `Allow` header. A request body over the size limit returns
     `413` with code `body_too_large`. Every response carries `X-Request-ID`.
+
+    **Credentials.** People sign in with `POST /api/v1/session` and are then identified by a cookie. Programs
+    send an API key as `Authorization: Bearer <key>`. A request with both gets `400`
+    `conflicting_credentials`; one without valid credentials gets `401` `unauthenticated`. A caller without
+    the needed permission gets `403` `forbidden`, and an API key that asks for something only a signed-in
+    person may do gets `403` `session_required`. Until a person has replaced a temporary password, everything
+    except reading the session, signing out and changing the password gets `403` `password_change_required`.
+    `docs/security/permissions.md` lists which permission each operation needs.
+
+    **Cross-site requests.** A request that changes something and is identified by the cookie must carry the
+    session's `csrfToken` in `X-CSRF-Token` (otherwise `403` `csrf_token_invalid`). Requests that change
+    something and come from another origin get `403` `cross_origin_request`, signing in and setup included.
+
+    **Bodies.** A request body must be `application/json` (`415` `unsupported_media_type`) and one JSON value
+    without unknown or repeated members and without null (`400` `invalid_json`). Values that are not acceptable get `422`
+    `validation_failed` with a list of fields in `errors`.
+
+    **Lists** return at most `limit` items and, if there are more, a `nextCursor` to pass as `cursor`.
+    Unknown and unreadable query parameters get `422` `validation_failed`.
 servers:
   - url: /
 tags:
   - name: system
     description: Health and build information
+  - name: setup
+    description: First-run setup
+  - name: session
+    description: Signing in and the signed-in person
+  - name: members
+    description: People of the active organisation
+  - name: api-keys
+    description: API keys of the active organisation
+  - name: audit
+    description: Audit log of the active organisation
+  - name: ledger
+    description: Signed ledger of the active organisation
+  - name: policy
+    description: Policy of the active organisation
+  - name: organizations
+    description: Organisations of the installation, for operators
+security:
+  - sessionCookie: []
+  - apiKey: []
 paths:
   /healthz:
     get:
@@ -39,7 +79,9 @@ paths:
       summary: Readiness
       description: >-
         Reports whether the server can serve requests: the database is reachable, its schema is the one this
-        version expects, and the database role is subject to row-level security.
+        version expects, and the database role is subject to row-level security. `migrations` is `ok` only once the
+        server has also opened the ledger key of every organisation and started the ledgers that were missing. Until
+        then the API answers `503` with the code `not_ready`.
       security: []
       responses:
         "200":
@@ -80,8 +122,752 @@ paths:
                 $ref: "#/components/schemas/Meta"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/setup/status:
+    get:
+      operationId: getSetupStatus
+      tags: [setup]
+      summary: Whether setup is needed
+      description: >-
+        Says only whether this installation still has to be set up.
+      security: []
+      responses:
+        "200":
+          description: The state of the installation.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupStatus"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/setup:
+    post:
+      operationId: completeSetup
+      tags: [setup]
+      summary: Set up a new installation
+      description: >-
+        Creates the first organisation and a user who is its admin and the operator of the installation. Works
+        exactly once: afterwards the answer is always `409` `setup_already_completed`. A wrong token gets `403`
+        `setup_token_invalid`. Attempts are limited per client address (`429` `rate_limited`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupRequest"
+      responses:
+        "201":
+          description: The first organisation. Sign in next.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/session:
+    get:
+      operationId: getSession
+      tags: [session]
+      summary: The current session
+      description: >-
+        Describes the signed-in person, what they may do, and the token that requests with side effects need.
+      security: [{sessionCookie: []}]
+      responses:
+        "200":
+          description: The current session.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: signIn
+      tags: [session]
+      summary: Sign in
+      description: >-
+        Creates a session and sets its cookie. A wrong password, an unknown address and a disabled account all get
+        the same `401` `invalid_credentials`. Attempts are limited per client address and per account (`429`
+        `rate_limited`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+      responses:
+        "200":
+          description: The new session.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: signOut
+      tags: [session]
+      summary: Sign out
+      description: >-
+        Ends the current session and removes its cookie.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: The session has ended.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/session/organization:
+    put:
+      operationId: switchOrganization
+      tags: [session]
+      summary: Switch the active organisation
+      description: >-
+        Makes another organisation of the signed-in person the one that later requests act in. An organisation that
+        does not exist, or in which the person has no active membership, gets `404` `organization_unavailable`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwitchOrganizationRequest"
+      responses:
+        "200":
+          description: The changed session.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/account/password:
+    put:
+      operationId: changePassword
+      tags: [session]
+      summary: Change the own password
+      description: >-
+        Ends every session of the person, on all devices, and starts a new one with a new cookie and `csrfToken`. A
+        wrong current password gets `403` `current_password_incorrect` and is recorded in the audit log. Attempts are limited (`429` `rate_limited`).
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: The new session.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/members:
+    get:
+      operationId: listMembers
+      tags: [members]
+      summary: List members
+      description: >-
+        The members of the active organisation, disabled ones included, the oldest first. Needs `member.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of members.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createMember
+      tags: [members]
+      summary: Add a member
+      description: >-
+        With `displayName` and `temporaryPassword` this creates a new user, who must change the password at the first
+        sign-in; if the address has an account already the answer is `409` `user_exists`. Needs `member.manage`.
+
+
+        Without both it adds a person who has an account already, which also needs `member.add_existing` (otherwise
+        `403` `forbidden`): an account does not prove whose address it has. If there is none the answer is `404`
+        `user_not_found`. An account that still has a temporary password gets `409` `account_unused`. One that
+        somebody other than the caller created gets `409` `account_unconfirmed`, with its origin in `detail`; having
+        checked whose it is, repeat the request with `confirmAccount`. A person who is a member already, even a
+        disabled one, gets `409` `member_exists`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMemberRequest"
+      responses:
+        "201":
+          description: The new member.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/members/{userId}:
+    patch:
+      operationId: updateMember
+      tags: [members]
+      summary: Change the role of a member, disable or enable them
+      description: >-
+        A new role and disabling end the sessions of the person that are active in this organisation; those in another
+        organisation continue. API keys that they created keep working: `activeApiKeys` says how many. The membership is disabled, not the account: the
+        person keeps access to other organisations. The last active admin can be neither demoted nor disabled
+        (`409` `last_admin`). Needs `member.manage`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberRequest"
+      responses:
+        "200":
+          description: The changed member.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/api-keys:
+    get:
+      operationId: listApiKeys
+      tags: [api-keys]
+      summary: List API keys
+      description: >-
+        The keys of the active organisation, revoked ones included, the newest first. Needs `api_key.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of API keys.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createApiKey
+      tags: [api-keys]
+      summary: Create an API key
+      description: >-
+        The answer is the only one that ever contains the secret. A key acts in this organisation with its role, but
+        never holds a permission that is reserved for signed-in people. Needs `api_key.manage`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+      responses:
+        "201":
+          description: The new key and its secret.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedApiKey"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/api-keys/{keyId}:
+    delete:
+      operationId: revokeApiKey
+      tags: [api-keys]
+      summary: Revoke an API key
+      description: >-
+        The key stops working at once and for good. Revoking it again changes nothing. Needs `api_key.manage`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/KeyId"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: The key is revoked.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      tags: [audit]
+      summary: List audit events
+      description: >-
+        Authentication and administration events of the active organisation, the newest first. Needs `audit.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditAction"
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditFrom"
+        - $ref: "#/components/parameters/AuditTo"
+      responses:
+        "200":
+          description: A page of events.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditEventList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/entries:
+    get:
+      operationId: listLedgerEntries
+      tags: [ledger]
+      summary: List ledger entries
+      description: >-
+        The signed ledger of the active organisation, the newest entry first. `summary` is made from the signed content.
+        The actor is an id, because only admins may see who the members are. Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/LedgerKind"
+        - $ref: "#/components/parameters/LedgerFrom"
+        - $ref: "#/components/parameters/LedgerTo"
+      responses:
+        "200":
+          description: A page of entries.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerEntryList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/entries/{seq}:
+    get:
+      operationId: getLedgerEntry
+      tags: [ledger]
+      summary: Read one ledger entry
+      description: >-
+        With the exact signed bytes, the decoded statement, the hashes and the key that signs the entry, so that it can be
+        checked by hand (`docs/architecture/evidence-spec.md`, sections 2 and 5). Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/Seq"
+      responses:
+        "200":
+          description: The entry.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerEntryDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/keys:
+    get:
+      operationId: listLedgerKeys
+      tags: [ledger]
+      summary: List the ledger keys
+      description: >-
+        Every key that has signed the ledger of the active organisation, the current one first. Give the fingerprint of
+        one of them, through a channel that the recipient trusts, to whoever verifies an evidence pack. Private keys are
+        never returned. The keys are checked against the signed entries that introduced them; if they do not match, the
+        answer is an error and no key. Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of keys.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerKeyList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: rotateLedgerKey
+      tags: [ledger]
+      summary: Replace the ledger key
+      description: >-
+        Makes a new key, records the change as an entry signed by the old and the new key, and erases the private part of
+        the old one. Fingerprints that were handed out before stay valid for verification. If `currentFingerprint` is not
+        the current key, for example because another admin was faster, nothing changes and the answer is `409`
+        `ledger_key_changed`. Needs `ledger.rotate_key`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotateLedgerKeyRequest"
+      responses:
+        "201":
+          description: The new key.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerKey"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/checkpoints:
+    post:
+      operationId: issueCheckpoint
+      tags: [ledger]
+      summary: Issue a checkpoint
+      description: >-
+        A checkpoint is a signed statement of the number and hash of the last entry. Whoever keeps one can detect later
+        that earlier entries were changed or removed. While the ledger has not grown, a request within a minute of the
+        last checkpoint returns that one, with status `200`. An API key sends no `X-CSRF-Token`. Needs
+        `ledger.issue_checkpoint`.
+      parameters:
+        - $ref: "#/components/parameters/OptionalCsrfToken"
+      responses:
+        "200":
+          description: The checkpoint that was issued less than a minute ago.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerCheckpoint"
+        "201":
+          description: The new checkpoint.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerCheckpoint"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/checkpoints/{checkpointId}:
+    get:
+      operationId: downloadCheckpoint
+      tags: [ledger]
+      summary: Download a checkpoint
+      description: >-
+        The exact signed bytes, as a file for `quittance verify --checkpoint`. Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/CheckpointId"
+      responses:
+        "200":
+          description: The signed envelope.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Content-Disposition:
+              $ref: "#/components/headers/Attachment"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/policy:
+    get:
+      operationId: getPolicy
+      tags: [policy]
+      summary: Read the policy
+      description: >-
+        The policy in force for the active organisation. This version records it. The checks, cases and actions that it
+        governs come with later versions. Needs `policy.read`.
+      responses:
+        "200":
+          description: The policy.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationPolicy"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: changePolicy
+      tags: [policy]
+      summary: Change the policy
+      description: >-
+        Replaces the whole policy and records it on the ledger; every member is required. `version` is the one that the
+        change is based on. If somebody else has changed the policy since, nothing changes and the answer is `409`
+        `policy_changed`. A policy equal to the current one changes nothing and gives no ledger entry. `runningWork` in
+        the answer says what the change does not apply to. Needs `policy.manage`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePolicyRequest"
+      responses:
+        "200":
+          description: The policy that is now in force.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationPolicy"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/organizations:
+    get:
+      operationId: listOrganizations
+      tags: [organizations]
+      summary: List all organisations
+      description: >-
+        Every organisation of the installation, the oldest first. For operators.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of organisations.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createOrganization
+      tags: [organizations]
+      summary: Create an organisation
+      description: >-
+        The operator becomes its first admin. The ledger of the organisation starts with a new key and the default policy. The active organisation does not change. A slug that is in use gets
+        `409` `slug_taken`. For operators.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrganizationRequest"
+      responses:
+        "201":
+          description: The new organisation.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-quittance_session
+      description: "Set by `POST /api/v1/session`. In development the name is `quittance_session`."
+    apiKey:
+      type: http
+      scheme: bearer
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: "`csrfToken` of the current session."
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: "`nextCursor` of the previous page."
+      schema:
+        type: string
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AuditAction:
+      name: action
+      in: query
+      schema:
+        $ref: "#/components/schemas/AuditAction"
+    AuditActor:
+      name: actorUserId
+      in: query
+      description: Only events caused by this user.
+      schema:
+        type: string
+        format: uuid
+    AuditFrom:
+      name: from
+      in: query
+      description: Only events at or after this time.
+      schema:
+        type: string
+        format: date-time
+    AuditTo:
+      name: to
+      in: query
+      description: Only events before this time.
+      schema:
+        type: string
+        format: date-time
+    OptionalCsrfToken:
+      name: X-CSRF-Token
+      in: header
+      description: "`csrfToken` of the current session. Required with the session cookie."
+      schema:
+        type: string
+    Seq:
+      name: seq
+      in: path
+      required: true
+      description: Number of the entry in the ledger, from 1.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    CheckpointId:
+      name: checkpointId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LedgerKind:
+      name: kind
+      in: query
+      schema:
+        $ref: "#/components/schemas/LedgerKind"
+    LedgerFrom:
+      name: from
+      in: query
+      description: Only entries recorded at or after this time.
+      schema:
+        type: string
+        format: date-time
+    LedgerTo:
+      name: to
+      in: query
+      description: Only entries recorded before this time.
+      schema:
+        type: string
+        format: date-time
   headers:
+    Attachment:
+      description: Asks the browser to save the file.
+      required: true
+      schema:
+        type: string
+        pattern: "^attachment;"
+    SessionCookie:
+      description: Sets or removes the session cookie.
+      required: true
+      schema:
+        type: string
     RequestId:
       description: Identifies the request in the server log.
       required: true
@@ -153,6 +939,778 @@ components:
           type: boolean
           description: >-
             Whether the source had uncommitted changes. Absent if the build did not record it.
+    SetupStatus:
+      type: object
+      additionalProperties: false
+      required: [setupNeeded]
+      properties:
+        setupNeeded:
+          type: boolean
+    SetupRequest:
+      type: object
+      additionalProperties: false
+      required: [setupToken, organizationName, organizationSlug, email, displayName, password]
+      properties:
+        setupToken:
+          type: string
+          description: "The one-time token from the server log, or the value of `QUITTANCE_SETUP_TOKEN`."
+        organizationName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        organizationSlug:
+          type: string
+          pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        email:
+          type: string
+          maxLength: 254
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+    Organization:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        createdAt:
+          type: string
+          format: date-time
+    CreateOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required: [name, slug]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+    SignInRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 1
+    SwitchOrganizationRequest:
+      type: object
+      additionalProperties: false
+      required: [organizationId]
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          minLength: 1
+        newPassword:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+    Role:
+      type: string
+      enum: [admin, approver, analyst, viewer]
+    Permission:
+      type: string
+      enum:
+        - member.read
+        - member.manage
+        - member.add_existing
+        - api_key.read
+        - api_key.manage
+        - audit.read
+        - organization.list
+        - organization.create
+        - ledger.read
+        - ledger.issue_checkpoint
+        - ledger.rotate_key
+        - policy.read
+        - policy.manage
+        - action.approve
+        - case.accept_risk
+        - case.attest_closure
+    Membership:
+      type: object
+      description: An organisation and the role the person has in it.
+      additionalProperties: false
+      required: [id, slug, name, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Id of the organisation.
+        slug:
+          type: string
+          pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          $ref: "#/components/schemas/Role"
+    SessionUser:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, isOperator, mustChangePassword]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          maxLength: 254
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        isOperator:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+          description: If true, the person can do nothing until they have changed the password.
+    Session:
+      type: object
+      description: "`activeOrganization` is absent for an operator who belongs to no organisation."
+      additionalProperties: false
+      required: [user, organizations, permissions, csrfToken, expiresAt]
+      properties:
+        user:
+          $ref: "#/components/schemas/SessionUser"
+        activeOrganization:
+          $ref: "#/components/schemas/Membership"
+        organizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Membership"
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Permission"
+        csrfToken:
+          type: string
+          minLength: 43
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the session ends even if it is in use. It ends earlier if it is not used.
+    Member:
+      type: object
+      additionalProperties: false
+      required: [userId, email, displayName, role, createdAt, activeApiKeys]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          maxLength: 254
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          $ref: "#/components/schemas/Role"
+        createdAt:
+          type: string
+          format: date-time
+        disabledAt:
+          type: string
+          format: date-time
+          description: Absent for an active member.
+        activeApiKeys:
+          type: integer
+          minimum: 0
+          description: >-
+            How many API keys of this organisation that the member created are active. They keep working when the
+            member is disabled or gets another role.
+    CreateMemberRequest:
+      type: object
+      description: "Give both `displayName` and `temporaryPassword` for a new user, or neither for an existing one."
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        role:
+          $ref: "#/components/schemas/Role"
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        temporaryPassword:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+        confirmAccount:
+          type: boolean
+          description: >-
+            Only for an existing account: the operator has checked that it belongs to this person.
+    UpdateMemberRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+        disabled:
+          type: boolean
+    ApiKey:
+      type: object
+      additionalProperties: false
+      required: [id, name, prefix, role, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        prefix:
+          type: string
+          description: The start of the secret, to recognise the key by.
+        role:
+          $ref: "#/components/schemas/Role"
+        createdBy:
+          $ref: "#/components/schemas/UserReference"
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: Accurate to about a minute. Absent if the key has never been used.
+        revokedAt:
+          type: string
+          format: date-time
+          description: Absent for an active key.
+    UserReference:
+      type: object
+      additionalProperties: false
+      required: [userId, email]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          maxLength: 254
+    CreateApiKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [name, role]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        role:
+          $ref: "#/components/schemas/Role"
+    CreatedApiKey:
+      type: object
+      additionalProperties: false
+      required: [apiKey, secret]
+      properties:
+        apiKey:
+          $ref: "#/components/schemas/ApiKey"
+        secret:
+          type: string
+          pattern: "^qtn_[A-Za-z0-9_-]{43}$"
+          description: Shown only now.
+    AuditAction:
+      type: string
+      enum:
+        - setup.completed
+        - setup.refused
+        - session.signed_in
+        - session.sign_in_failed
+        - session.signed_out
+        - session.revoked
+        - session.organization_switched
+        - user.password_changed
+        - user.password_change_failed
+        - user.password_reset
+        - member.created
+        - member.role_changed
+        - member.disabled
+        - member.enabled
+        - api_key.created
+        - api_key.revoked
+        - organization.created
+        - ledger.key_rotated
+        - ledger.checkpoint_issued
+        - policy.changed
+    AuditEvent:
+      type: object
+      description: "`actor` is absent when nobody was signed in, as in a failed sign-in."
+      additionalProperties: false
+      required: [id, occurredAt, action, details]
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        actor:
+          $ref: "#/components/schemas/UserReference"
+        target:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type:
+              type: string
+              enum: [user, api_key, organization]
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+              description: Present for a user.
+        details:
+          type: object
+          additionalProperties:
+            type: string
+        clientIp:
+          type: string
+        requestId:
+          type: string
+          description: The same id as in the server log.
+    MemberList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Member"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    ApiKeyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiKey"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    AuditEventList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    OrganizationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Organization"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    LedgerKind:
+      type: string
+      enum: [key-event, policy-event, ownership-proof, case-event, action-event]
+    Sha256:
+      type: string
+      pattern: "^[0-9a-f]{64}$"
+    KeyFingerprint:
+      type: string
+      description: SHA-256 of the raw public key.
+      pattern: "^ed25519:[0-9a-f]{64}$"
+    LedgerActor:
+      type: object
+      description: Who caused the entry, as the server recorded and signed it.
+      additionalProperties: false
+      required: [type, id, authMethod]
+      properties:
+        type:
+          type: string
+          enum: [system, user, api_key, vantage]
+        id:
+          type: string
+          minLength: 1
+          description: Id of the user, API key or vantage point, or `system`.
+        authMethod:
+          type: string
+          enum: [session, api_key, none]
+    LedgerEntry:
+      type: object
+      additionalProperties: false
+      required: [seq, kind, event, summary, recordedAt, actor, entryHash]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        kind:
+          $ref: "#/components/schemas/LedgerKind"
+        event:
+          type: string
+          minLength: 1
+          description: What happened, as a code of the evidence specification, for example `genesis`.
+        summary:
+          type: string
+          minLength: 1
+          description: The same for people, in English.
+        recordedAt:
+          type: string
+          format: date-time
+          description: Never earlier than the time of the previous entry, also if the clock of the server is.
+        actor:
+          $ref: "#/components/schemas/LedgerActor"
+        entryHash:
+          $ref: "#/components/schemas/Sha256"
+    LedgerEntryDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [seq, kind, event, summary, recordedAt, actor, entryHash, prevEntryHash, envelopeDigest, envelope, statement, signingKey]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        kind:
+          $ref: "#/components/schemas/LedgerKind"
+        event:
+          type: string
+          minLength: 1
+          description: What happened, as a code of the evidence specification, for example `genesis`.
+        summary:
+          type: string
+          minLength: 1
+          description: The same for people, in English.
+        recordedAt:
+          type: string
+          format: date-time
+          description: Never earlier than the time of the previous entry, also if the clock of the server is.
+        actor:
+          $ref: "#/components/schemas/LedgerActor"
+        entryHash:
+          $ref: "#/components/schemas/Sha256"
+        prevEntryHash:
+          $ref: "#/components/schemas/Sha256"
+        envelopeDigest:
+          $ref: "#/components/schemas/Sha256"
+        envelope:
+          type: string
+          contentEncoding: base64
+          minLength: 1
+          description: The exact bytes of the signed DSSE envelope.
+        statement:
+          type: object
+          description: The in-toto Statement in the envelope.
+        signingKey:
+          $ref: "#/components/schemas/LedgerKey"
+    LedgerKey:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, publicKey, activeFromSeq, createdAt]
+      properties:
+        fingerprint:
+          $ref: "#/components/schemas/KeyFingerprint"
+        publicKey:
+          type: string
+          contentEncoding: base64
+          minLength: 44
+          maxLength: 44
+        activeFromSeq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The first entry that the key signs.
+        retiredAtSeq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            The last entry that the key signs, which names its successor. Absent for the current key.
+        createdAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+          description: Absent for the current key.
+    RotateLedgerKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [currentFingerprint]
+      properties:
+        currentFingerprint:
+          type: string
+          description: "Fingerprint of the key to replace, with or without `ed25519:`."
+          pattern: "^(ed25519:)?[0-9a-f]{64}$"
+    LedgerCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [id, seq, headHash, issuedAt, signingKey]
+      properties:
+        id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Number of the last entry of the ledger.
+        headHash:
+          $ref: "#/components/schemas/Sha256"
+        issuedAt:
+          type: string
+          format: date-time
+        signingKey:
+          $ref: "#/components/schemas/KeyFingerprint"
+    Envelope:
+      type: object
+      description: A DSSE envelope.
+      required: [payloadType, payload, signatures]
+      properties:
+        payloadType:
+          type: string
+          const: application/vnd.in-toto+json
+        payload:
+          type: string
+          contentEncoding: base64
+        signatures:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sig]
+            properties:
+              keyid:
+                type: string
+              sig:
+                type: string
+                contentEncoding: base64
+    Policy:
+      type: object
+      description: The part of the policy that is recorded on the ledger.
+      additionalProperties: false
+      required:
+        - quorumM
+        - quorumN
+        - closureK
+        - closureMinIntervalSeconds
+        - verificationWindowSeconds
+        - recheckIntervalSeconds
+        - proofValiditySeconds
+        - fourEyes
+        - slaDays
+      properties:
+        quorumM:
+          type: integer
+          minimum: 1
+          maximum: 25
+          description: >-
+            How many vantage points must agree. At most `quorumN` and more than half of it, so that two contradicting
+            verdicts are impossible. It is never lowered when vantage points are missing.
+        quorumN:
+          type: integer
+          minimum: 1
+          maximum: 25
+          description: >-
+            How many vantage points take part in a run at most. With 1, a single vantage point decides.
+        closureK:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Clean runs needed to close a case as verified.
+        closureMinIntervalSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 2592000
+          description: The clean runs must span at least this time. Shorter than `verificationWindowSeconds`.
+        verificationWindowSeconds:
+          type: integer
+          format: int64
+          minimum: 3600
+          maximum: 31536000
+          description: >-
+            After this time without a verified closure the case returns to `confirmed`. Longer than
+            `closureMinIntervalSeconds`, and longer than `closureK` - 1 times `quotas.minCheckSpacingSeconds`, or no fix
+            could ever be verified.
+        recheckIntervalSeconds:
+          type: integer
+          format: int64
+          minimum: 3600
+          maximum: 7776000
+          description: Time between two re-checks of a closed case.
+        proofValiditySeconds:
+          type: integer
+          format: int64
+          minimum: 172800
+          maximum: 7776000
+          description: How long a proof that the organisation controls a domain is valid without a renewal.
+        fourEyes:
+          type: boolean
+          description: Whether an approval must come from another person than the proposal.
+        slaDays:
+          type: object
+          description: Days to close a confirmed case, by severity.
+          additionalProperties: false
+          required: [critical, high, medium, low]
+          properties:
+            critical:
+              type: integer
+              minimum: 1
+              maximum: 3650
+            high:
+              type: integer
+              minimum: 1
+              maximum: 3650
+            medium:
+              type: integer
+              minimum: 1
+              maximum: 3650
+            low:
+              type: integer
+              minimum: 1
+              maximum: 3650
+    PolicyQuotas:
+      type: object
+      description: >-
+        Bounds on what the organisation can make the installation do. Changes are in the audit log; they are not part of
+        the evidence.
+      additionalProperties: false
+      required: [maxHostnames, maxOpenCases, maxPendingRuns, maxRunsPerHour, minCheckSpacingSeconds]
+      properties:
+        maxHostnames:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        maxOpenCases:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        maxPendingRuns:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        maxRunsPerHour:
+          type: integer
+          minimum: 1
+          maximum: 6000
+        minCheckSpacingSeconds:
+          type: integer
+          minimum: 10
+          maximum: 86400
+          description: Least time between two checks of the same hostname.
+    OrganizationPolicy:
+      type: object
+      additionalProperties: false
+      required: [version, changedAt, policy, quotas, runningWork]
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Number of the ledger entry that put the policy in force.
+        changedAt:
+          type: string
+          format: date-time
+        policy:
+          $ref: "#/components/schemas/Policy"
+        quotas:
+          $ref: "#/components/schemas/PolicyQuotas"
+        runningWork:
+          type: array
+          minItems: 1
+          description: What a change applies to, and what keeps the settings that it began with. In English.
+          items:
+            type: string
+    ChangePolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [version, policy, quotas]
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "`version` of the policy that the change is based on."
+        policy:
+          $ref: "#/components/schemas/Policy"
+        quotas:
+          $ref: "#/components/schemas/PolicyQuotas"
+    LedgerEntryList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntry"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    LedgerKeyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerKey"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
     Problem:
       type: object
       description: RFC 9457 problem document.
@@ -176,3 +1734,16 @@ components:
           type: string
         requestId:
           type: string
+        errors:
+          type: array
+          description: "What is wrong with the request, when the code is `validation_failed`."
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, message]
+            properties:
+              field:
+                type: string
+                description: Member of the body or query parameter.
+              message:
+                type: string

@@ -4,11 +4,18 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/Mohith-c7/quittance/internal/secrets"
 )
 
 // Names of the environment variables. `.env.example` documents each of them.
@@ -19,12 +26,33 @@ const (
 	MigrateDatabaseURLVar = "QUITTANCE_MIGRATE_DATABASE_URL"
 	LogLevelVar           = "QUITTANCE_LOG_LEVEL"
 
+	SessionIdleTimeoutVar     = "QUITTANCE_SESSION_IDLE_TIMEOUT"
+	SessionAbsoluteTimeoutVar = "QUITTANCE_SESSION_ABSOLUTE_TIMEOUT"
+	TrustedProxiesVar         = "QUITTANCE_TRUSTED_PROXIES"
+	SetupTokenVar             = "QUITTANCE_SETUP_TOKEN"
+
+	MasterKeyVar     = "QUITTANCE_MASTER_KEY"
+	MasterKeyFileVar = "QUITTANCE_MASTER_KEY_FILE"
+
 	DNSResolversVar          = "QUITTANCE_DNS_RESOLVERS"
 	VantageControlAddrVar    = "QUITTANCE_VANTAGE_CONTROL_ADDR"
 	ConnectorAllowedCIDRsVar = "QUITTANCE_CONNECTOR_ALLOWED_CIDRS"
 )
 
-const defaultListenAddr = "127.0.0.1:8080"
+const (
+	defaultListenAddr             = "127.0.0.1:8080"
+	defaultSessionIdleTimeout     = 30 * time.Minute
+	defaultSessionAbsoluteTimeout = 12 * time.Hour
+
+	minSessionTimeout         = time.Minute
+	maxSessionAbsoluteTimeout = 30 * 24 * time.Hour
+
+	// A generated token has 43 characters.
+	minSetupTokenLength = 32
+
+	// The key has 44 characters. The rest is room for white space.
+	maxMasterKeyFileBytes = 1024
+)
 
 // Environment is the kind of deployment.
 type Environment string
@@ -60,6 +88,26 @@ type Server struct {
 	ListenAddr string
 	// DatabaseURL connects as the unprivileged runtime role.
 	DatabaseURL Secret
+	// MasterKey protects the private keys in the database.
+	MasterKey *secrets.MasterKey
+	Access
+}
+
+// Host is the configuration of the commands that an operator runs on the host, against the database of the server.
+// They read the same variables as the server, but only these, and work without the master key.
+type Host struct {
+	Common
+	DatabaseURL Secret
+}
+
+// Access is the configuration of sign-in and set-up.
+type Access struct {
+	SessionIdleTimeout     time.Duration
+	SessionAbsoluteTimeout time.Duration
+	// TrustedProxies are the peers whose X-Forwarded-For header is believed.
+	TrustedProxies []netip.Prefix
+	// SetupToken is empty unless the operator chose one; the server then generates it.
+	SetupToken Secret
 }
 
 // Migrate is the configuration of `quittance migrate`.
@@ -77,10 +125,139 @@ func LoadServer(getenv Getenv) (Server, error) {
 	common, commonErr := LoadCommon(getenv)
 	addr, addrErr := LoadListenAddr(getenv)
 	dbURL, dbErr := databaseURL(getenv, DatabaseURLVar)
-	if err := errors.Join(commonErr, addrErr, dbErr); err != nil {
+	masterKey, keyErr := loadMasterKey(getenv)
+	access, accessErr := LoadAccess(getenv)
+	if err := errors.Join(commonErr, addrErr, dbErr, keyErr, accessErr); err != nil {
 		return Server{}, err
 	}
-	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL}, nil
+	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL, MasterKey: masterKey, Access: access}, nil
+}
+
+// LoadHost reads the configuration of a command on the host.
+func LoadHost(getenv Getenv) (Host, error) {
+	common, commonErr := LoadCommon(getenv)
+	dbURL, dbErr := databaseURL(getenv, DatabaseURLVar)
+	if err := errors.Join(commonErr, dbErr); err != nil {
+		return Host{}, err
+	}
+	return Host{Common: common, DatabaseURL: dbURL}, nil
+}
+
+// loadMasterKey accepts exactly one of the two variables: with both set, one could be an old key, and which one counts
+// would be a guess. No error contains the value of either: whoever mixes up the two names puts the key into the variable for
+// the file.
+func loadMasterKey(getenv Getenv) (*secrets.MasterKey, error) {
+	value, file := getenv(MasterKeyVar), getenv(MasterKeyFileVar)
+	name := MasterKeyVar
+	switch {
+	case value == "" && file == "":
+		return nil, fmt.Errorf("%s or %s is required; .env.example says how to generate a key", MasterKeyVar, MasterKeyFileVar)
+	case value != "" && file != "":
+		return nil, fmt.Errorf("only one of %s and %s may be set", MasterKeyVar, MasterKeyFileVar)
+	case file != "":
+		name = MasterKeyFileVar
+		b, err := readMasterKeyFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("%s: cannot use the file that it names (value not shown): %w", MasterKeyFileVar, err)
+		}
+		value = string(b)
+	}
+	key, err := secrets.ParseMasterKey(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; it must be 32 random bytes in base64 (value not shown)", name, err)
+	}
+	return key, nil
+}
+
+// readMasterKeyFile returns errors without the name of the file.
+func readMasterKeyFile(name string) ([]byte, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, withoutPath(err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxMasterKeyFileBytes+1))
+	if err != nil {
+		return nil, withoutPath(err)
+	}
+	if len(b) > maxMasterKeyFileBytes {
+		return nil, errors.New("it is too large to be a key")
+	}
+	return b, nil
+}
+
+func withoutPath(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err
+	}
+	return err
+}
+
+// LoadAccess reads the settings of sign-in and set-up.
+func LoadAccess(getenv Getenv) (Access, error) {
+	idle, idleErr := duration(getenv, SessionIdleTimeoutVar, defaultSessionIdleTimeout)
+	absolute, absoluteErr := duration(getenv, SessionAbsoluteTimeoutVar, defaultSessionAbsoluteTimeout)
+	errs := []error{idleErr, absoluteErr}
+	if idleErr == nil && absoluteErr == nil {
+		switch {
+		case absolute > maxSessionAbsoluteTimeout:
+			errs = append(errs, fmt.Errorf("%s must not exceed %v", SessionAbsoluteTimeoutVar, maxSessionAbsoluteTimeout))
+		case idle > absolute:
+			errs = append(errs, fmt.Errorf("%s must not exceed %s", SessionIdleTimeoutVar, SessionAbsoluteTimeoutVar))
+		}
+	}
+	proxies, err := trustedProxies(getenv(TrustedProxiesVar))
+	errs = append(errs, err)
+	token := getenv(SetupTokenVar)
+	if token != "" && len(token) < minSetupTokenLength {
+		errs = append(errs, fmt.Errorf("%s must have at least %d characters (value not shown)", SetupTokenVar, minSetupTokenLength))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return Access{}, err
+	}
+	return Access{
+		SessionIdleTimeout: idle, SessionAbsoluteTimeout: absolute, TrustedProxies: proxies, SetupToken: Secret(token),
+	}, nil
+}
+
+func duration(getenv Getenv, name string, fallback time.Duration) (time.Duration, error) {
+	v := getenv(name)
+	if v == "" {
+		return fallback, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < minSessionTimeout {
+		return 0, fmt.Errorf("%s must be a duration of at least %v such as 30m or 12h, got %q", name, minSessionTimeout, v)
+	}
+	return d, nil
+}
+
+// trustedProxies reads a comma-separated list of CIDR ranges and single addresses.
+func trustedProxies(list string) ([]netip.Prefix, error) {
+	if list == "" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for item := range strings.SplitSeq(list, ",") {
+		item = strings.TrimSpace(item)
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			a, addrErr := netip.ParseAddr(item)
+			if addrErr != nil || a.Zone() != "" {
+				return nil, fmt.Errorf("%s must be a comma-separated list of CIDR ranges, got %q", TrustedProxiesVar, item)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		// Addresses are compared in their IPv4 form, which a range written as ::ffff:10.0.0.0/104 never matches.
+		if p.Addr().Is4In6() {
+			return nil, fmt.Errorf("%s: write %q as an IPv4 range", TrustedProxiesVar, item)
+		}
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("%s must not contain %q: every client could then choose its own address", TrustedProxiesVar, item)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // LoadMigrate reads the configuration of the migration command.

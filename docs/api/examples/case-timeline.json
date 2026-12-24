@@ -1,0 +1,242 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listCaseTimeline",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "entry": 2101,
+        "event": "verification_run",
+        "at": "2026-12-23T21:00:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "ec0c48c7b9c96e93a02d8ef859592d5e176ed54ad11e696f26553d47a3ca87ba",
+        "run": {
+          "id": "019b4bf9-8c40-7eb2-8f01-a5bdc4d41b9e",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "inconclusive",
+          "reason": "insufficient_results",
+          "outcomes": {
+            "exposed": 0,
+            "not_exposed": 1,
+            "inconclusive": 2
+          },
+          "cleanStreak": 2
+        }
+      },
+      {
+        "entry": 2063,
+        "event": "verification_run",
+        "at": "2026-12-23T09:00:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "6e7fc15dc392f77132354f1047fef8ef9c8289dc2fab5f4952df030f27848716",
+        "run": {
+          "id": "019b420c-c071-7399-84fe-f713c29118d0",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "not_exposed",
+          "reason": "quorum",
+          "outcomes": {
+            "exposed": 0,
+            "not_exposed": 2,
+            "inconclusive": 1
+          },
+          "cleanStreak": 2
+        }
+      },
+      {
+        "entry": 1994,
+        "event": "verification_run",
+        "at": "2026-12-22T09:00:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "50b7f4618c0cef68112b096739cb73a0f5dcee1676fc0d04023c5df44a59c99c",
+        "run": {
+          "id": "019b469b-626e-7dfd-8c1f-054aa81513c2",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "not_exposed",
+          "reason": "quorum",
+          "outcomes": {
+            "exposed": 0,
+            "not_exposed": 3,
+            "inconclusive": 0
+          },
+          "cleanStreak": 1
+        }
+      },
+      {
+        "entry": 1990,
+        "event": "fix_claimed",
+        "at": "2026-12-22T08:30:20Z",
+        "actor": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "entryHash": "8d0a8ff770eefc68ff3cb269e666079554f276ed079e76cdbe5f4e802dd89ac3",
+        "from": "confirmed",
+        "to": "verifying",
+        "rule": {
+          "m": 2,
+          "n": 3,
+          "k": 3,
+          "minIntervalSeconds": 172800,
+          "windowSeconds": 604800
+        }
+      },
+      {
+        "entry": 1866,
+        "event": "state_changed",
+        "at": "2026-12-18T14:05:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "c1f242f5eacb71ffdbe41ff056e6fe963aa596ebb66b277648a6f26f161b7dca",
+        "from": "verifying",
+        "to": "confirmed",
+        "reason": "still_exposed"
+      },
+      {
+        "entry": 1865,
+        "event": "verification_run",
+        "at": "2026-12-18T14:05:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "a8e9bcd8651d5121f032f0d80145f52f8d490dcbb90a43d1848b7aed1f261bff",
+        "run": {
+          "id": "019b45a2-da0a-76b9-8f36-c21585953f58",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "exposed",
+          "reason": "quorum",
+          "outcomes": {
+            "exposed": 3,
+            "not_exposed": 0,
+            "inconclusive": 0
+          },
+          "cleanStreak": 0
+        }
+      },
+      {
+        "entry": 1861,
+        "event": "fix_claimed",
+        "at": "2026-12-18T13:05:41Z",
+        "actor": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "entryHash": "d8455b8cff43cd22a294d424c97baa573a1ded0808da8e1cf659c1ea3467daae",
+        "from": "remediating",
+        "to": "verifying",
+        "rule": {
+          "m": 2,
+          "n": 3,
+          "k": 3,
+          "minIntervalSeconds": 172800,
+          "windowSeconds": 604800
+        }
+      },
+      {
+        "entry": 1852,
+        "event": "state_changed",
+        "at": "2026-12-18T11:40:02Z",
+        "actor": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "entryHash": "385a0715eff51b3934a8b00175d1f690da9dfe8b9e2e9822b82dc298cab4e3ea",
+        "from": "confirmed",
+        "to": "remediating",
+        "reason": "work_started"
+      },
+      {
+        "entry": 1846,
+        "event": "reproduction_verdict",
+        "at": "2026-12-18T09:31:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "f2bc7a6394593fb2efb8202b6674e634938b04cb5bc4f0a4bc9a5a764988655f",
+        "from": "new",
+        "to": "confirmed",
+        "run": {
+          "id": "019b4d8a-d2ca-71ae-8518-d890767f84ba",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "exposed",
+          "reason": "quorum",
+          "outcomes": {
+            "exposed": 2,
+            "not_exposed": 1,
+            "inconclusive": 0
+          }
+        }
+      },
+      {
+        "entry": 1844,
+        "event": "reproduction_verdict",
+        "at": "2026-12-18T09:14:12Z",
+        "actor": {
+          "type": "system",
+          "id": "system"
+        },
+        "entryHash": "b4a0feb7461c781259a3ae8ab8de82f8dd3f50bc7c143ce46794fa0c51ab7813",
+        "from": "new",
+        "to": "new",
+        "run": {
+          "id": "019b4c39-44fb-7086-8095-ce1ab9448d2c",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "verdict": "inconclusive",
+          "reason": "split",
+          "outcomes": {
+            "exposed": 1,
+            "not_exposed": 0,
+            "inconclusive": 2
+          }
+        }
+      },
+      {
+        "entry": 1841,
+        "event": "created",
+        "at": "2026-12-18T09:12:04Z",
+        "actor": {
+          "type": "user",
+          "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+          "name": "Asha Rao"
+        },
+        "entryHash": "bd1bd1d2724ec198f898ef816f407dee0fe6f7994c416c8c0d19dd34c4e91cdf",
+        "to": "new",
+        "source": "nuclei",
+        "severity": "high"
+      }
+    ]
+  }
+}

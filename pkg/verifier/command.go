@@ -124,22 +124,18 @@ func Command(args []string, stdout, stderr io.Writer) int {
 
 // readTrustedKey accepts a fingerprint, with or without its prefix, or the name of a file that contains one.
 func readTrustedKey(value string) (evidence.Digest, error) {
-	if key, err := parseFingerprint(value); err == nil {
+	if key, err := evidence.ParseFingerprint(value); err == nil {
 		return key, nil
 	}
 	raw, err := readFile(value, maxKeyFileBytes)
 	if err != nil {
 		return evidence.Digest{}, fmt.Errorf("neither a fingerprint nor a readable file: %w", err)
 	}
-	key, err := parseFingerprint(strings.TrimSpace(string(raw)))
+	key, err := evidence.ParseFingerprint(strings.TrimSpace(string(raw)))
 	if err != nil {
 		return key, fmt.Errorf("%s does not contain just a key fingerprint: %w", value, err)
 	}
 	return key, nil
-}
-
-func parseFingerprint(s string) (evidence.Digest, error) {
-	return evidence.ParseDigest(strings.TrimPrefix(s, "ed25519:"))
 }
 
 func readFile(name string, limit int64) ([]byte, error) {

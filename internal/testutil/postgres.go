@@ -2,8 +2,10 @@
 package testutil
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -249,4 +251,21 @@ func withConn(ctx context.Context, url string, fn func(*pgx.Conn) error) error {
 	return errors.Join(fn(conn), conn.Close(ctx))
 }
 
+// MasterKey returns a master key for tests in the form of QUITTANCE_MASTER_KEY. Another fill gives another key.
+func MasterKey(fill byte) string {
+	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{fill}, 32))
+}
+
 func randomName() string { return strings.ToLower(rand.Text()[:12]) }
+
+// QueryAdmin runs a query that returns one text value as the superuser, to whom row-level security does
+// not apply. Tests use it to see what is really stored.
+func (db *DB) QueryAdmin(t testing.TB, sql string, args ...any) (s string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), operationTimeout)
+	defer cancel()
+	if err := withConn(ctx, db.AdminURL, func(c *pgx.Conn) error { return c.QueryRow(ctx, sql, args...).Scan(&s) }); err != nil {
+		t.Fatalf("query %q: %v", sql, err)
+	}
+	return s
+}

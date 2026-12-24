@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -19,7 +20,15 @@ import (
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
-func TestMain(m *testing.M) { testutil.Main(m) }
+// asCommandVar makes the test binary behave as the quittance command, for scripts that run it.
+const asCommandVar = "QUITTANCE_TEST_AS_COMMAND"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(asCommandVar) != "" {
+		main()
+	}
+	testutil.Main(m)
+}
 
 // syncBuffer is a log destination that can be read while the server writes to it.
 type syncBuffer struct {
@@ -48,8 +57,16 @@ type runningServer struct {
 // startServer runs the real `server` command on a random port.
 func startServer(t *testing.T, databaseURL string) *runningServer {
 	t.Helper()
+	return startServerWith(t, map[string]string{config.DatabaseURLVar: databaseURL, config.MasterKeyVar: testutil.MasterKey('m')})
+}
+
+func startServerWith(t *testing.T, env map[string]string) *runningServer {
+	t.Helper()
 	getenv := func(name string) string {
-		return map[string]string{config.DatabaseURLVar: databaseURL, config.ListenAddrVar: "127.0.0.1:0"}[name]
+		if name == config.ListenAddrVar {
+			return "127.0.0.1:0"
+		}
+		return env[name]
 	}
 	return startCommand(t, 30*time.Second, func(ctx context.Context, stdout io.Writer) error {
 		return serverCommand(ctx, getenv, stdout)
@@ -244,6 +261,9 @@ func TestRunCommandLine(t *testing.T) {
 		{[]string{"nope"}, exitUsage, "", "Usage:"},
 		{[]string{"version", "extra"}, exitUsage, "", "Usage:"},
 		{[]string{"server"}, exitFailure, "", config.DatabaseURLVar + " is required"},
+		{[]string{"server"}, exitFailure, "", config.MasterKeyVar + " or " + config.MasterKeyFileVar + " is required"},
+		{[]string{"key"}, exitUsage, "", "key <organisation>"},
+		{[]string{"key", "first"}, exitFailure, "", config.DatabaseURLVar + " is required"},
 		{[]string{"verify"}, exitUsage, "", "Usage: quittance verify"},
 		{[]string{"verify", goldenPack, "--trusted-key", goldenKey}, 0, "VERIFIED\n", ""},
 		{[]string{"verify", goldenPack, "--trusted-key", strings.Repeat("0", 64)}, exitFailure, "VERIFICATION FAILED", ""},

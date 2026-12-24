@@ -1,7 +1,7 @@
 # Dependencies
 
-Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0. Prefer the standard library. Add a
-row here in the same change that adds a module. Every licence below was read from the licence file of the
+Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD or MPL-2.0. Prefer the standard library. Add
+a row here in the same change that adds a module. Every licence below was read from the licence file of the
 exact module version on 2026-12-24.
 
 Toolchain: Go 1.27.5. UUIDs come from the standard library package `uuid`.
@@ -16,8 +16,10 @@ As listed by `go version -m` for a binary built without tags.
 | `github.com/jackc/pgpassfile` | v1.0.0 | MIT | Needed by pgx |
 | `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT | Needed by pgx |
 | `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Needed by pgx (pool) |
+| `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Password hashing (`argon2`) |
 | `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Needed by puddle |
-| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Needed by pgx and by `golang.org/x/net/idna` |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto (CPU features), miekg/dns and x/net |
+| `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Needed by pgx and by `golang.org/x/net/idna` |
 
 Used by the check recipes; linked as soon as a subcommand runs them:
 
@@ -25,8 +27,7 @@ Used by the check recipes; linked as soon as a subcommand runs them:
 |---|---|---|---|
 | `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
 | `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
-| `golang.org/x/net` | v0.63.0 | BSD-3-Clause | Packages `idna` (host names to A-labels, in `internal/recipes/netguard`) and `publicsuffix` (Public Suffix List, in `internal/recipes`); also needed by miekg/dns on Linux |
-| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Needed by miekg/dns and x/net except on Windows |
+| `golang.org/x/net` | v0.65.0 | BSD-3-Clause | Packages `idna` (host names to A-labels, in `internal/recipes/netguard`) and `publicsuffix` (Public Suffix List, in `internal/recipes`); also needed by miekg/dns on Linux |
 
 ## Tests and the `dev` build only
 
@@ -41,8 +42,8 @@ Used by the check recipes; linked as soon as a subcommand runs them:
 | `github.com/secure-systems-lab/go-securesystemslib` | v0.11.1 | MIT | Interoperability test: verifies our DSSE envelopes |
 | `github.com/in-toto/attestation` | v1.2.0 | Apache-2.0 | Interoperability test: reads and validates our Statements |
 | `google.golang.org/protobuf` | v1.36.11 | BSD-3-Clause | Decodes Statements in that test; needed by in-toto/attestation |
-| `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | Needed by go-securesystemslib |
-| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Needed by x/crypto |
+| `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Needed by go-securesystemslib |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto |
 
 `internal/architecture_test.go` fails if shipped code imports the embedded PostgreSQL. DSSE, the in-toto
 Statement, Ed25519, AES-256-GCM and strict JSON decoding (`encoding/json/v2`) use only the standard library.
@@ -61,7 +62,26 @@ and `web/pnpm-lock.yaml` pins everything they need. Licences were read with `pnp
 | `@tanstack/query-core` | 5.108.9 | MIT | Needed by react-query |
 | `openapi-fetch` | 0.17.0 | MIT | Typed API client over the types generated from `openapi.yaml` |
 | `openapi-typescript-helpers` | 0.1.0 | MIT | Needed by openapi-fetch (types only) |
+| `react-router` | 8.5.5 | MIT | Pages and their addresses |
+| `cookie-es` | 3.1.1 | MIT | Needed by react-router |
+| `@remix-run/route-pattern` | 0.22.1 | MIT | Needed by react-router |
+| `@radix-ui/react-dialog` | 1.3.6 | MIT | Dialogs: focus, Escape, hiding the page from screen readers |
+| `@radix-ui/react-dropdown-menu` | 2.3.1 | MIT | Menus: focus, arrow keys, position |
 | `tailwindcss` | 4.3.5 | MIT | Build tool; its base styles are part of the generated CSS |
+
+The two Radix packages need these. All are MIT except `tslib`, which is 0BSD (ISC without its only
+condition; ADR 0004 section 12).
+
+| Packages | Versions |
+|---|---|
+| `@radix-ui/react-arrow`, `-collection`, `-compose-refs`, `-context`, `-direction` | 1.1.21, 1.2.4, 1.1.7, 1.3.2, 1.2.2 |
+| `@radix-ui/react-dismissable-layer`, `-focus-guards`, `-focus-scope`, `-id`, `-menu` | 1.2.5, 1.2.2, 1.3.5, 1.1.7, 2.3.1 |
+| `@radix-ui/react-popper`, `-portal`, `-presence`, `-primitive`, `-roving-focus`, `-slot` | 1.5.1, 1.3.1, 1.1.15, 2.2.4, 1.2.6, 1.5.4 |
+| `@radix-ui/react-use-callback-ref`, `-use-controllable-state`, `-use-effect-event` | 1.1.7, 1.3.4, 0.0.7 |
+| `@radix-ui/react-use-is-hydrated`, `-use-layout-effect`, `-use-size`, `@radix-ui/utils` | 0.1.5, 1.1.6, 1.1.8, 0.0.6 |
+| `@floating-ui/core`, `dom`, `react-dom`, `utils` | 1.8.1, 1.8.1, 2.1.10, 0.2.13 |
+| `react-remove-scroll`, `react-remove-scroll-bar`, `react-style-singleton`, `get-nonce` | 2.7.2, 2.3.9, 2.2.3, 1.0.1 |
+| `use-callback-ref`, `use-sidecar`, `detect-node-es`, `tslib` | 1.3.3, 1.1.3, 1.1.0, 2.9.1 |
 
 ## Web build and test tools
 
@@ -74,7 +94,12 @@ Not part of the bundle.
 | `openapi-typescript` | 7.13.0 | MIT |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks` | 10.17.0, 10.0.1, 8.77.0, 7.1.1 | MIT |
 | `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom` | 5.1.2, 31.3.0, 16.3.3, 10.4.2 | MIT |
-| `@types/react`, `@types/react-dom` | 19.3.4, 19.3.0 | MIT |
+| `@testing-library/user-event` | 14.6.15 | MIT |
+| `@playwright/test` (with `playwright`, `playwright-core`) | 1.66.1 | Apache-2.0 |
+| `@axe-core/playwright`, `axe-core` | 4.14.1, 4.14.1 | MPL-2.0 |
+| `@types/react`, `@types/react-dom`, `@types/node` | 19.3.4, 19.3.0, 22.20.8 | MIT |
+
+Playwright downloads its build of Chromium into `PLAYWRIGHT_BROWSERS_PATH`. It is not part of any release.
 
 CI also runs `github.com/zricethezav/gitleaks/v8` v8.30.1 (MIT) with `go run`; it is not in `go.mod`.
 
@@ -119,6 +144,9 @@ product.
   typescript-eslint 8.77.0 only versions below 6.1.
 - **openapi-fetch** is the companion of openapi-typescript: it derives request and response types from the
   generated file, so no hand-written client can drift from the contract.
+- **Radix without its overlay and modal menus.** Both lock scrolling with `react-remove-scroll`, which adds a
+  `<style>` element. The Content-Security-Policy blocks that, and stays as it is. `web/src/ui` draws its own overlay and
+  locks scrolling with a rule in the stylesheet. The end-to-end journey fails on any violation of the policy.
 - **`ignore ./web/node_modules` in `go.mod`.** An npm package (`flatted`, needed by ESLint) contains Go code
   that `./...` would otherwise build and vet.
 

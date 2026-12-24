@@ -1,0 +1,13 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "uploadNuclei",
+  "status": 413,
+  "body": {
+    "type": "about:blank",
+    "title": "Content Too Large",
+    "status": 413,
+    "code": "too_many_lines",
+    "detail": "The file has more than 20,000 lines. Nothing was stored.",
+    "requestId": "req-5650f4e1dd10"
+  }
+}

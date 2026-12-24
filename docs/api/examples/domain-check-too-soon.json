@@ -1,0 +1,13 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "checkDomain",
+  "status": 429,
+  "body": {
+    "type": "about:blank",
+    "title": "Too Many Requests",
+    "status": 429,
+    "code": "check_spacing",
+    "detail": "This domain was checked less than a minute ago.",
+    "requestId": "req-dd637645154b"
+  }
+}
