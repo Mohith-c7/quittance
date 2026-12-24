@@ -1,0 +1,178 @@
+openapi: 3.1.0
+info:
+  title: Quittance API
+  version: 0.1.0
+  description: |
+    JSON over HTTP. Every error under `/api/v1` is an RFC 9457 problem document whose `code` is stable.
+    Unknown paths return `404` with code `not_found`. A known path with an unsupported method returns
+    `405` with code `method_not_allowed` and an `Allow` header. A request body over the size limit returns
+    `413` with code `body_too_large`. Every response carries `X-Request-ID`.
+servers:
+  - url: /
+tags:
+  - name: system
+    description: Health and build information
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [system]
+      summary: Liveness
+      description: Reports that the process is running. It does not check the database.
+      security: []
+      responses:
+        "200":
+          description: The process is running.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        default:
+          $ref: "#/components/responses/Problem"
+  /readyz:
+    get:
+      operationId: getReadiness
+      tags: [system]
+      summary: Readiness
+      description: >-
+        Reports whether the server can serve requests: the database is reachable, its schema is the one this
+        version expects, and the database role is subject to row-level security.
+      security: []
+      responses:
+        "200":
+          description: Every check passed.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "503":
+          description: A check failed. The reason is in the server log only.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/meta:
+    get:
+      operationId: getMeta
+      tags: [system]
+      summary: Version and build information
+      security: []
+      responses:
+        "200":
+          description: Build information of the running server.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meta"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  headers:
+    RequestId:
+      description: Identifies the request in the server log.
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  responses:
+    Problem:
+      description: An error.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+    Readiness:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        checks:
+          type: object
+          additionalProperties: false
+          required: [database, migrations, role]
+          properties:
+            database:
+              $ref: "#/components/schemas/CheckResult"
+            migrations:
+              $ref: "#/components/schemas/CheckResult"
+            role:
+              $ref: "#/components/schemas/CheckResult"
+    CheckResult:
+      type: string
+      description: "`not_checked` means that an earlier check failed."
+      enum: [ok, failed, not_checked]
+    Meta:
+      type: object
+      additionalProperties: false
+      required: [version, goVersion]
+      properties:
+        version:
+          type: string
+          minLength: 1
+          description: Release version, or a version derived from the source revision.
+        goVersion:
+          type: string
+          minLength: 1
+        commit:
+          type: string
+          description: Source revision. Absent if the build did not record it.
+        commitTime:
+          type: string
+          format: date-time
+          description: Absent if the build did not record it.
+        modified:
+          type: boolean
+          description: >-
+            Whether the source had uncommitted changes. Absent if the build did not record it.
+    Problem:
+      type: object
+      description: RFC 9457 problem document.
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: Stable identifier of the error.
+        detail:
+          type: string
+        requestId:
+          type: string

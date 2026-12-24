@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 2 (2026-12-24), after the independent design review recorded in `docs/decisions/0002-design-review.md`.
+Revision 3 (2026-12-24): design review (`docs/decisions/0002-design-review.md`) and phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -80,6 +80,7 @@ internal/
   packs/                  evidence-pack export, metrics queries
   scheduler/              periodic work: reproduction, verification, regression watch, proof re-checks, expiries
   testutil/               embedded-PostgreSQL harness, fixtures, fake DNS/HTTP/TLS/TCP targets, fake webhook receiver
+  testutil/localpg/       runs the embedded PostgreSQL and creates the roles; used by the harness and `quittance dev` only
 pkg/verifier/             offline verifier; imports only `internal/evidence` and `internal/evidence/rules`
 web/                      React application; `web/embed.go` embeds `web/dist` (a committed placeholder keeps a fresh clone building)
 docs/  scripts/  .github/workflows/
@@ -87,21 +88,26 @@ docs/  scripts/  .github/workflows/
 
 Allowed import direction (a package may import only packages to its left):
 
-`config, clock, evidence, evidence/rules, secrets` → `store` → `ledger, audit, policy` → `auth, tenancy` →
+`config, clock, httpx, evidence, evidence/rules, secrets` → `store` → `ledger, audit, policy` → `auth, tenancy` →
 `recipes, netguard` → `checks, vantage` → `assets` → `cases` → `actions` → `packs` → `scheduler` → `cmd`.
 
 Cross-package events (a run completing must update a proof or a case) go through interfaces defined by the
 lower package and implemented by the higher one, registered at start-up in `cmd`. A test enforces the
-import direction. HTTP handlers live in each package's `http.go`; SQL in `store.go`.
+import direction. `testutil` is outside the order: only tests import it, and `cmd` imports `testutil/localpg`
+behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL in `store.go`.
 
 ## 4. Data and tenancy
 
 ### Roles and row-level security
 
-- Two database roles. `quittance_owner` owns the schema and is used only by `quittance migrate`
+- Two login roles and one group role. `quittance_owner` owns the schema and is used only by `quittance migrate`
   (`QUITTANCE_MIGRATE_DATABASE_URL`). `quittance_app` (NOSUPERUSER, NOBYPASSRLS, owns nothing) is used by
-  the server (`QUITTANCE_DATABASE_URL`). The server refuses to start if its role is a superuser, has
-  BYPASSRLS, or owns tenant tables; only the `dev` build may override this.
+  the server (`QUITTANCE_DATABASE_URL`). Migrations grant privileges to the group role `quittance_runtime`
+  (NOLOGIN), of which `quittance_app` is a member, so an operator may rename the login roles. Roles belong to
+  the whole PostgreSQL cluster, so a cluster hosts one installation.
+- The server refuses to start if its role, or one it can assume, is a superuser, has BYPASSRLS or
+  REPLICATION, owns the application schema or a table in it, or is a predefined role that can access files
+  or run programs on the database server; only the `dev` build may override this.
 - Every tenant table has `org_id uuid not null`, ENABLE and FORCE ROW LEVEL SECURITY, and a policy
   `org_id = nullif(current_setting('app.org_id', true), '')::uuid` for both USING and WITH CHECK.
 - `store.TenantTx(ctx, orgID, fn)` is the only way tenant data is touched: it opens a transaction and runs
@@ -241,9 +247,9 @@ The private ledger key and connector secrets are encrypted with AES-256-GCM unde
   `not_exposed`, `inconclusive`. A failure that prevents the recipe from making its determination is
   `inconclusive`. A definitive negative (connection refused, authoritative NXDOMAIN, a response without
   the marker, a name that resolves only to non-public addresses) is `not_exposed`. A connect timeout is
-  `not_exposed` with reason `filtered` only when the same job's control step (resolution through the
-  configured resolver) succeeded; otherwise `inconclusive`. Every resolved address is checked (bounded);
-  the outcome is `exposed` if any address is.
+  `not_exposed` with reason `filtered` only when a path control succeeds (another port on the same
+  address answers, or the vantage's operator-configured control endpoint is reachable); otherwise
+  `inconclusive`. Every resolved address is checked (bounded); the outcome is `exposed` if any address is.
 - Recipes in v1: `ownership.dns_txt`, `tcp.port_open`, `http.path_exposed`, then `tls.certificate` and
   `dns.dangling_cname`. A recipe never sends a request to a host other than the job's target: redirects
   are recorded as facts and not followed.
@@ -283,7 +289,10 @@ The private ledger key and connector secrets are encrypted with AES-256-GCM unde
 
 - Base path `/api/v1`. JSON only. Errors are `application/problem+json` (RFC 9457) with a stable `code`.
   Unknown `/api/v1/` and `/vantage/v1/` paths return problem+json 404; 405 responses are problem+json and
-  keep the `Allow` header. The web fallback is registered method-less on `/`.
+  keep the `Allow` header. The web fallback is held by the router outside the pattern table. It
+  serves GET and HEAD for paths that match no route and are not reserved (`/api/`, `/vantage/v1/`, and
+  everything below `/healthz` and `/readyz`). As a pattern on `/` it would match every method and turn a 405
+  into the web page.
 - Sessions: 256-bit random tokens; cookie `__Host-quittance_session` (`HttpOnly`, `Secure`, `SameSite=Lax`,
   no `Domain`); new token at sign-in; idle and absolute timeouts; all sessions revoked on password or role
   change. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,

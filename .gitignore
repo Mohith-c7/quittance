@@ -6,11 +6,15 @@
 *.key
 *.p12
 secrets/
+# Source code of the encryption package, not secret values.
+!/internal/secrets/
 
 # Build output
 /bin/
 /dist/
-web/dist/
+# The placeholder keeps a fresh clone building: web/embed.go embeds this directory.
+web/dist/*
+!web/dist/.gitkeep
 web/node_modules/
 node_modules/
 *.exe
