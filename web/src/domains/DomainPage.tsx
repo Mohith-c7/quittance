@@ -431,7 +431,9 @@ function LastCheck({ detail, now }: { detail: DomainDetail; now: Date }) {
                 </>
               )}
             </Note>
-            <ServerTable check={lastCheck} />
+            <div className="@container">
+              <ServerTable check={lastCheck} />
+            </div>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-small text-ink-2">
               {canReadRuns && runId !== undefined && search.get(runParam) !== runId && (
                 <Link

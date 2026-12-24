@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
+import { ESLint } from "eslint";
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { extname, join, relative } from "node:path";
 
 import { expectFits, expectFitsInWideFont, lines, setWideFont } from "../e2e/fit";
 
@@ -139,6 +141,51 @@ test("everything fits in the wide fonts of other systems", async ({ page }) => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
+});
+
+test("the check for a wide font does not depend on the generic ones, and looks at the font for data too", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Component gallery" })).toBeVisible();
+  await setWideFont(page, true);
+  // On a Linux machine without Liberation Serif the generic font can be DejaVu Serif, which is about as wide.
+  const wide = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--font-sans").replaceAll('"', ""));
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Page.setFontFamilies", { fontFamilies: { serif: wide } });
+  await setWideFont(page, true);
+
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.insertRule(":root { --font-mono: sans-serif !important; }");
+    document.adoptedStyleSheets.push(sheet);
+  });
+  await expect(setWideFont(page, true)).rejects.toThrow(/for data/);
+});
+
+test("the drawings of the chain and of the slots grow with the text and stay in their rings", async ({ page }) => {
+  await page.goto("/");
+  const rings = page.locator(".link-drawing > span");
+  await expect(rings.first()).toBeVisible();
+  const sizes = () => rings.evaluateAll((all) => all.map((ring) => [ring.getBoundingClientRect().height, ring.firstElementChild?.getBoundingClientRect().height ?? 0] as const));
+  const before = await sizes();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const after = await sizes();
+  expect(after.length).toBeGreaterThan(6);
+  for (const [i, [ring, drawing]] of after.entries()) {
+    expect(ring, "a ring at 200 %").toBeCloseTo(2 * (before[i]?.[0] ?? 0), 0);
+    expect(drawing, "what is in it").toBeLessThan(ring);
+  }
+});
+
+test("the results lie outside the folder that the suites with a server empty, and every tool ignores them", async () => {
+  const web = join(import.meta.dirname, "..");
+  const own = test.info().project.outputDir;
+  expect(relative(join(web, "test-results"), own)).toMatch(/^\.\./);
+  const file = join(own, "a-test/error.ts");
+  expect(spawnSync("git", ["check-ignore", "--quiet", file], { cwd: web }).status, "Git ignores them").toBe(0);
+  expect(await new ESLint({ cwd: web }).isPathIgnored(file), "ESLint ignores them").toBe(true);
+  expect(await readFile(join(web, "../.dockerignore"), "utf8")).toContain(`\nweb/${relative(web, own).replaceAll("\\", "/")}\n`);
 });
 
 test("words stay whole at 768 px, and a digest of two lines clear of its neighbours on a phone, in a wide font", async ({ page }) => {

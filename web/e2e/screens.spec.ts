@@ -307,6 +307,30 @@ test("a time in a table takes two lines only where the table would not fit other
   }
 });
 
+test("the times leave the names of the API keys their room at 768 px in a wide font", async ({ page, baseURL }) => {
+  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answer(page, healthy);
+  await page.goto(`${baseURL ?? ""}/api-keys`);
+  await page.getByText("3 API keys.").waitFor();
+  await setWideFont(page, true);
+  await page.setViewportSize({ width: 768, height: 900 });
+  // The name, the beginning of the key, and who made it: only the longest address takes two lines.
+  expect(await lines(page.getByRole("row").getByRole("cell", { name: /Begins with/ }))).toEqual([4, 3, 3]);
+  // A column gets what its longest time needs, and not much more.
+  const spare = await page.locator("td:has(time)").evaluateAll((cells) => {
+    const range = document.createRange();
+    const byColumn = new Map<number, number>();
+    for (const cell of cells as HTMLTableCellElement[]) {
+      range.selectNodeContents(cell.querySelector("time") ?? cell);
+      const free = cell.getBoundingClientRect().width - 16 - range.getBoundingClientRect().width;
+      byColumn.set(cell.cellIndex, Math.min(byColumn.get(cell.cellIndex) ?? Infinity, free));
+    }
+    return [...byColumn.values()];
+  });
+  expect(spare).toHaveLength(2);
+  expect(Math.max(...spare)).toBeLessThan(12);
+});
+
 test("what belongs together stays on one line, and clear of the next, in a wide font", async ({ page, baseURL }) => {
   await page.route(/\/(api\/|readyz)/, (route) => route.abort());
   await answer(page, healthy);

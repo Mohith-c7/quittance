@@ -1,8 +1,8 @@
-import { memo, useDeferredValue, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { Fragment, memo, useDeferredValue, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { Link } from "react-router";
 
 import type { Case, CaseCounts, NextActor } from "../api/cases";
-import { caseStates } from "../ui/CaseState";
+import { caseStates, type CaseState } from "../ui/CaseState";
 import { formatCount } from "../ui/clock";
 import { Due } from "../ui/Due";
 import { DownIcon, UpIcon } from "../ui/icons";
@@ -35,6 +35,13 @@ const sortable = {
   "Last run": ["last_run", "-last_run"],
   Due: ["due", "due"],
 } as const;
+
+/** Whether one vantage point decided, or observations were made with relaxed rules. A mark beside the title says so. */
+const isSingle = ({ lastRun, verification }: Case) => lastRun?.policy.n === 1 || verification?.rule.n === 1;
+const isRelaxed = ({ lastRun }: Case) => lastRun?.netguard === "relaxed";
+
+/** The states with the longest labels. Beside the panel only a list that has one of them gives them their room. */
+const longStates: ReadonlySet<CaseState> = new Set(["closed_verified", "closed_attested", "not_reproduced", "risk_accepted"]);
 
 const columns = [
   { name: "Severity", className: "severity" },
@@ -217,6 +224,8 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
       data-marks={marked === undefined ? undefined : ""}
       data-compact={compact ? "" : undefined}
       data-panel={selected !== undefined ? "" : undefined}
+      data-short-states={rows.some(({ state }) => longStates.has(state)) ? undefined : ""}
+      data-single={rows.some((row) => isSingle(row) || isRelaxed(row)) ? "" : undefined}
       data-text={rows.some(({ lastRun }) => lastRun !== undefined && lastRun.results.length > mostMarks) ? "" : undefined}
     >
       <thead role="rowgroup">
@@ -314,11 +323,10 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
   const action = rowAction(c);
   const title = titleOf(c);
   const { lastRun } = c;
-  const relaxed = lastRun?.netguard === "relaxed";
   const wait = action === undefined ? waitText(c, now) : "";
   const place = placeOf(c);
   return (
-    <tr role="row" className="case" data-case={c.id} data-selected={selected ? "" : undefined} data-relaxed={relaxed ? "" : undefined}>
+    <tr role="row" className="case" data-case={c.id} data-selected={selected ? "" : undefined}>
       {marked !== undefined && (
         <td role="cell" className="pick">
           <input type="checkbox" aria-label={`Select ${title}, ${c.hostname}`} checked={marked} onChange={ignore} />
@@ -334,14 +342,14 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
             {title}
           </a>
           <span className="host" title={c.hostname}>
-            {c.hostname}
+            <BreakAfterDots>{c.hostname}</BreakAfterDots>
           </span>
-          {(lastRun?.policy.n === 1 || c.verification?.rule.n === 1) && <SingleVantagePoint />}
-          {relaxed && <RelaxedNetworkRules />}
+          {isSingle(c) && <SingleVantagePoint />}
+          {isRelaxed(c) && <RelaxedNetworkRules />}
         </div>
       </td>
       <td role="cell" className="state">
-        <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 font-medium">
           <Icon className={`size-4 ${color}`} />
           {label}
         </span>
@@ -368,7 +376,7 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
               </span>
             )}
             <span className={lastRun.results.length <= mostMarks ? "seen-text" : "seen-alone"} title={runSummary(lastRun)}>
-              {runSummary(lastRun)}
+              <KeepTogether>{runSummary(lastRun)}</KeepTogether>
             </span>
           </div>
         )}
@@ -378,15 +386,17 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
       </td>
       <td role="cell" className="next">
         {place !== undefined ? (
-          <a href={place} className="act">
-            {wait}
-            <span className="sr-only">
-              : {title}, {c.hostname}
+          <a href={place} title={wait} className="act">
+            <span className="step">
+              <BreakAfterDots>{wait}</BreakAfterDots>
+              <span className="sr-only">
+                : {title}, {c.hostname}
+              </span>
             </span>
           </a>
         ) : action === undefined ? (
           <span className="wait" title={wait}>
-            {wait}
+            <KeepTogether>{wait}</KeepTogether>
           </span>
         ) : (
           <button type="button" className="act" data-action={action}>
@@ -400,6 +410,29 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
     </tr>
   );
 });
+
+/** "2 of 3", "not exposed" and "27 Dec" stay on one line. */
+function KeepTogether({ children: text }: { children: string }) {
+  return text.split(/(\d+ of \d+|not exposed|\d+ [A-Z][a-z]+)/).map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <span key={i} className="whitespace-nowrap">
+        {part}
+      </span>
+    ),
+  );
+}
+
+/** A host name breaks after a dot where it needs two lines. */
+function BreakAfterDots({ children: text }: { children: string }) {
+  return text.split(/(?<=\.)/).map((label, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {label}
+    </Fragment>
+  ));
+}
 
 /** The table listens for all of its rows. */
 const ignore = () => undefined;

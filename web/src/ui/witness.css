@@ -93,10 +93,13 @@
     gap: 2px 6px;
     min-width: 0;
 
-    /* Below the icon where larger text would have only a few letters on a line beside it. */
+    /* Below the icon where the longest word has no room beside it. A word breaks only if it is longer than the column. */
     & > span {
-      flex: 1 1 2.75rem;
+      flex: 1 1 min-content;
       min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
+      text-wrap: balance;
     }
   }
   & td[data-chosen] {
@@ -146,6 +149,27 @@
     & > span {
       flex-basis: 100%;
     }
+  }
+}
+
+/* The side column leaves seven runs little room at these widths. */
+@media (75rem <= width < 80rem) {
+  .witness :is(tbody td, .attempts th, .run) {
+    padding-inline: 4px;
+  }
+}
+@media (64rem <= width < 75rem) {
+  .witness .who {
+    width: 104px;
+  }
+  .witness :is(tbody td, .attempts th, .run) {
+    padding-inline: 3px;
+  }
+}
+/* A soft hyphen. It is no part of the text that is read out, searched or copied. */
+@media (48rem <= width < 75rem) {
+  .witness .hyphen::before {
+    content: "\ad" / "";
   }
 }
 
@@ -221,5 +245,12 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
+  }
+}
+
+/* A day that nearly fills its column breaks, instead of touching the next one. On the smallest phones "Today" needs it all. */
+@media (22.5rem <= width < 48rem) {
+  .witness .run {
+    padding-inline: 1.5px;
   }
 }

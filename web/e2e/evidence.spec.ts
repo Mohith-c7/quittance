@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { DomainDetail } from "../src/api/assets";
 import { checkpoint } from "../src/test/ledger-answers";
 import { example } from "./case-answers";
+import { lines, setWideFont } from "./fit";
 import { expectNoSidewaysScroll, inspect, watch } from "./inspect";
 import { analyst, failed, ok, problem, reader, serve, type Replies } from "./serve";
 
@@ -177,6 +178,20 @@ test("the ledger is read with the keyboard alone, and Back and a reload restore 
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(row).toBeFocused();
+});
+
+test("a time among other words has the room of all of them, in a wide font", async ({ page }) => {
+  await serve(page);
+  const cells = page.getByRole("cell").filter({ has: page.locator("time") });
+  for (const [path, shows, most] of [["/domains", "3 domains.", 2], ["/evidence/packs", "2 packs.", 2]] as const) {
+    await page.goto(path);
+    await expect(page.getByText(shows)).toBeVisible();
+    await setWideFont(page, true);
+    await page.setViewportSize({ width: 768, height: 900 });
+    expect(Math.max(...(await lines(cells))), path).toBeLessThanOrEqual(most);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    expect(Math.max(...(await lines(cells))), path).toBe(1);
+  }
 });
 
 test("the parts of the record are copied one by one, and as instructions", async ({ page, context }) => {

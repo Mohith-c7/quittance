@@ -1,6 +1,8 @@
 /*
  * The chain of DESIGN.md, 6.1, and the slots of 6.7, which are drawn in the same way. Copied from the mockups. It is
  * a stylesheet of its own because the bars are pseudo-elements that pass through two rings.
+ *
+ * The drawings in the page size are in rem, because the icons and numbers in the rings are, and grow with the text.
  */
 
 /* ---------- row size: one drawing of 118 by 14 px ---------- */
@@ -76,10 +78,15 @@
 }
 
 .link-drawing {
+  /* Where the columns are very narrow, it gives way before it reaches the next one. */
+  --ring-width: min(3.75rem, 100%);
+  --ring-height: 2.125rem;
+  /* How far a bar reaches into the rings that it joins. */
+  --grip: 0.8125rem;
   position: relative;
   display: flex;
   align-items: center;
-  height: 34px;
+  height: var(--ring-height);
   margin-bottom: 9px;
 
   & > span {
@@ -88,10 +95,10 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 60px;
-    height: 34px;
-    border: 3px solid var(--color-ink);
-    border-radius: 17px;
+    width: var(--ring-width);
+    height: var(--ring-height);
+    border: 0.1875rem solid var(--color-ink);
+    border-radius: calc(var(--ring-height) / 2);
     background: var(--color-surface);
     color: var(--color-ink);
   }
@@ -101,18 +108,18 @@
     content: "";
     position: absolute;
     z-index: 2;
-    left: 47px;
-    right: calc(-13px - var(--between));
+    left: calc(var(--ring-width) - var(--grip));
+    right: calc(-1 * var(--grip) - var(--between));
     box-sizing: content-box;
-    height: 5px;
+    height: 0.3125rem;
     border: 1px solid var(--behind);
-    border-radius: 3px;
+    border-radius: 0.1875rem;
     background: var(--color-ink);
   }
   &[data-open]::before {
     content: "";
     position: absolute;
-    left: 66px;
+    left: calc(var(--ring-width) + 6px);
     right: calc(6px - var(--between));
     border-top: 2px dashed var(--color-line-strong);
     opacity: 0.7;
@@ -140,26 +147,23 @@
     color: var(--color-unsure);
   }
   &[data-ring="todo"] > span {
-    border-width: 2px;
+    border-width: 0.125rem;
     border-color: var(--color-line-strong);
     color: var(--color-ink-3);
   }
 }
 
 .slots .link-drawing {
-  height: 30px;
+  --ring-width: min(3.25rem, 100%);
+  --ring-height: 1.875rem;
+  --grip: 0.75rem;
   margin-bottom: 6px;
 
-  & > span {
-    width: 52px;
-    height: 30px;
-  }
   &[data-joined]::after {
-    left: 40px;
-    right: -11px;
+    right: calc(1px - var(--grip));
   }
   &[data-open]::before {
-    left: 57px;
+    left: calc(var(--ring-width) + 5px);
     right: 5px;
   }
 }
@@ -178,7 +182,7 @@
 
     & > li {
       display: grid;
-      grid-template-columns: 60px minmax(0, 1fr);
+      grid-template-columns: 3.75rem minmax(0, 1fr);
       column-gap: 14px;
       padding: 0 0 18px;
     }
@@ -192,17 +196,17 @@
       margin: 0;
 
       &[data-joined]::after {
-        left: 27px;
+        left: calc(var(--ring-width) / 2 - 0.1875rem);
         right: auto;
-        top: 26px;
-        bottom: -26px;
-        width: 5px;
+        top: calc(var(--ring-height) - 0.5rem);
+        bottom: calc(-18px - 0.5rem);
+        width: 0.3125rem;
         height: auto;
       }
       &[data-open]::before {
-        left: 30px;
+        left: calc(var(--ring-width) / 2);
         right: auto;
-        top: 40px;
+        top: calc(var(--ring-height) + 6px);
         bottom: -12px;
         border-top: 0;
         border-left: 2px dashed var(--color-line-strong);

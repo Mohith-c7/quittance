@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 
 import {
   getRun,
@@ -242,14 +242,34 @@ function Meta({ label, data = false, children }: { label: string; data?: boolean
 
 const cell = "px-2 py-2 align-top text-small max-md:block max-md:px-4 max-md:py-0.5 md:first:pl-4 md:last:pr-4";
 
-/** What each vantage point signed. */
+/** The place of a reason code on one line, from its number of characters. It gives way before the page gets too wide. */
+const codeWidth = "md:w-[calc(var(--characters)*0.4703rem+1.125rem)]";
+
+/** A code such as "authoritative_disagreement", which breaks only after a "_". */
+function ReasonCode({ children: code }: { children: string }) {
+  return (
+    <span className="data block max-md:wrap-anywhere">
+      {code.split(/(?<=_)/).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * What each vantage point signed. All columns but the third are as narrow as their text, and it takes the rest. Where that
+ * is too little, the reason codes break.
+ */
 function Observations({ run, check, loading }: { run: Run; check: Check | undefined; loading: boolean }) {
   return (
     <table role="table" aria-label="What each vantage point recorded" className="w-full border-collapse text-left max-md:block">
       <thead role="rowgroup" className="max-md:sr-only">
         <tr role="row">
           {["Vantage point", "Outcome", "What it recorded", "Observed", "Signed envelope"].map((name) => (
-            <th key={name} role="columnheader" scope="col" className="px-2 pt-2 pb-1.5 text-small font-medium text-ink-2 whitespace-nowrap first:pl-4 last:pr-4">
+            <th key={name} role="columnheader" scope="col" className="px-2 pt-2 pb-1.5 align-bottom text-small font-medium text-ink-2 first:pl-4 last:pr-4 not-nth-3:whitespace-nowrap">
               {name}
             </th>
           ))}
@@ -261,29 +281,31 @@ function Observations({ run, check, loading }: { run: Run; check: Check | undefi
           const observation = result.state === "observed" ? result.observation : undefined;
           return (
             <tr key={vantage.id} role="row" className="border-t border-line max-md:block max-md:py-2">
-              <th role="rowheader" scope="row" className={`${cell} font-bold wrap-anywhere lg:whitespace-nowrap`}>
+              <th role="rowheader" scope="row" className={`${cell} font-bold wrap-anywhere md:w-px ${vantage.name.length > 20 ? "" : "lg:whitespace-nowrap"}`}>
                 <VantageLink {...vantage} />
                 <span className="block font-normal text-ink-2">{classes[vantage.class]}</span>
               </th>
               {result.state === "observed" ? (
                 <>
-                  <td role="cell" className={cell}>
+                  <td role="cell" className={`${cell} ${codeWidth}`} style={{ "--characters": result.outcomeReason.length } as CSSProperties}>
                     <span className="whitespace-nowrap"><OutcomeMark outcome={result.outcome} proof={run.purpose === "ownership"} /></span>
-                    <span className="data block wrap-anywhere md:whitespace-nowrap">{result.outcomeReason}</span>
-                  </td>
-                  <td role="cell" className={`${cell} w-full`}>
-                    {observation !== undefined ? (
-                      <ObservedFacts reason={result.outcomeReason} observation={observation} check={check} />
-                    ) : loading ? (
-                      <Skeleton index={1} />
-                    ) : (
-                      reasonText(result.outcomeReason)
-                    )}
+                    <ReasonCode>{result.outcomeReason}</ReasonCode>
                   </td>
                   <td role="cell" className={cell}>
+                    <div className="min-w-0 md:max-lg:min-w-[17ch] lg:min-w-[13ch]">
+                      {observation !== undefined ? (
+                        <ObservedFacts reason={result.outcomeReason} observation={observation} check={check} />
+                      ) : loading ? (
+                        <Skeleton index={1} />
+                      ) : (
+                        reasonText(result.outcomeReason)
+                      )}
+                    </div>
+                  </td>
+                  <td role="cell" className={`${cell} md:w-px`}>
                     {observation !== undefined && <Signed by={observation} />}
                   </td>
-                  <td role="cell" className={`${cell} whitespace-nowrap`}>
+                  <td role="cell" className={`${cell} whitespace-nowrap md:w-px`}>
                     {observation !== undefined && <Digest label={`envelope digest of ${vantage.name}`} value={observation.envelopeDigest} />}
                   </td>
                 </>

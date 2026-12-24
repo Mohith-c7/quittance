@@ -49,7 +49,7 @@ export function SidePanel(props: SidePanelProps) {
       ref={panel}
       aria-label={label}
       tabIndex={-1}
-      className={`overflow-y-auto border-line max-2xl:border-l bg-surface px-4.5 py-3.5 outline-none max-2xl:fixed max-2xl:top-bar max-2xl:right-0 max-2xl:bottom-0 max-2xl:z-18 max-2xl:w-105 max-2xl:max-w-full max-2xl:shadow-panel max-md:top-0 max-md:z-25 max-md:w-full 2xl:sticky 2xl:top-bar 2xl:max-h-[calc(100dvh-var(--spacing-bar))] 2xl:w-93 2xl:shrink-0 2xl:self-start ${slide ? "panel-motion" : ""}`}
+      className={`overflow-y-auto border-line max-2xl:border-l bg-surface py-3.5 pr-4.5 pl-4.5 outline-none md:pr-gutter max-2xl:fixed max-2xl:top-bar max-2xl:right-0 max-2xl:bottom-0 max-2xl:z-18 max-2xl:w-105 max-2xl:max-w-full max-2xl:shadow-panel max-md:top-0 max-md:z-25 max-md:w-full 2xl:sticky 2xl:top-bar 2xl:max-h-[calc(100dvh-var(--spacing-bar))] 2xl:w-93 2xl:shrink-0 2xl:self-start ${slide ? "panel-motion" : ""}`}
     >
       <div className="mb-1 flex items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{head}</div>

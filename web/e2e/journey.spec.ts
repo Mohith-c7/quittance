@@ -236,9 +236,9 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await memberPage.getByRole("button", { name: "Change password" }).click();
 
     await expect(memberPage.getByRole("heading", { name: "Example Ltd" })).toBeVisible();
-    // Every member may read the ledger and the policy (docs/security/permissions.md), and nothing else yet.
+    // What every member may read (docs/security/permissions.md), and nothing else yet.
     const destinations = memberPage.getByRole("navigation", { name: "Main" }).getByRole("link");
-    await expect(destinations).toHaveText(["Evidence", "Settings"]);
+    await expect(destinations).toHaveText(["Domains", "Evidence", "Vantage points", "Settings"]);
     await expect(memberPage.getByRole("region", { name: "Server" })).toHaveCount(0);
     await inspect(memberPage, "home of a viewer");
     await destinations.filter({ hasText: "Evidence" }).click();

@@ -74,6 +74,8 @@ data. It is an application of its own for tests and reviews and is not a part of
 (cd web && pnpm test:gallery)  # to test it in Chromium
 ```
 
+After a failure `web/test-results-gallery` contains a trace of it.
+
 After changing `docs/api/openapi.yaml`, regenerate the API types:
 
 ```sh

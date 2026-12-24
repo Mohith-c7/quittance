@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "playwright-report", "test-results", "src/api/*.gen.ts"]),
+  globalIgnores(["dist", "playwright-report", "test-results", "test-results-gallery", "src/api/*.gen.ts"]),
   js.configs.recommended,
   {
     // The only file that the browser runs as it is written.

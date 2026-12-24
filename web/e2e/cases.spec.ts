@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { CaseDetail, RunDetail } from "../src/api/cases";
-import { example, fewCases, manyCases } from "./case-answers";
+import { example, fewCases, manyCases, withOnePoint } from "./case-answers";
+import { brokenWords, setWideFont } from "./fit";
 import { expectNoSidewaysScroll, inspect, watch } from "./inspect";
 import { analyst, failed, ok, problem, reader, serve, type Replies } from "./serve";
 
@@ -191,6 +192,24 @@ test("at least 14 rows are visible at 1440 by 900 px, also with the panel", asyn
   }
 });
 
+test("with one vantage point as many rows are visible, all of one height, in every font", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const cases of [withOnePoint(fewCases), withOnePoint(manyCases(60))]) {
+    await serve(page, { cases });
+    for (const path of ["/cases", `/cases?case=${cases[2]?.id ?? ""}`]) {
+      await page.goto(path);
+      await expect(page.locator("tr.case .verdict-mark").first()).toBeVisible();
+      for (const wide of [false, true]) {
+        await setWideFont(page, wide);
+        const rows = await page.locator("tr.case").evaluateAll((all) => all.map((row) => row.getBoundingClientRect()).map(({ bottom, height }) => ({ bottom, height: Math.round(height) })));
+        const where = `${path} with ${String(cases.length)} cases${wide ? " in a wide font" : ""}`;
+        expect.soft(rows.filter(({ bottom }) => bottom <= 900).length, `full rows of ${where}`).toBeGreaterThanOrEqual(14);
+        expect.soft([...new Set(rows.map(({ height }) => height))], `heights of the rows of ${where}`).toEqual([38]);
+      }
+    }
+  }
+});
+
 test("a fix is claimed with the keyboard alone, and Back, reload and a copied link restore the view", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -255,6 +274,80 @@ test("a link to an entry and to a run brings them into view and gives them the f
   await page.locator("#entry-1846").getByRole("link", { name: "See the run" }).click();
   await expect(page.getByRole("region", { name: "Evidence of the run" })).toBeFocused();
   await expect(page.getByRole("region", { name: "Evidence of the run" })).toContainText("vp-mumbai disagrees:");
+});
+
+test("the table of the evidence stays in its frame, and breaks a reason code only after a _, in a wide font", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/cases/${confirmed}`);
+  const receipt = page.getByRole("region", { name: "Evidence of the run" });
+  await expect(receipt.getByText("connection_accepted").first()).toBeVisible();
+  for (const wide of [false, true]) {
+    await setWideFont(page, wide);
+    for (const width of [768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [beyond, parts] = await receipt.evaluate((section) => {
+        const range = document.createRange();
+        const table = section.querySelector("table")?.getBoundingClientRect();
+        // A code is more than one text, divided where it may break.
+        const code = [...section.querySelectorAll("td .data")].find((element) => element.textContent === "connection_accepted");
+        const lineOf = [...(code?.childNodes ?? [])].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => {
+          range.selectNodeContents(node);
+          return range.getClientRects().length;
+        });
+        return [(table?.right ?? Infinity) - section.getBoundingClientRect().right, lineOf] as const;
+      });
+      const where = `${String(width)} px${wide ? " in a wide font" : ""}`;
+      expect.soft(beyond, `the table beyond its frame at ${where}`).toBeLessThanOrEqual(0);
+      expect.soft(parts, `lines of each part of the code at ${where}`).toEqual([1, 1]);
+    }
+  }
+});
+
+test("no word of the witness table breaks without a hyphen, in every font", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/cases/${verifying}`);
+  const cells = page.locator(".witness :is(td, th)");
+  await expect(cells.first()).toBeAttached();
+  for (const wide of [false, true]) {
+    await setWideFont(page, wide);
+    for (const width of [768, 1024, 1100, 1200, 1280, 1400, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const where = `${String(width)} px${wide ? " in a wide font" : ""}`;
+      expect.soft(await brokenWords(cells), `broken words at ${where}`).toEqual([]);
+      // A part that begins a line without the hyphen before it.
+      const bare = await cells.locator(".hyphen").evaluateAll((all) =>
+        all.filter((hyphen) => {
+          const [before, after] = [hyphen.previousSibling, hyphen.nextSibling].map((node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node as Node);
+            return range.getBoundingClientRect().top;
+          });
+          return before !== after && !getComputedStyle(hyphen, "::before").content.includes("\u00ad");
+        }).length,
+      );
+      expect.soft(bare, `words that break without a hyphen at ${where}`).toBe(0);
+    }
+  }
+});
+
+test("the days of the runs do not touch each other on a phone, in a wide font", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/cases/${verifying}`);
+  const heads = page.locator(".witness .run");
+  await expect(heads).toHaveCount(7);
+  await setWideFont(page, true);
+  await page.setViewportSize({ width: 375, height: 900 });
+  const days = await heads.evaluateAll((all) =>
+    all.map((head) => {
+      const range = document.createRange();
+      range.selectNodeContents(head.firstChild ?? head);
+      const { left, right } = range.getBoundingClientRect();
+      return { left, right };
+    }),
+  );
+  for (const [i, { left }] of days.entries()) {
+    if (i > 0) expect(left - (days[i - 1]?.right ?? 0), `the space before day ${String(i + 1)}`).toBeGreaterThan(4);
+  }
 });
 
 test("targets are large enough for a finger on a phone", async ({ page }) => {

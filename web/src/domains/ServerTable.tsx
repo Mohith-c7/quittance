@@ -45,17 +45,17 @@ const layouts = {
     verdictCell: "max-md:block max-md:p-0",
   },
   many: {
-    block: "max-lg:block",
-    head: "max-lg:sr-only",
-    row: "max-lg:block max-lg:py-2",
-    cell: "py-2.5 pr-2.5 align-top max-lg:block max-lg:py-1 max-lg:pr-0",
-    label: "lg:hidden",
-    verdict: "max-lg:block max-lg:px-2.5 max-lg:py-2",
-    verdictCell: "max-lg:block max-lg:p-0",
+    block: "@max-[58rem]:block",
+    head: "@max-[58rem]:sr-only",
+    row: "@max-[58rem]:block @max-[58rem]:py-2",
+    cell: "py-2.5 pr-2.5 align-top @max-[58rem]:block @max-[58rem]:py-1 @max-[58rem]:pr-0",
+    label: "@min-[58rem]:hidden",
+    verdict: "@max-[58rem]:block @max-[58rem]:px-2.5 @max-[58rem]:py-2",
+    verdictCell: "@max-[58rem]:block @max-[58rem]:p-0",
   },
 };
 
-/** More name servers than this have no columns on a tablet. */
+/** More name servers than this have columns only where the table is wide. The width of the window does not say that. */
 const fewServers = 4;
 
 /** Every name server for every vantage point. */

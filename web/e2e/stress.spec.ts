@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { DomainDetail, VantageList } from "../src/api/assets";
 import type { Case, CaseDetail, CaseState, ConcludedRun, Run } from "../src/api/cases";
 import { example } from "./case-answers";
+import { brokenWords, lines, setWideFont } from "./fit";
 import { inspect, watch } from "./inspect";
 import { ok, problem, serve, type Replies } from "./serve";
 
@@ -82,10 +83,34 @@ function longDomain(): DomainDetail {
   return detail;
 }
 
+const states: readonly CaseState[] = ["new", "confirmed", "remediating", "verifying", "unverifiable", "closed_verified", "closed_attested", "not_reproduced", "risk_accepted"];
+
 const everyState = (): Case[] => {
   const [first] = example<{ items: Case[] }>("cases-list").items;
-  const states: readonly CaseState[] = ["new", "confirmed", "remediating", "verifying", "unverifiable", "closed_verified", "closed_attested", "not_reproduced", "risk_accepted"];
   return states.map((state, i) => ({ ...(first as Case), id: `019e0000-0000-7000-8000-${String(i).padStart(12, "0")}`, state, title: `A case that is ${state}` }));
+};
+
+/** Every state, each once with the longest time and once with another, and all kinds of next steps beside them. */
+const everyStep = (): Case[] => {
+  const { items } = example<{ items: Case[] }>("cases-list");
+  const steps: readonly Case["nextStep"][] = [
+    { actor: "you", move: "claim_fix" },
+    { actor: "you", move: "prove_domain" },
+    { actor: "you", move: "check_again" },
+    { actor: "check", purpose: "verify_fix", running: false, at: "2026-12-27T09:00:00Z" },
+    { actor: "other", move: "claim_fix", who: "person", person: { type: "user", id: "019b43ac-0000-7000-8000-000000000001", name: "Daniel Okafor" } },
+    { actor: "other", move: "add_vantage_point", who: "operator" },
+    { actor: "nobody", reason: "no_recipe" },
+  ];
+  return Array.from({ length: 2 * states.length }, (_, i) => ({
+    ...(items[i % items.length] as Case),
+    id: `019e0000-0000-7000-8000-${String(i).padStart(12, "0")}`,
+    state: states[Math.floor(i / 2)] as CaseState,
+    // At the time of the examples, 23 h 59 m overdue and due in 22 h 40 m.
+    dueAt: i % 2 === 0 ? "2026-12-23T07:41:00Z" : "2026-12-25T06:20:00Z",
+    fixAttempts: i % 2,
+    nextStep: steps[i % steps.length] as Case["nextStep"],
+  }));
 };
 
 const bad = (): Case => ({ ...(example<{ items: Case[] }>("cases-list").items[0] as Case), title: hostile, hostname: hostile });
@@ -109,6 +134,8 @@ const extremes: readonly Extreme[] = [
   { view: "stress page with 7 vantage points", path: `/cases/${id}`, replies: { [`GET /cases/${id}`]: ok(seven) }, shows: "Signed record" },
   { view: "stress page with 25 vantage points", path: `/cases/${id}`, replies: { [`GET /cases/${id}`]: ok(all) }, shows: "Signed record" },
   { view: "stress every state", path: "/cases?view=all&sort=title", replies: { "GET /cases": ok({ items: everyState() }) }, shows: "A case that is risk_accepted" },
+  { view: "stress every next step", path: "/cases?view=all&sort=title", replies: { "GET /cases": ok({ items: everyStep() }) }, shows: "23 h 59 m overdue" },
+  { view: "stress every next step with the panel", path: `/cases?view=all&sort=title&case=${everyStep()[2]?.id ?? ""}`, replies: { "GET /cases": ok({ items: everyStep() }) }, shows: "Open full case" },
   { view: "stress domain with 8 name servers", path: `/domains/${domain.domain.id}`, replies: { [`GET /domains/${domain.domain.id}`]: ok(domain) }, shows: "Last check could not tell" },
   { view: "stress no vantage point", path: "/vantage-points", replies: { "GET /vantages": ok({ items: [], quorum: { m: 2, n: 3, available: 0 } }) }, shows: "No vantage points" },
   {
@@ -132,7 +159,7 @@ for (const { view, path, replies, shows } of extremes) {
     await expect(page.getByText(shows).first()).toBeVisible();
     await page.waitForLoadState("networkidle");
     await inspect(page, view);
-    for (const width of [375, 768, 1024, 1280, 1440]) {
+    for (const width of [375, 768, 1024, 1200, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect.soft(await spilled(page), `text outside of its cell at ${String(width)} px`).toEqual([]);
     }
@@ -142,16 +169,124 @@ for (const { view, path, replies, shows } of extremes) {
 
 test("what belongs to a verdict is never cut off by a long title", async ({ page }) => {
   const run = { ...(seven.case.lastRun as ConcludedRun), policy: { m: 1, n: 1 }, netguard: "relaxed" as const };
-  await serve(page, { replies: { "GET /cases": ok({ items: [{ ...seven.case, lastRun: { ...run, results: run.results.slice(0, 1) } }] }) } });
-  await page.goto(`/cases?case=${id}`);
-  for (const width of [320, 375, 768, 1024, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const text of ["Single vantage point", "Relaxed network rules"]) {
-      const inside = await page.locator("tr.case .exposure").getByText(text).evaluate((mark) => {
-        const [own, cell] = [mark.getBoundingClientRect(), mark.closest("td")?.getBoundingClientRect()];
-        return cell !== undefined && own.width > 0 && own.left >= cell.left - 1 && own.right <= cell.right + 1;
-      });
-      expect.soft(inside, `${text} at ${String(width)} px`).toBe(true);
+  const lastRun = { ...run, results: run.results.slice(0, 1) };
+  for (const [name, marks] of [
+    ["both marks", { lastRun, texts: ["Single vantage point", "Relaxed network rules"] }],
+    ["one mark", { lastRun: { ...lastRun, netguard: "enforced" }, texts: ["Single vantage point"] }],
+  ] as const) {
+    await serve(page, { replies: { "GET /cases": ok({ items: [{ ...seven.case, lastRun: marks.lastRun }] }) } });
+    await page.goto(`/cases?case=${id}`);
+    await expect(page.locator("tr.case .exposure").getByText("Single vantage point")).toBeVisible();
+    for (const wide of [false, true]) {
+      await setWideFont(page, wide);
+      for (const width of [320, 375, 768, 1024, 1200, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const text of marks.texts) {
+          const inside = await page.locator("tr.case .exposure").getByText(text).evaluate((mark) => {
+            const [own, cell] = [mark.getBoundingClientRect(), mark.closest("td")?.getBoundingClientRect()];
+            return cell !== undefined && own.width > 0 && own.left >= cell.left - 1 && own.right <= cell.right + 1 && own.top >= cell.top - 1 && own.bottom <= cell.bottom + 1;
+          });
+          expect.soft(inside, `${text} with ${name} at ${String(width)} px${wide ? " in a wide font" : ""}`).toBe(true);
+        }
+      }
+    }
+  }
+});
+
+test("in every font the case list has state and due on one line, below their heads, and breaks no word", async ({ page }) => {
+  await serve(page, { replies: { "GET /cases": ok({ items: everyStep() }) } });
+  const rows = page.locator("tr.case");
+  const cell = (name: string) => page.locator(`td.${name}`);
+  for (const path of ["/cases?view=all&sort=title", `/cases?view=all&sort=title&case=${everyStep()[2]?.id ?? ""}`]) {
+    await page.goto(path);
+    await expect(rows).toHaveCount(18);
+    for (const wide of [false, true]) {
+      await setWideFont(page, wide);
+      for (const width of [320, 375, 768, 1024, 1200, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const where = `${path} at ${String(width)} px${wide ? " in a wide font" : ""}`;
+        expect.soft(await brokenWords(page.locator("td:is(.state, .severity, .due)")), `broken words on ${where}`).toEqual([]);
+        if (width >= 1024) {
+          const hosts = await page.locator("tr.case .host").evaluateAll((all) => all.map((host) => host.getBoundingClientRect().width));
+          expect.soft(Math.min(...hosts), `room for a host name on ${where}`).toBeGreaterThan(25);
+          for (const name of ["state", "due"]) expect.soft(await lines(cell(name)), `lines of ${name} on ${where}`).toEqual(Array(18).fill(1));
+        }
+        if (width >= 768) {
+          const lefts = (selector: string) => page.locator(selector).first().evaluate((row) => [...row.children].filter((c) => c.checkVisibility()).map((c) => Math.round(c.getBoundingClientRect().left)));
+          expect.soft(await lefts("tr.case"), `columns of ${where}`).toEqual(await lefts(".cases thead tr"));
+          const heights = await rows.evaluateAll((all) => [...new Set(all.map((row) => Math.round(row.getBoundingClientRect().height)))]);
+          expect.soft(heights, `heights of the rows on ${where}`).toHaveLength(1);
+        } else {
+          // State, severity and the next step, from left to right.
+          const [state, severity] = [await cell("state").first().boundingBox(), await cell("severity").first().boundingBox()];
+          expect.soft((state?.x ?? 0) + (state?.width ?? 0), `state and severity on ${where}`).toBeLessThan(severity?.x ?? 0);
+        }
+      }
+    }
+  }
+});
+
+test("in every font a row says the whole next step and what the last run saw", async ({ page }) => {
+  const steps: readonly Case["nextStep"][] = [
+    { actor: "you", move: "claim_fix" },
+    { actor: "you", move: "prove_domain" },
+    { actor: "you", move: "check_again" },
+    { actor: "you", move: "add_vantage_point" },
+    { actor: "check", purpose: "verify_fix", running: false, at: "2026-12-27T09:00:00Z" },
+    { actor: "other", move: "claim_fix", who: "role", roles: ["analyst"] },
+    { actor: "other", move: "check_again", who: "role", roles: ["analyst"] },
+    { actor: "other", move: "prove_domain", who: "role", roles: ["analyst"] },
+    { actor: "other", move: "add_vantage_point", who: "operator" },
+    { actor: "nobody", reason: "no_recipe" },
+  ];
+  // As many icons as a row can have beside its text, and other verdicts under each other.
+  const seen = example<{ items: Case[] }>("cases-list").items.flatMap(({ lastRun }) => (lastRun === undefined ? [] : [withPoints(lastRun, 3), withPoints(lastRun, 5)]));
+  const items = steps.flatMap((nextStep, i) =>
+    [0, 1].map((j) => ({
+      ...(everyStep()[(2 * i + j) % 18] as Case),
+      id: `019e0000-0000-7000-8000-${String(2 * i + j).padStart(12, "0")}`,
+      hostname: "reports.example.com",
+      nextStep,
+      lastRun: seen[(2 * i + j) % seen.length] as ConcludedRun,
+    })),
+  );
+  items.forEach((item) => delete item.block);
+  await serve(page, { replies: { "GET /cases": ok({ items }) } });
+  const rows = page.locator("tr.case");
+  const texts = page.locator("td:is(.next, .seen) :is(.wait, .step, .seen-text), td.next button");
+  for (const [path, compact] of [
+    ["/cases?view=all&sort=title", false],
+    [`/cases?view=all&sort=title&case=${items[1]?.id ?? ""}`, false],
+    ["/cases?view=all&sort=title", true],
+  ] as const) {
+    await page.goto(path);
+    await expect(rows).toHaveCount(items.length);
+    await expect(page.getByText("Prove reports.example.com").first()).toBeAttached();
+    if (compact) await page.getByRole("button", { name: "Compact" }).click();
+    for (const wide of [false, true]) {
+      await setWideFont(page, wide);
+      for (const width of [320, 375, 768, 1024, 1200, 1280, 1400, 1440, 1700]) {
+        await page.setViewportSize({ width, height: 1200 });
+        const where = `${path} at ${String(width)} px${compact ? ", compact" : ""}${wide ? " in a wide font" : ""}`;
+        // Letters can be some pixels higher than their line. A line that is left out is more.
+        const cut = await texts.evaluateAll((all) =>
+          all
+            .filter((element) => getComputedStyle(element).clipPath === "none" && (element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 6))
+            .map((element) => element.textContent),
+        );
+        expect.soft([...new Set(cut)], `cut off on ${where}`).toEqual([]);
+        expect.soft(await brokenWords(texts), `broken words on ${where}`).toEqual([]);
+        expect.soft(Math.max(...(await lines(texts))), `lines on ${where}`).toBeLessThanOrEqual(2);
+        const beyond = await page.locator("td.seen .marks").evaluateAll((all) => all.filter((marks) => marks.checkVisibility()).map((marks) => {
+          const cell = marks.closest("td")?.getBoundingClientRect();
+          return Math.max(...[...marks.children].map((icon) => icon.getBoundingClientRect().right)) - (cell?.right ?? 0);
+        }));
+        expect.soft(Math.max(0, ...beyond), `icons beyond their cell on ${where}`).toBe(0);
+        if (width >= 1024) {
+          const heights = await rows.evaluateAll((all) => [...new Set(all.map((row) => Math.round(row.getBoundingClientRect().height)))]);
+          expect.soft(heights, `heights of the rows on ${where}`).toHaveLength(1);
+        }
+      }
     }
   }
 });

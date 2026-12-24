@@ -15,9 +15,10 @@ interface TimeProps {
 export function Time({ value, seconds = false, dayOnly = false }: TimeProps) {
   const date = new Date(value);
   const day = formatDay(date, new Date());
+  const text = Number.isNaN(date.getTime()) ? value : dayOnly ? day : `${day}, ${formatClock(date, seconds)}`;
   return (
-    <time dateTime={value} title={value} className={dayOnly ? "whitespace-nowrap" : undefined} data-long={!dayOnly && day.length > 6 ? "" : undefined}>
-      {Number.isNaN(date.getTime()) ? value : dayOnly ? day : `${day}, ${formatClock(date, seconds)}`}
+    <time dateTime={value} title={value} className={dayOnly ? "whitespace-nowrap" : undefined} data-length={dayOnly ? undefined : text.length}>
+      {text}
     </time>
   );
 }

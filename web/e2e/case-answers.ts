@@ -90,6 +90,10 @@ export function manyCases(count: number): Case[] {
   );
 }
 
+/** The same cases in an installation with one vantage point. */
+export const withOnePoint = (cases: readonly Case[]): Case[] =>
+  cases.map((c) => (c.lastRun === undefined ? c : { ...c, lastRun: { ...c.lastRun, policy: { m: 1, n: 1 }, results: c.lastRun.results.slice(0, 1) } }));
+
 const views: Record<keyof CaseCounts["views"], (c: Case) => boolean> = {
   open: ({ state }) => ["new", "confirmed", "remediating", "verifying", "unverifiable"].includes(state),
   yours: (c) => views.open(c) && c.nextStep.actor === "you",

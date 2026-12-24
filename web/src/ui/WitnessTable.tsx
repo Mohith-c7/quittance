@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "./Button";
 import { formatClock, formatCount, formatDay, useNow } from "./clock";
@@ -167,7 +167,7 @@ export function WitnessTable(props: WitnessTableProps) {
                     {seen !== undefined ? (
                       <Cell outcome={seen.outcome}>
                         <span className="sr-only">{outcomes[seen.outcome].label}: </span>
-                        {reasonText(seen.reason)}
+                        <Hyphenated>{reasonText(seen.reason)}</Hyphenated>
                         {differs && (
                           <>
                             <br />
@@ -261,6 +261,16 @@ function Cell({ outcome, children }: { outcome: Outcome; children: ReactNode }) 
       <span>{children}</span>
     </div>
   );
+}
+
+/** The longest words of the reasons can break between these two parts, with a hyphen, where a column is narrower than they are. */
+function Hyphenated({ children: text }: { children: string }) {
+  return text.split(/(?<=\bunreach)(?=able\b)|(?<=\bcertifi)(?=cate\b)/i).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <span className="hyphen" />}
+      {part}
+    </Fragment>
+  ));
 }
 
 /** A vantage point without an outcome. A phone shows only drawings, so the stroke stands for the words there. */

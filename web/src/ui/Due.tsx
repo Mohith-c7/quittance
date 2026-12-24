@@ -31,7 +31,8 @@ function DueAt({ value, now }: Required<DueProps>) {
           in <Duration ms={left} />
         </>
       ) : (
-        <span className="inline-block rounded-label bg-ink px-1.5 font-medium text-inverse forced-colors:border">
+        // On two lines each has a ground of its own, as wide as its words, instead of one dark field.
+        <span className="rounded-label bg-ink box-decoration-clone px-1.5 py-px font-medium text-inverse forced-colors:border">
           {formatDuration(-left)} overdue
         </span>
       )}
