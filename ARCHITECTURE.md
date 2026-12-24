@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 4 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 changes (`docs/decisions/0004-phase-1-architecture-changes.md`) and the evidence core (`docs/decisions/0005-evidence-core-notes.md`).
+Revision 5 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 changes (`docs/decisions/0004-phase-1-architecture-changes.md`), the evidence core (`docs/decisions/0005-evidence-core-notes.md`), and ledger and policy (`docs/decisions/0008-ledger-and-policy.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -26,7 +26,7 @@ mode on other machines.
  quittance verify  (offline CLI)   --reads an evidence pack + a trusted key; no network, no database
 ```
 
-Subcommands: `server`, `vantage`, `verify`, `migrate`, `key` (print ledger-key fingerprint), `reset-password`
+Subcommands: `server`, `vantage`, `verify`, `migrate`, `key` (print the ledger-key fingerprints of an organisation), `reset-password`
 (give a person a new temporary password), `version`.
 A `dev` subcommand that starts an embedded PostgreSQL exists only in binaries built with the `dev` build
 tag, so the production binary does not contain the embedded-database code.
@@ -67,11 +67,11 @@ internal/
   evidence/               statement and predicate types, DSSE, ledger hashing, pack format  (pure: no database, no network)
   evidence/rules/         pure rule functions shared with the verifier: quorum verdict, closure rule, legal transitions
   evidence/evidencetest/  builds ledgers and packs in memory for tests; only tests import it
-  ledger/                 database-backed ledger: append, read, checkpoints, key events
+  ledger/                 owns `signing_keys`, `ledger_entries`, `ledger_checkpoints`: append under the lock, read, rotate, checkpoints
   auth/                   users, sessions, CSRF, API keys, RBAC permission table, route guard, request-scoped caller and organisation
   tenancy/                organisations, memberships, first-run setup
   audit/                  authentication and administration audit events
-  policy/                 per-organisation policy (owns `policies`); changes are ledger entries
+  policy/                 per-organisation policy (owns `policies`); defaults, limits, what a change applies to
   recipes/                check recipes
   recipes/netguard/       the only place that dials the network or builds an HTTP client
   checks/                 owns `runs`, `jobs`, `observations`; quorum evaluation; job leasing
@@ -112,7 +112,7 @@ behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL 
   or run programs on the database server; only the `dev` build may override this.
 - Every tenant table has `org_id uuid not null`, ENABLE and FORCE ROW LEVEL SECURITY, and a policy
   `org_id = nullif(current_setting('app.org_id', true), '')::uuid` for both USING and WITH CHECK.
-- `store.TenantTx(ctx, orgID, fn)` is the only way tenant data is touched: it opens a transaction and runs
+- `store.TenantTx(ctx, orgID, fn)` is the only way tenant data is touched: it opens a READ COMMITTED transaction and runs
   `select set_config('app.org_id', $1, true)` (transaction-local, so pooled connections cannot leak
   context). The application also filters by `org_id` in every query. A test fails the build if any
   package other than `store` calls the pool directly.
@@ -125,7 +125,13 @@ behind the `dev` build tag. HTTP handlers live in each package's `http.go`; SQL 
 - The scheduler lists organisations through `SystemTx`, then does each organisation's work in its own `TenantTx`.
 - Append-only tables (`ledger_entries`, `ledger_checkpoints`, `observations`, `audit_events`): the app
   role is granted only INSERT and SELECT; row triggers reject UPDATE and DELETE; a statement trigger
-  rejects TRUNCATE; `ledger_entries` has a constraint that `seq` is exactly the previous `seq` + 1 per organisation.
+  rejects TRUNCATE. A trigger on `ledger_entries` requires that `seq` is exactly the previous `seq` + 1 per organisation,
+  that `entry_hash` is the hash of the chain with this envelope, and that the time does not decrease. `signing_keys` allows
+  one change of a row: retiring a key, which erases its private part.
+- **Lock order.** A transaction that appends to a ledger calls `ledger.Lock` before it changes or locks any row, and reads
+  the state it decides on after that. `Lock` refuses a transaction that comes too late. Only the advisory lock of the
+  first-run setup may precede it. One transaction writes to one ledger. While it holds the lock it does no network I/O,
+  hashes no password and opens no other transaction. A state change and its entry are in one transaction.
 - The integration-test harness creates both roles and runs every test as `quittance_app`.
 
 Primary keys are UUIDv7 generated in the application. Timestamps are `timestamptz` in UTC from the injected clock.
@@ -140,10 +146,10 @@ Primary keys are UUIDv7 generated in the application. Timestamps are `timestampt
 | `memberships` | yes | unique (`org_id`,`user_id`); role check; `disabled_at` (this organisation only) |
 | `api_keys` | yes | secret stored as SHA-256; `created_by`; role; `revoked_at`; `last_used_at` |
 | `audit_events` | yes (nullable org for pre-auth events) | append-only; rows without an organisation can be inserted, but not read, by the server |
-| `signing_keys` | yes | organisation ledger keys: public key, private key encrypted, `active_from_seq`, `retired_at_seq` |
+| `signing_keys` | yes | organisation ledger keys: public key; private key encrypted, null once retired; `active_from_seq` and `retired_at_seq`, the first and last entry the key signs; one active key per org |
 | `vantages` | global | name, public key, operator class (`built_in`, `operator`), `last_seen_at`, `revoked_at`, credential hash |
 | `vantage_enrolment_tokens` | global | hashed, single-use, one-hour expiry |
-| `policies` | yes | one row per org: quorum M and N, closure K and minimum interval, verification window, re-check interval, proof validity (≤ 90 days), SLA days per severity, four-eyes flag, quotas; check constraints `1 <= M <= N` and `(N = 1 or 2*M > N)` |
+| `policies` | yes | one row per org: quorum M and N, closure K and minimum interval, verification window, re-check interval, proof validity (≤ 90 days), SLA days per severity, four-eyes flag, quotas; `ledger_seq` of the policy-event in force, which is also the version for optimistic concurrency; check constraints `1 <= M <= N` and `(N = 1 or 2*M > N)` |
 | `domains` | yes | unique (`org_id`,`name`) |
 | `ownership_proofs` | yes | challenge value (hashed at rest is not needed: it is public in DNS), state, `verified_at`, `expires_at`, consecutive failures |
 | `hostnames` | yes | unique (`org_id`,`name`); FK to domain |
@@ -156,7 +162,7 @@ Primary keys are UUIDv7 generated in the application. Timestamps are `timestampt
 | `statements` | yes | risk acceptances and closure attestations; expiry |
 | `connectors` | yes | type, config version, secret config encrypted |
 | `actions` | yes | immutable after proposal; `intent_digest`; state check; approval expiry |
-| `ledger_entries` | yes | PK (`org_id`,`seq`); exact envelope bytes; `entry_hash`; append-only |
+| `ledger_entries` | yes | PK (`org_id`,`seq`); exact envelope bytes (≤ 1 MiB); unique `entry_hash`; kind and time repeated from the envelope for filters; append-only |
 | `ledger_checkpoints` | yes | signed head statements issued on request and at pack export |
 | `packs` | yes | generated evidence packs (metadata, bytes, digest) |
 
@@ -206,11 +212,14 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
   and checkpoint with the organisation's ledger key. Role separation is enforced by the verifier.
 - **Ledger:** per organisation. Every ledger statement's predicate carries
   `ledger: {orgId, seq, prevEntryHash}`, built and signed while holding the organisation's advisory lock,
-  so chain position is under the signature.
+  so chain position is under the signature. `recordedAt` is the time of the clock in whole microseconds, or that of the
+  previous entry if the clock is behind it.
   `entry_hash = SHA-256("quittance-ledger-entry-v1" || 0x00 || org_id (16 bytes) || uint64be(seq) || prev_hash (32) || SHA-256(envelope_bytes))`;
   the first `prev_hash` is 32 zero bytes.
-- **Keys are ledger facts.** Entry 1 is a genesis `key-event` signed by the first ledger key. Rotation is
-  a `key-event` naming the incoming key, signed by both the outgoing and the incoming key. Vantage enrolment
+- **Keys are ledger facts.** Entry 1 is a genesis `key-event` signed by the first ledger key; it and the first
+  `policy-event` are written in the transaction that creates the organisation. Rotation is
+  a `key-event` naming the incoming key, signed by both the outgoing and the incoming key; the same transaction erases the
+  private part of the outgoing key. Vantage enrolment
   and revocation are `key-event` entries appended to every organisation's ledger (and existing vantages are recorded when an
   organisation is created). A vantage has one active key at a time (ADR 0005,
   section 8). Key validity is a `seq` range, never a wall-clock window.
@@ -246,7 +255,9 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
      key X, contiguous seq a..b, n entries exist after b) and what was not.
 
 The private ledger key and connector secrets are encrypted with AES-256-GCM under a master key
-(`QUITTANCE_MASTER_KEY` or `QUITTANCE_MASTER_KEY_FILE`). Ciphertext format:
+(`QUITTANCE_MASTER_KEY` or `QUITTANCE_MASTER_KEY_FILE`, exactly one). At start the server opens the ledger key of every
+organisation and refuses to run if it cannot; if the migrations are applied later, it does so before it becomes ready. Keys
+are shown only if they follow from the signed key events. Ciphertext format:
 `v1 | key_id | 96-bit random nonce | ciphertext`, with associated data `table | column | org_id | row_id`.
 
 ## 6. Checks and vantage points
@@ -309,8 +320,8 @@ The private ledger key and connector secrets are encrypted with AES-256-GCM unde
   is `quittance_session` without `Secure`, so that `http://localhost` works.
 - API keys: 256-bit random, `Authorization: Bearer`, exempt from CSRF, never combined with cookies. The
   permissions `action.approve`, `case.accept_risk` and `case.attest_closure` are session-only and can
-  never be held by an API key. Neither can managing members and keys, which would lead to them, nor the
-  operator's permissions.
+  never be held by an API key. Neither can managing members and keys, which would lead to them, replacing the
+  ledger key, changing the policy, nor the operator's permissions.
 - Accounts are shared by all organisations and nobody proves an address. Adding an existing account to an
   organisation therefore needs an admin who is also an operator, who must confirm an account that somebody
   else created. An account that still has a temporary password cannot be added.
@@ -320,6 +331,10 @@ The private ledger key and connector secrets are encrypted with AES-256-GCM unde
   permission. A central table maps roles to permissions (`docs/security/permissions.md` is generated from it).
 - Validation: strict decoding (unknown fields rejected), size limits, explicit validation.
 - Lists: cursor pagination (`limit` ≤ 200, opaque `cursor`), deterministic ordering.
+- A change of the policy names the version it is based on, and a rotation the key it replaces. If either is no longer
+  current the answer is 409 and nothing changes. The policy is returned with what a change applies to
+  (`docs/decisions/0008-ledger-and-policy.md`, section 7).
+- Every member may read the ledger and issue a checkpoint.
 - Rate limiting: in-memory token buckets for sign-in (per IP and per account) and ingestion (per key).
   Client IP comes from `X-Forwarded-For` only for peers listed in `QUITTANCE_TRUSTED_PROXIES`.
 - Security headers on all responses; strict Content-Security-Policy for the web app. Pack downloads are
@@ -352,9 +367,9 @@ have identical bytes on every platform.
 
 ## 10. Operations
 
-Configuration by environment variables only (`.env.example` documents all). Structured JSON logs to stdout
+Configuration by environment variables only (`.env.example` documents all). The master key may be in a file that a variable names. Structured JSON logs to stdout
 with request ids; secrets, tokens, credentials and connector configuration are never logged. `/healthz`
-(liveness) and `/readyz` (database reachable, migrations current, runtime role is not privileged).
+(liveness) and `/readyz` (database reachable, migrations current and ledgers prepared, runtime role is not privileged).
 Graceful shutdown drains HTTP and releases job leases.
 
 ## 11. Known limits (stated, not hidden)
@@ -362,7 +377,11 @@ Graceful shutdown drains HTTP and releases job leases.
 - **The ledger is not tamper-evident against whoever holds the ledger key and the database.** Such a
   party can rewrite history. Checkpoints handed to a third party bound that risk from the moment they are
   handed over; there is no built-in external anchoring in v1.
-- **All timestamps are asserted by the signer.** Nothing proves when an entry was really made.
+- **All timestamps are asserted by the signer.** Nothing proves when an entry was really made. If the clock was ahead when
+  an entry was made, later entries carry the same time until the clock has caught up.
+- **Erasing a retired ledger key does not reach every copy.** Old row versions until the next vacuum, write-ahead logs and
+  backups still have it, encrypted under the master key.
+- **A lost master key cannot be recovered**, and then no ledger can continue. What is recorded stays verifiable.
 - **Verification needs the organisation's key fingerprint from a trusted channel.** Without it a pack
   proves only internal consistency.
 - **Statements by people are server-attested.** The ledger records which authenticated user acted; the

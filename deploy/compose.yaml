@@ -93,6 +93,7 @@ services:
     environment:
       QUITTANCE_LOG_LEVEL: "${QUITTANCE_LOG_LEVEL:-info}"
       QUITTANCE_DATABASE_URL: "postgres://quittance_app:${QUITTANCE_DB_APP_PASSWORD:?set it in deploy/.env, see deploy/.env.example}@database:5432/quittance?sslmode=disable"
+      QUITTANCE_MASTER_KEY: "${QUITTANCE_MASTER_KEY:?set it in deploy/.env, see deploy/.env.example}"
     networks: [database, web]
     ports:
       # Plain HTTP, so only for a TLS reverse proxy on this machine. Docker Engine before 28.0.0 lets other hosts

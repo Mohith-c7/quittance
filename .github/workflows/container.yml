@@ -1,6 +1,6 @@
 name: Container
 
-# Builds the image and runs the compose stack with throwaway passwords. Nothing is published.
+# Builds the image and runs the compose stack with throwaway passwords and a throwaway key. Nothing is published.
 
 on:
   pull_request:
@@ -57,16 +57,16 @@ jobs:
       - name: Check the Dockerfile with BuildKit
         run: docker build --check ..
 
-      - name: The stack does not start without passwords
+      - name: The stack does not start without its secrets
         run: |
           if output="$(docker compose up --detach 2>&1)"; then
             echo "It started without deploy/.env." >&2
             exit 1
           fi
-          # Which of the three it names first depends on the version of Compose, and in some versions on chance.
-          grep -E "required variable QUITTANCE_DB_(SUPERUSER|OWNER|APP)_PASSWORD is missing a value" <<< "${output}"
+          # Which of the four it names first depends on the version of Compose, and in some versions on chance.
+          grep -E "required variable QUITTANCE_(DB_(SUPERUSER|OWNER|APP)_PASSWORD|MASTER_KEY) is missing a value" <<< "${output}"
 
-      - name: Generate throwaway passwords
+      - name: Generate throwaway secrets
         run: |
           umask 077
           for role in SUPERUSER OWNER APP; do
@@ -74,6 +74,9 @@ jobs:
             echo "::add-mask::${password}"
             echo "QUITTANCE_DB_${role}_PASSWORD=${password}" >> .env
           done
+          master_key="$(openssl rand -base64 32)"
+          echo "::add-mask::${master_key}"
+          echo "QUITTANCE_MASTER_KEY=${master_key}" >> .env
           echo "QUITTANCE_VERSION=ci-${GITHUB_SHA}" >> .env
 
       - name: Build the image
@@ -152,6 +155,23 @@ jobs:
           echo "exit code ${code}: ${output}"
           [ "${code}" -eq 1 ]
           grep --quiet --fixed-strings 'refusing to start: database role "quittance_owner"' <<< "${output}"
+
+      # The wrong key can only be recognised once an organisation has a ledger.
+      - name: The server refuses to start with another master key
+        run: |
+          token="$(docker compose logs --no-color --no-log-prefix server | sed -n 's/.*"setup_token":"\([^"]*\)".*/\1/p' | tail -n 1)"
+          echo "::add-mask::${token}"
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::${password}"
+          jq --null-input --arg token "${token}" --arg password "${password}" '{setupToken: $token, organizationName: "CI",
+            organizationSlug: "ci", email: "ci@example.com", displayName: "CI", password: $password}' |
+            curl --fail --silent --show-error --max-time 30 --header 'Content-Type: application/json' --data @- "${BASE_URL}/api/v1/setup"
+          code=0
+          output="$(timeout 60 docker compose run --rm --no-deps -T --env QUITTANCE_MASTER_KEY="$(openssl rand -base64 32)" server 2>&1)" || code=$?
+          echo "exit code ${code}: ${output}"
+          [ "${code}" -eq 1 ]
+          grep --quiet --fixed-strings 'this is not the master key' <<< "${output}"
+          docker compose run --rm --no-deps -T server key ci | tee /dev/stderr | grep 'ed25519:'
 
       - name: Bootstrap and migrations can run again
         run: |

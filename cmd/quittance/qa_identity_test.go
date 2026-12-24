@@ -222,7 +222,7 @@ func TestEveryStateChangeNeedsTheCSRFToken(t *testing.T) {
 			continue
 		}
 		n++
-		path = strings.NewReplacer("{userId}", testID, "{keyId}", testID).Replace(path)
+		path = strings.NewReplacer("{userId}", testID, "{keyId}", testID, "{checkpointId}", testID).Replace(path)
 		admin.with("X-CSRF-Token", "").do(method, path, map[string]any{}).want(403, "csrf_token_invalid")
 		admin.with("X-CSRF-Token", admin.cookie.Value).do(method, path, map[string]any{}).want(403, "csrf_token_invalid")
 		admin.with("Sec-Fetch-Site", "cross-site").do(method, path, map[string]any{}).want(403, "cross_origin_request")
@@ -370,7 +370,9 @@ func TestNothingHappensWithoutItsAuditEvent(t *testing.T) {
 		return a.db.QueryAdmin(t, `
 			select concat_ws(' ', (select count(*) from organizations), (select count(*) from users), (select count(*) from sessions),
 				(select count(*) from api_keys where revoked_at is null), (select count(*) from memberships where disabled_at is null and role = 'admin'),
-				(select string_agg(md5(password_hash), ',' order by id) from users))`)
+				(select string_agg(md5(password_hash), ',' order by id) from users),
+				(select count(*) from ledger_entries), (select count(*) from signing_keys where retired_at_seq is null),
+				(select count(*) from ledger_checkpoints), (select string_agg(max_hostnames::text, ',') from policies))`)
 	}
 
 	before := state()
@@ -386,6 +388,7 @@ func TestNothingHappensWithoutItsAuditEvent(t *testing.T) {
 	second := admin.addMember("second@example.com", auth.Admin, "canary-second-password")
 	a.signIn("second@example.com", "canary-second-password")
 	keyID, _ := admin.addKey("key", auth.Viewer)
+	fingerprint := admin.do("GET", "/api/v1/ledger/keys", nil).want(200, "").items()[0]["fingerprint"]
 	before = state()
 	a.db.ExecAdmin(t, forbid)
 	for _, r := range []struct {
@@ -398,6 +401,9 @@ func TestNothingHappensWithoutItsAuditEvent(t *testing.T) {
 		{"POST", "/api/v1/api-keys", map[string]any{"name": "k", "role": "viewer"}},
 		{"DELETE", "/api/v1/api-keys/" + keyID, nil},
 		{"POST", "/api/v1/organizations", map[string]any{"name": "X", "slug": "x"}},
+		{"POST", "/api/v1/ledger/keys", map[string]any{"currentFingerprint": fingerprint}},
+		{"POST", "/api/v1/ledger/checkpoints", nil},
+		{"PUT", "/api/v1/policy", changedPolicy(admin.policy(), "quotas.maxHostnames", 7)},
 		{"PUT", "/api/v1/account/password", map[string]any{"currentPassword": adminPassword, "newPassword": "canary-other-password"}},
 		{"DELETE", "/api/v1/session", nil},
 	} {

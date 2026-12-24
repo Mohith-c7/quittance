@@ -54,6 +54,13 @@ func run(ctx context.Context, args []string, getenv config.Getenv, stdout, stder
 		}
 		return 0
 	}
+	if len(args) == 2 && args[0] == "key" {
+		if err := keyCommand(ctx, args[1], getenv, stdout, stderr); err != nil {
+			fmt.Fprintf(stderr, "quittance key: %v\n", err)
+			return exitFailure
+		}
+		return 0
+	}
 	if len(args) == 1 {
 		switch args[0] {
 		case "help", "-h", "--help":
@@ -80,6 +87,7 @@ func usage(w io.Writer) {
 	for _, c := range commands() {
 		fmt.Fprintf(w, "  %-22s %s\n", c.name, c.summary)
 	}
+	fmt.Fprintf(w, "  %-22s %s\n", "key <organisation>", "print the fingerprints of the ledger keys of an organisation, given its slug")
 	fmt.Fprintf(w, "  %-22s %s\n", "reset-password <email>", "give a person a new temporary password")
 	fmt.Fprintf(w, "  %-22s %s\n", "verify <pack>", "check an evidence pack offline; see quittance verify --help")
 	fmt.Fprint(w, "\nConfiguration is read from environment variables; see .env.example.\n")

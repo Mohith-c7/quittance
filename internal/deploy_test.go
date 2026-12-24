@@ -20,9 +20,10 @@ const (
 	superuserPassword = "QUITTANCE_DB_SUPERUSER_PASSWORD"
 	ownerPassword     = "QUITTANCE_DB_OWNER_PASSWORD"
 	appPassword       = "QUITTANCE_DB_APP_PASSWORD"
+	masterKey         = "QUITTANCE_MASTER_KEY"
 )
 
-var deployPasswords = []string{superuserPassword, ownerPassword, appPassword}
+var deploySecrets = []string{superuserPassword, ownerPassword, appPassword, masterKey}
 
 func readFile(t *testing.T, name string) string {
 	t.Helper()
@@ -84,7 +85,7 @@ type composeService struct {
 	} `json:"depends_on"`
 }
 
-// loadCompose returns the file as Compose itself resolves it, with a recognisable value for each password.
+// loadCompose returns the file as Compose itself resolves it, with a recognisable value for each secret.
 func loadCompose(t *testing.T) (services map[string]composeService, internalNetworks map[string]bool) {
 	t.Helper()
 	var file struct {
@@ -103,7 +104,7 @@ func loadCompose(t *testing.T) (services map[string]composeService, internalNetw
 	return file.Services, internalNetworks
 }
 
-// composeConfig returns the output of `docker compose config` with the passwords and more lines in the .env file.
+// composeConfig returns the output of `docker compose config` with the secrets and more lines in the .env file.
 func composeConfig(t *testing.T, settings string) []byte {
 	t.Helper()
 	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
@@ -114,7 +115,7 @@ func composeConfig(t *testing.T, settings string) []byte {
 	}
 	envFile := filepath.Join(t.TempDir(), "env")
 	var values strings.Builder
-	for _, name := range deployPasswords {
+	for _, name := range deploySecrets {
 		values.WriteString(name + "=canary-" + name + "\n")
 	}
 	values.WriteString(settings)
@@ -175,20 +176,20 @@ func TestComposeGivesEachServiceOnlyItsCredentials(t *testing.T) {
 		"database":      {superuserPassword},
 		"bootstrap":     {superuserPassword, ownerPassword, appPassword},
 		"migrate":       {ownerPassword},
-		"server":        {appPassword},
+		"server":        {appPassword, masterKey},
 		"server-health": nil,
 	}
 	if got := slices.Sorted(maps.Keys(services)); !slices.Equal(got, slices.Sorted(maps.Keys(want))) {
 		t.Errorf("services = %q", got)
 	}
 	for name, s := range services {
-		for _, password := range deployPasswords {
+		for _, secret := range deploySecrets {
 			has := false
 			for _, v := range s.Environment {
-				has = has || strings.Contains(v, "canary-"+password)
+				has = has || strings.Contains(v, "canary-"+secret)
 			}
-			if has != slices.Contains(want[name], password) {
-				t.Errorf("%s: has %s = %v", name, password, has)
+			if has != slices.Contains(want[name], secret) {
+				t.Errorf("%s: has %s = %v", name, secret, has)
 			}
 		}
 	}
@@ -251,6 +252,9 @@ func TestComposeRestrictsContainersAndOrdersTheStart(t *testing.T) {
 			t.Errorf("%s waits for %s with condition %q, want %q", step.service, step.after, got, step.condition)
 		}
 	}
+	if got := services["server"].Environment[masterKey]; got != "canary-"+masterKey {
+		t.Errorf("the server gets the master key %q", got)
+	}
 	if got := services["migrate"].Command; !slices.Equal(got, []string{"migrate"}) {
 		t.Errorf("migrate runs %q", got)
 	}
@@ -294,9 +298,9 @@ func TestDockerfileFinalStage(t *testing.T) {
 	}
 }
 
-func TestDeployEnvExampleHasNoPasswords(t *testing.T) {
+func TestDeployEnvExampleHasNoSecrets(t *testing.T) {
 	example := readFile(t, "../deploy/.env.example")
-	for _, name := range deployPasswords {
+	for _, name := range deploySecrets {
 		if !regexp.MustCompile(`(?m)^` + name + `=$`).MatchString(example) {
 			t.Errorf("%s is missing or has a value", name)
 		}
@@ -342,17 +346,17 @@ func workflowStep(t *testing.T, name string) string {
 
 // Docker Compose 2.38.2, which the ubuntu-24.04 runner has, uses compose-go 2.7.1. That version visits the file
 // in the random order of Go maps and reports only the first missing variable. The step must accept any of them.
-func TestWorkflowStepAcceptsAnyMissingPassword(t *testing.T) {
-	step := workflowStep(t, "The stack does not start without passwords")
+func TestWorkflowStepAcceptsAnyMissingSecret(t *testing.T) {
+	step := workflowStep(t, "The stack does not start without its secrets")
 	run := func(t *testing.T, fake string) ([]byte, error) {
 		cmd := exec.Command(bashPath(t), "-eo", "pipefail", "-c", step)
 		cmd.Dir = t.TempDir()
 		cmd.Env = append(envWithout("QUITTANCE_", "PATH=", "Path="), fakeProgram(t, "docker", fake))
 		return cmd.CombinedOutput()
 	}
-	for i, first := range deployPasswords {
+	for i, first := range deploySecrets {
 		t.Run(first, func(t *testing.T) {
-			order := strings.Join(slices.Concat(deployPasswords[i:], deployPasswords[:i]), " ")
+			order := strings.Join(slices.Concat(deploySecrets[i:], deploySecrets[:i]), " ")
 			out, err := run(t, `if [ -f .env ]; then . ./.env; fi
 for name in `+order+`; do
   eval "value=\${$name:-}"

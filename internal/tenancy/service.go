@@ -15,7 +15,9 @@ import (
 	"github.com/Mohith-c7/quittance/internal/audit"
 	"github.com/Mohith-c7/quittance/internal/auth"
 	"github.com/Mohith-c7/quittance/internal/clock"
+	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/httpx"
+	"github.com/Mohith-c7/quittance/internal/ledger"
 	"github.com/Mohith-c7/quittance/internal/store"
 )
 
@@ -29,6 +31,7 @@ type Options struct {
 	Clock  clock.Clock
 	Logger *slog.Logger
 	Hasher *auth.Hasher
+	Ledger *ledger.Ledger
 	// SetupToken authorises the set-up of a new installation.
 	SetupToken string
 }
@@ -39,6 +42,7 @@ type Service struct {
 	clk        clock.Clock
 	logger     *slog.Logger
 	hasher     *auth.Hasher
+	ledger     *ledger.Ledger
 	setupToken string
 	setupLimit *auth.Limiter
 }
@@ -46,7 +50,7 @@ type Service struct {
 // New returns a service.
 func New(o Options) *Service {
 	return &Service{
-		st: o.Store, clk: o.Clock, logger: o.Logger, hasher: o.Hasher, setupToken: o.SetupToken,
+		st: o.Store, clk: o.Clock, logger: o.Logger, hasher: o.Hasher, ledger: o.Ledger, setupToken: o.SetupToken,
 		setupLimit: auth.NewLimiter(o.Clock, 10, 6*time.Second),
 	}
 }
@@ -99,6 +103,11 @@ func (s *Service) setUp(ctx context.Context, name, slug string, operator auth.Ne
 		} else if !none {
 			return errSetupCompleted
 		}
+		// Before the first change, as the lock order of the ledger demands.
+		w, err := s.ledger.Lock(ctx, tx, org.ID)
+		if err != nil {
+			return err
+		}
 		if err := insertOrganization(ctx, tx, org); err != nil {
 			return err
 		}
@@ -110,6 +119,10 @@ func (s *Service) setUp(ctx context.Context, name, slug string, operator auth.Ne
 			return errors.New("an installation without organisations has a user with this address")
 		}
 		if _, err := insertMembership(ctx, tx, org.ID, userID, auth.Admin, org.CreatedAt); err != nil {
+			return err
+		}
+		// Nobody is signed in during the setup, so the ledger names the system.
+		if err := startLedger(ctx, tx, w, org.ID, evidence.SystemActor()); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{
@@ -128,10 +141,17 @@ func (s *Service) newOrganization(name, slug string) organization {
 func (s *Service) createOrganization(ctx context.Context, actor auth.Principal, name, slug string) (organization, error) {
 	org := s.newOrganization(name, slug)
 	err := s.st.TenantTx(ctx, org.ID, func(ctx context.Context, tx store.Tx) error {
+		w, err := s.ledger.Lock(ctx, tx, org.ID)
+		if err != nil {
+			return err
+		}
 		if err := insertOrganization(ctx, tx, org); err != nil {
 			return err
 		}
 		if _, err := insertMembership(ctx, tx, org.ID, actor.UserID, auth.Admin, org.CreatedAt); err != nil {
+			return err
+		}
+		if err := startLedger(ctx, tx, w, org.ID, actor.Actor()); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{

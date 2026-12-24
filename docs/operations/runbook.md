@@ -8,8 +8,9 @@ production binary on Windows and PostgreSQL 16.15, unless a line says otherwise;
 system adds to connection errors differs on Linux. The `docker compose` commands had not been run when this was
 written, because the development machine has no Docker engine; `.github/workflows/container.yml` runs the stack.
 
-**Not yet built:** metrics, tracing, alerts, scheduled backups, and everything about users, checks, vantage
-points and the ledger. The health endpoints and the log are the only sources of information.
+The parts about the master key and the ledger were checked with the Go tests of `cmd/quittance`, not by hand.
+
+**Not yet built:** metrics, tracing, alerts, scheduled backups, and everything about checks and vantage points. The health endpoints and the log are the only sources of information.
 
 `docker compose` commands are run in the `deploy` directory.
 
@@ -33,8 +34,8 @@ reached. It stays `200` while the database is down, on purpose: a restart would 
 | Failed check | Meaning | What to do |
 |---|---|---|
 | `database` | PostgreSQL does not answer, or refuses the connection | Is PostgreSQL running and reachable? Has the password changed? The server recovers by itself when the database is back |
-| `migrations` | The schema is not the one this version expects | `N migrations have not been applied` or `relation "public.schema_migrations" does not exist`: run `quittance migrate`. `which this version of quittance does not know`: the database belongs to a newer version; run that one or restore a backup. `was changed after it was applied`: the binary is not from the same history as the database; do not edit `schema_migrations`, find the right binary |
-| `role` | The database role became too powerful after the server started | Undo the change to the role: see "The server refuses to start" below. Until then tenant isolation may not hold |
+| `migrations` | The schema is not the one this version expects | `N migrations have not been applied` or `relation "public.schema_migrations" does not exist`: run `quittance migrate`. `which this version of quittance does not know`: the database belongs to a newer version; run that one or restore a backup. `was changed after it was applied`: the binary is not from the same history as the database; do not edit `schema_migrations`, find the right binary. `the ledgers are still being prepared`: the server is checking the ledger keys after the migrations; wait. `ledger of organisation ...`: see "The server refuses to start: the master key" below. Until this check passes for the first time the API answers `503` with the code `not_ready` |
+| `role` | The database role became too powerful after the server started | Undo the change to the role: see "The server refuses to start: the database role" below. Until then tenant isolation may not hold |
 
 In the compose stack, `docker compose ps` shows the result of `/readyz` as the health of `server-health`. Docker
 does not restart anything because of it. The restart policy restarts a server that *exits*.
@@ -94,11 +95,27 @@ restart policy tries again until the database answers.
 | `reach database: failed to connect ...` and exit | The database is down, or the host, port or network is wrong | Start or fix it; the process manager restarts the server |
 | `password authentication failed for user "quittance_app"` | The password in the URL is not the one in the database | Set it again: next section |
 | `listen: listen tcp ...: bind: ...` | Another process uses the port | Free it, or change `QUITTANCE_LISTEN_ADDR`; in the stack `QUITTANCE_HTTP_PORT` |
-| Warning `not ready to serve` at start, and `/readyz` is 503 | Migrations are missing | `quittance migrate`; no restart is needed |
+| Warning `not ready to serve` at start, and `/readyz` is 503 | Migrations are missing | `quittance migrate`; no restart is needed. The server then checks the master key, and stops with `refusing to go on` if it is wrong |
 | Warning `the connection to the database can be unencrypted` | `sslmode` allows plain text to another host | Expected in the compose stack. Otherwise set `sslmode=verify-full` |
 | `/` answers 503 while `/readyz` is 200 | The binary was compiled without the web application | Build `web/` before the binary |
 
-### The server refuses to start
+### The server refuses to start: the master key
+
+| Message | Cause | Fix |
+|---|---|---|
+| `QUITTANCE_MASTER_KEY or QUITTANCE_MASTER_KEY_FILE is required` | Neither variable reached the process | Set one of them. For a new installation make a key first; for an existing one find the old key |
+| `only one of QUITTANCE_MASTER_KEY and QUITTANCE_MASTER_KEY_FILE may be set` | Both are set | Remove one |
+| `QUITTANCE_MASTER_KEY_FILE: cannot use the file that it names (value not shown)` | There is no such file, or the server may not read it. The value is not repeated, because it could be the key itself | Put the path of the file there. If it was the key, move it to `QUITTANCE_MASTER_KEY` |
+| `... it must be 32 random bytes in base64` | The value is cut off, or is something else | Compare it with your copy. It has 44 characters |
+| `refusing to start: ledger of organisation "...": this is not the master key that the installation has used so far` | The key belongs to another installation, or was made anew | Put the old key back. **Do not make a new one:** it cannot open anything |
+| `... the value is damaged or belongs to another location` | The row of the ledger key in the database was changed | Treat it as tampering or a failing disk. Restore `signing_keys` from a backup |
+| `... the ledger and its keys do not fit together: ...` | Rows of `signing_keys` or `ledger_entries` were added, changed or removed. `quittance key` and the list of keys fail with the same message | The same. Do not pass on a fingerprint of this organisation until it is resolved |
+| `a stored checkpoint is not valid and is not given out` (an error in the log; the server runs) | Somebody wrote to `ledger_checkpoints` | Treat it as tampering. The server has issued another checkpoint instead |
+
+If the server started before the migrations were applied, it finds these faults later and stops with `refusing to go on:`
+instead of `refusing to start:`.
+
+### The server refuses to start: the database role
 
 ```
 quittance server: refusing to start: database role "quittance_owner" must not be used by the server: it owns or can assume ownership of tables in the application schema, and it owns ...
@@ -121,16 +138,55 @@ quittance_app` in `psql` as superuser, then change the environment file and rest
 Superuser, with containers: run `docker compose exec database psql --username=postgres --command='\password'`, enter
 the new password, put the same value into `deploy/.env` and run `docker compose up --detach`.
 
+## The master key
+
+It encrypts the private key of every ledger. `openssl rand -base64 32` makes one; do that once, before the first start.
+
+**Keep at least one copy outside the machine**, for example in the password manager of your organisation or printed in a
+safe, and never together with the database backups: whoever has both can write a false ledger that verifies.
+
+**If it is lost,** nobody can recover it, and this version has no way to go on without it:
+
+- No organisation can add another ledger entry. The server does not even start.
+- What is recorded is not lost. Entries, checkpoints and fingerprints are not encrypted, and packs that were made before
+  can be verified as ever. `quittance key <organisation>` works without the master key.
+- Rotating the ledger key does not help, because the old key has to sign the rotation. The organisation has to start again
+  in a new installation, with a new ledger and a new fingerprint, and tell those who verify its packs.
+
+**If somebody else has it** and has also seen the database or a backup, they have the ledger keys that were current then.
+Take the database access away first, then replace the ledger key of every organisation. That protects only what comes
+after, and only from somebody who cannot read the database again. This version cannot change the master key itself.
+
+## Ledger keys
+
+`quittance key <organisation>` prints the fingerprints of an organisation, given its slug. Run it with the environment of the
+server. With containers: `docker compose run --rm --no-deps server key <organisation>`. The API gives the same at
+`/api/v1/ledger/keys`. Pass a fingerprint to those who verify evidence by a way that they trust, not with the evidence.
+
+An admin replaces the key with `POST /api/v1/ledger/keys`. Fingerprints that were handed out stay valid: the ledger leads
+from the old key to the new one. If you replace the key because somebody may have had access to it, **also give the new
+fingerprint and a new checkpoint to everybody who has the old fingerprint**. Whoever has the old key can make another ledger
+that branches off before the rotation, and only the new fingerprint or a checkpoint exposes it. The private part of the old key is erased
+from the table. Copies remain in write-ahead logs and backups, and in the table file until PostgreSQL vacuums it;
+`vacuum full signing_keys` as a superuser does that at once.
+
+Give a checkpoint (`POST /api/v1/ledger/checkpoints`, then download it) regularly to somebody outside, such as the auditor.
+It is the only protection against a ledger that is rewritten by whoever holds the database and the master key.
+
+## The clock
+
+Keep the clock of the host synchronised (NTP). The time of ledger entries never decreases. If the clock was ahead for a while and
+has been corrected, new entries get the time of the last one until the clock has caught up, and the log has the warning
+`the clock of this machine is behind the last ledger entry`.
+
 ## What to back up
 
 | What | Why |
 |---|---|
 | The database `quittance`, dumped as superuser | All data of the application |
-| `deploy/.env`, or the files in `/etc/quittance` | Passwords. They can be replaced, but a restore is faster with them |
+| The master key, apart from the database | It cannot be replaced: see above |
+| `deploy/.env`, or the files in `/etc/quittance` | Passwords, and the master key. The passwords can be replaced, but a restore is faster with them |
 | The source version or image that was running, and your changes to `compose.yaml` | A dump fits the version that made it, or a later one |
 | Configuration and certificates of the reverse proxy | Not part of Quittance |
 
 The server keeps no files of its own.
-
-**Later:** the master key (`QUITTANCE_MASTER_KEY`), not yet built, will encrypt signing keys and connector secrets. From
-then on a database backup without it cannot be fully used. It must be backed up, and not next to the dumps.

@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"time"
 	"uuid"
 
 	"github.com/Mohith-c7/quittance/internal/httpx"
@@ -29,15 +28,7 @@ func ListHandler(st *store.Store, logger *slog.Logger, orgOf func(context.Contex
 			v.Check(err == nil, "actorUserId", "Must be a UUID.")
 			f.actor = &id
 		}
-		instant := func(name string) *time.Time {
-			if !q.Has(name) {
-				return nil
-			}
-			t, err := time.Parse(time.RFC3339, q.Get(name))
-			v.Check(err == nil, name, "Must be a time such as 2026-01-31T00:00:00Z.")
-			return &t
-		}
-		f.from, f.to = instant("from"), instant("to")
+		f.from, f.to = v.Time(q, "from"), v.Time(q, "to")
 		if !v.Valid(w, r) {
 			return
 		}

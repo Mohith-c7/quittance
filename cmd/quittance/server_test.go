@@ -48,7 +48,7 @@ type runningServer struct {
 // startServer runs the real `server` command on a random port.
 func startServer(t *testing.T, databaseURL string) *runningServer {
 	t.Helper()
-	return startServerWith(t, map[string]string{config.DatabaseURLVar: databaseURL})
+	return startServerWith(t, map[string]string{config.DatabaseURLVar: databaseURL, config.MasterKeyVar: testutil.MasterKey('m')})
 }
 
 func startServerWith(t *testing.T, env map[string]string) *runningServer {
@@ -252,6 +252,9 @@ func TestRunCommandLine(t *testing.T) {
 		{[]string{"nope"}, exitUsage, "", "Usage:"},
 		{[]string{"version", "extra"}, exitUsage, "", "Usage:"},
 		{[]string{"server"}, exitFailure, "", config.DatabaseURLVar + " is required"},
+		{[]string{"server"}, exitFailure, "", config.MasterKeyVar + " or " + config.MasterKeyFileVar + " is required"},
+		{[]string{"key"}, exitUsage, "", "key <organisation>"},
+		{[]string{"key", "first"}, exitFailure, "", config.DatabaseURLVar + " is required"},
 		{[]string{"verify"}, exitUsage, "", "Usage: quittance verify"},
 		{[]string{"verify", goldenPack, "--trusted-key", goldenKey}, 0, "VERIFIED\n", ""},
 		{[]string{"verify", goldenPack, "--trusted-key", strings.Repeat("0", 64)}, exitFailure, "VERIFICATION FAILED", ""},

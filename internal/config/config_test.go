@@ -2,25 +2,37 @@ package config
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Mohith-c7/quittance/internal/secrets"
 )
+
+// 32 bytes "k".
+var validMasterKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32))
 
 const validURL = "postgres://app:s3cr3t-pw@db.internal:5432/quittance"
 
 func env(kv map[string]string) Getenv { return func(k string) string { return kv[k] } }
 
 func TestLoadServerDefaults(t *testing.T) {
-	got, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL}))
+	got, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL, MasterKeyVar: validMasterKey}))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got.MasterKey == nil {
+		t.Fatal("no master key")
+	}
+	got.MasterKey = nil
 	want := Server{
 		Common:      Common{Environment: Production, LogLevel: slog.LevelInfo},
 		ListenAddr:  "127.0.0.1:8080",
@@ -34,7 +46,7 @@ func TestLoadServerDefaults(t *testing.T) {
 
 func TestLoadServerExplicit(t *testing.T) {
 	got, err := LoadServer(env(map[string]string{
-		DatabaseURLVar: validURL, EnvVar: "development", ListenAddrVar: ":9000", LogLevelVar: "DEBUG",
+		DatabaseURLVar: validURL, MasterKeyVar: validMasterKey, EnvVar: "development", ListenAddrVar: ":9000", LogLevelVar: "DEBUG",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +61,7 @@ func TestLoadServerReportsEveryProblem(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, name := range []string{EnvVar, ListenAddrVar, LogLevelVar, DatabaseURLVar} {
+	for _, name := range []string{EnvVar, ListenAddrVar, LogLevelVar, DatabaseURLVar, MasterKeyVar} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error does not mention %s: %v", name, err)
 		}
@@ -134,6 +146,51 @@ func TestLoadAccessRejects(t *testing.T) {
 	}
 }
 
+func TestMasterKey(t *testing.T) {
+	file := func(content string) string {
+		name := filepath.Join(t.TempDir(), "key")
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	for name, tt := range map[string]struct{ value, file, want string }{
+		"value":                  {validMasterKey, "", ""},
+		"file":                   {"", file(validMasterKey + "\r\n"), ""},
+		"neither":                {"", "", "QUITTANCE_MASTER_KEY or QUITTANCE_MASTER_KEY_FILE is required"},
+		"both, although equal":   {validMasterKey, file(validMasterKey), "only one of"},
+		"not base64":             {"s3cr3t!", "", "QUITTANCE_MASTER_KEY: "},
+		"too short":              {"czNjcjN0", "", "has 6 bytes, need 32"},
+		"file does not exist":    {"", missing, "QUITTANCE_MASTER_KEY_FILE: "},
+		"the key itself":         {"", validMasterKey, "value not shown"},
+		"a directory":            {"", t.TempDir(), "value not shown"},
+		"empty file":             {"", file("\n"), "has 0 bytes, need 32"},
+		"file is something else": {"", file(strings.Repeat("s3cr3t", 1000)), "too large"},
+		"file with a bad value":  {"", file("s3cr3t!"), "QUITTANCE_MASTER_KEY_FILE: "},
+	} {
+		cfg, err := LoadServer(env(map[string]string{DatabaseURLVar: validURL, MasterKeyVar: tt.value, MasterKeyFileVar: tt.file}))
+		switch {
+		case tt.want == "":
+			if err != nil || cfg.MasterKey == nil {
+				t.Errorf("%s: err = %v", name, err)
+			}
+		case err == nil || !strings.Contains(err.Error(), tt.want):
+			t.Errorf("%s: err = %v, want %q", name, err, tt.want)
+		case strings.Contains(err.Error(), "s3cr3t") || strings.Contains(err.Error(), "czNjcjN0") || strings.Contains(err.Error(), validMasterKey) ||
+			tt.file != "" && strings.Contains(err.Error(), tt.file):
+			t.Errorf("%s: the error contains the value: %v", name, err)
+		}
+	}
+	// Commands on the host work without it, also when it is lost.
+	if _, err := LoadHost(env(map[string]string{DatabaseURLVar: validURL})); err != nil {
+		t.Error(err)
+	}
+	if _, err := LoadHost(env(map[string]string{MasterKeyVar: validMasterKey})); err == nil {
+		t.Error("a host command starts without a database")
+	}
+}
+
 func TestMigrateDoesNotFallBackToTheRuntimeURL(t *testing.T) {
 	_, err := LoadMigrate(env(map[string]string{DatabaseURLVar: validURL}))
 	if err == nil || !strings.Contains(err.Error(), MigrateDatabaseURLVar+" is required") {
@@ -142,7 +199,11 @@ func TestMigrateDoesNotFallBackToTheRuntimeURL(t *testing.T) {
 }
 
 func TestSecretIsRedactedEverywhere(t *testing.T) {
-	cfg := Server{DatabaseURL: validURL}
+	master, err := secrets.ParseMasterKey(validMasterKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Server{DatabaseURL: validURL, MasterKey: master}
 	var logged bytes.Buffer
 	slog.New(slog.NewJSONHandler(&logged, nil)).Info("x", "url", cfg.DatabaseURL, "cfg", cfg)
 	slog.New(slog.NewTextHandler(&logged, nil)).Info("x", "url", cfg.DatabaseURL, "cfg", cfg)
@@ -156,7 +217,8 @@ func TestSecretIsRedactedEverywhere(t *testing.T) {
 		fmt.Sprintf("%x", cfg.DatabaseURL),
 	}
 	for _, out := range outputs {
-		if strings.Contains(out, "s3cr3t") || strings.Contains(out, fmt.Sprintf("%x", "s3cr3t")) {
+		if strings.Contains(out, "s3cr3t") || strings.Contains(out, fmt.Sprintf("%x", "s3cr3t")) ||
+			strings.Contains(out, "kkkk") || strings.Contains(out, "a2tr") || strings.Contains(out, "6b6b6b") || strings.Contains(out, "107 107") {
 			t.Errorf("secret leaked: %s", out)
 		}
 	}

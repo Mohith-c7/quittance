@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Mohith-c7/quittance/internal/evidence"
 	"github.com/Mohith-c7/quittance/internal/store"
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
@@ -39,6 +41,44 @@ var tenantTables = map[string]func(ctx context.Context, tx store.Tx, org, user u
 			values ($1, $2, now(), 'test.event', $3, '{}')`, uuid.NewV7(), org, user)
 		return err
 	},
+	"signing_keys": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertSigningKey, uuid.NewV7(), org, randomHash())
+		return err
+	},
+	"ledger_entries": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		return insertEntry(ctx, tx, org, 1, evidence.Digest{}, time.Now(), []byte("envelope 1"))
+	},
+	// These two refer to the entry above.
+	"ledger_checkpoints": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, `
+			insert into ledger_checkpoints (id, org_id, seq, issued_at, envelope) values ($1, $2, 1, now(), 'x')`, uuid.NewV7(), org)
+		return err
+	},
+	"policies": func(ctx context.Context, tx store.Tx, org, _ uuid.UUID) error {
+		_, err := tx.Exec(ctx, insertPolicy, org, 2, 3, 90*24*60*60)
+		return err
+	},
+}
+
+const (
+	insertSigningKey = `
+		insert into signing_keys (id, org_id, public_key, fingerprint, encrypted_private_key, active_from_seq, created_at)
+		values ($1, $2, $3, sha256($3), decode(repeat('00', 70), 'hex'), 1, now())`
+	insertPolicy = `
+		insert into policies (org_id, ledger_seq, quorum_m, quorum_n, closure_k, closure_min_interval_seconds,
+			verification_window_seconds, recheck_interval_seconds, proof_validity_seconds, four_eyes,
+			sla_critical_days, sla_high_days, sla_medium_days, sla_low_days,
+			max_hostnames, max_open_cases, max_pending_runs, max_runs_per_hour, min_check_spacing_seconds, changed_at)
+		values ($1, 1, $2, $3, 1, 0, 1, 1, $4, true, 0, 0, 0, 0, 1, 1, 1, 1, 1, now())`
+)
+
+// insertEntry adds a row that continues the chain. Its envelope need not be one: the database does not look inside.
+func insertEntry(ctx context.Context, tx store.Tx, org uuid.UUID, seq uint64, prev evidence.Digest, at time.Time, envelope []byte) error {
+	hash := evidence.EntryHash(evidence.ID(org), seq, prev, evidence.DigestOf(envelope))
+	_, err := tx.Exec(ctx, `
+		insert into ledger_entries (org_id, seq, kind, recorded_at, entry_hash, envelope) values ($1, $2, 'key-event', $3, $4, $5)`,
+		org, seq, at, hash[:], envelope)
+	return err
 }
 
 func randomHash() []byte {
@@ -65,8 +105,11 @@ func seedTenants(t *testing.T) (db *testutil.DB, a, b tenant) {
 				x.user, fmt.Sprintf("user%d@example.com", i)); err != nil {
 				return err
 			}
-			for table, insert := range tenantTables {
-				if err := insert(ctx, tx, x.org, x.user); err != nil {
+			// The entry comes first, because rows of other tables refer to it.
+			const first = "ledger_entries"
+			others := slices.DeleteFunc(slices.Collect(maps.Keys(tenantTables)), func(table string) bool { return table == first })
+			for _, table := range append([]string{first}, others...) {
+				if err := tenantTables[table](ctx, tx, x.org, x.user); err != nil {
 					return fmt.Errorf("%s: %w", table, err)
 				}
 			}
@@ -322,13 +365,146 @@ func TestLookupFunctionsAreNarrow(t *testing.T) {
 
 func TestAuditEventsAreAppendOnly(t *testing.T) {
 	db, a, _ := seedTenants(t)
-	statements := []string{
+	wantUnchangeable(t, db, a, "audit_events", []string{
 		`update audit_events set action = 'test.changed'`,
 		`update audit_events set org_id = null`,
 		`delete from audit_events`,
 		`truncate audit_events`,
+	})
+}
+
+func TestLedgerTablesAreAppendOnly(t *testing.T) {
+	db, a, b := seedTenants(t)
+	wantUnchangeable(t, db, a, "ledger_entries", []string{
+		`update ledger_entries set envelope = 'x'`,
+		`update ledger_entries set recorded_at = recorded_at - interval '1 day'`,
+		`update ledger_entries set org_id = '` + b.org.String() + `'`,
+		`update ledger_entries set seq = seq + 1`,
+		`delete from ledger_entries`,
+		`truncate ledger_entries cascade`,
+	})
+	wantUnchangeable(t, db, a, "ledger_checkpoints", []string{
+		`update ledger_checkpoints set envelope = 'x'`,
+		`delete from ledger_checkpoints`,
+		`truncate ledger_checkpoints`,
+	})
+	// A signing key can be retired, but not by an entry that does not exist, and otherwise not changed at all.
+	wantUnchangeable(t, db, a, "signing_keys", []string{
+		`update signing_keys set public_key = decode(repeat('00', 32), 'hex')`,
+		`update signing_keys set active_from_seq = 2`,
+		`delete from signing_keys`,
+		`truncate signing_keys`,
+	})
+	for _, sql := range []string{
+		`update signing_keys set encrypted_private_key = null`,
+		`update signing_keys set encrypted_private_key = decode(repeat('01', 70), 'hex')`,
+		`update signing_keys set encrypted_private_key = null, retired_at_seq = 2, retired_at = now()`,
+	} {
+		wantSQLState(t, execIn(t, db, a, sql), "55000")
 	}
-	for _, sql := range append(statements, `alter table audit_events disable trigger all`, `drop trigger reject_truncate on audit_events`) {
+	const retire = `update signing_keys set encrypted_private_key = null, retired_at_seq = 1, retired_at = now()`
+	if err := execIn(t, db, a, retire); err != nil {
+		t.Errorf("retire by the last entry: %v", err)
+	}
+	for _, sql := range []string{retire, `update signing_keys set encrypted_private_key = decode(repeat('00', 70), 'hex'), retired_at_seq = null, retired_at = null`} {
+		wantSQLState(t, execIn(t, db, a, sql), "55000") // It cannot come back.
+	}
+}
+
+func execIn(t *testing.T, db *testutil.DB, x tenant, sql string, args ...any) error {
+	t.Helper()
+	return db.Store.TenantTx(testContext(t), x.org, func(ctx context.Context, tx store.Tx) error {
+		_, err := tx.Exec(ctx, sql, args...)
+		return err
+	})
+}
+
+// The database itself refuses whatever does not continue the chain, also from a server that has been taken over.
+func TestLedgerEntriesContinueTheChain(t *testing.T) {
+	db, a, _ := seedTenants(t)
+	var head evidence.Digest
+	var at time.Time
+	if err := db.Store.TenantTx(testContext(t), a.org, func(ctx context.Context, tx store.Tx) error {
+		var hash []byte
+		err := tx.QueryRow(ctx, `select entry_hash, recorded_at from ledger_entries`).Scan(&hash, &at)
+		copy(head[:], hash)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	envelope := []byte("envelope 2")
+	for name, tt := range map[string]struct {
+		seq      uint64
+		prev     evidence.Digest
+		at       time.Time
+		envelope []byte
+		code     string
+	}{
+		"gap":                     {3, head, at, envelope, "23514"},
+		"fork":                    {1, evidence.Digest{}, at, envelope, "23514"},
+		"zero":                    {0, evidence.Digest{}, at, envelope, "23514"},
+		"wrong previous hash":     {2, evidence.Digest{1}, at, envelope, "23514"},
+		"earlier than the head":   {2, head, at.Add(-time.Microsecond), envelope, "23514"},
+		"empty envelope":          {2, head, at, []byte{}, "23514"},
+		"envelope over the limit": {2, head, at, make([]byte, evidence.MaxEnvelopeBytes+1), "23514"},
+		"largest envelope":        {2, head, at, make([]byte, evidence.MaxEnvelopeBytes), ""},
+	} {
+		undo := errors.New("undo")
+		err := db.Store.TenantTx(testContext(t), a.org, func(ctx context.Context, tx store.Tx) error {
+			if err := insertEntry(ctx, tx, a.org, tt.seq, tt.prev, tt.at, tt.envelope); err != nil {
+				return err
+			}
+			return undo
+		})
+		if tt.code == "" {
+			if !errors.Is(err, undo) {
+				t.Errorf("%s: %v", name, err)
+			}
+		} else if err == nil || errors.Is(err, undo) {
+			t.Errorf("%s was accepted", name)
+		} else {
+			wantSQLState(t, err, tt.code)
+		}
+	}
+	// A hash that is not the one of the row.
+	wantSQLState(t, execIn(t, db, a, `
+		insert into ledger_entries (org_id, seq, kind, recorded_at, entry_hash, envelope) values ($1, 2, 'key-event', $2, $3, 'x')`,
+		a.org, at, randomHash()), "23514")
+}
+
+func TestLedgerConstraints(t *testing.T) {
+	db, a, _ := seedTenants(t)
+	wantSQLState(t, execIn(t, db, a, insertSigningKey, uuid.NewV7(), a.org, randomHash()), "23505") // A second active key.
+	for name, sql := range map[string]string{
+		"private key in clear": `insert into signing_keys (id, org_id, public_key, fingerprint, encrypted_private_key, active_from_seq, created_at)
+			values ($1, $2, $3, sha256($3), $3, 5, now())`,
+		"fingerprint of another key": `insert into signing_keys (id, org_id, public_key, fingerprint, encrypted_private_key, active_from_seq, created_at)
+			values ($1, $2, $3, $3, decode(repeat('00', 70), 'hex'), 5, now())`,
+		"active key without a private part": `insert into signing_keys (id, org_id, public_key, fingerprint, active_from_seq, created_at)
+			values ($1, $2, $3, sha256($3), 5, now())`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantSQLState(t, execIn(t, db, a, sql, uuid.NewV7(), a.org, randomHash()), "23514")
+		})
+	}
+	wantSQLState(t, execIn(t, db, a, `
+		insert into ledger_checkpoints (id, org_id, seq, issued_at, envelope) values ($1, $2, 2, now(), 'x')`, uuid.NewV7(), a.org), "23503")
+	for _, set := range []string{
+		"quorum_m = 0", "quorum_m = 4", "quorum_n = 4", "quorum_m = 1, quorum_n = 2", "closure_k = 0", "proof_validity_seconds = 7776001",
+	} {
+		wantSQLState(t, execIn(t, db, a, `update policies set `+set), "23514")
+	}
+	if err := execIn(t, db, a, `update policies set quorum_m = 1, quorum_n = 1`); err != nil {
+		t.Errorf("quorum 1 of 1: %v", err)
+	}
+	wantSQLState(t, execIn(t, db, a, `update policies set ledger_seq = 2`), "23503") // No such policy-event.
+}
+
+// wantUnchangeable runs statements that change a table as the runtime role, which lacks the privilege, and as the
+// roles that have it, which run into the triggers.
+func wantUnchangeable(t *testing.T, db *testutil.DB, a tenant, table string, statements []string) {
+	t.Helper()
+	for _, sql := range append(slices.Clone(statements), `alter table `+table+` disable trigger all`, `drop trigger reject_truncate on `+table) {
 		wantSQLState(t, db.Store.TenantTx(testContext(t), a.org, func(ctx context.Context, tx store.Tx) error {
 			_, err := tx.Exec(ctx, sql)
 			return err
@@ -373,6 +549,9 @@ func TestRuntimeRoleHasOnlyTheNeededPrivileges(t *testing.T) {
 		`update api_keys set role = 'admin'`,
 		`update api_keys set secret_hash = secret_hash`,
 		`delete from api_keys`,
+		`update policies set org_id = '` + b.org.String() + `'`,
+		`delete from policies`,
+		`truncate policies`,
 	} {
 		err := db.Store.TenantTx(testContext(t), a.org, func(ctx context.Context, tx store.Tx) error {
 			_, err := tx.Exec(ctx, sql)

@@ -63,6 +63,10 @@ func listOrganizations(ctx context.Context, tx store.Tx, page httpx.Page) ([]org
 	if err != nil {
 		return nil, fmt.Errorf("list organisations: %w", err)
 	}
+	return collectOrganizations(rows)
+}
+
+func collectOrganizations(rows pgx.Rows) ([]organization, error) {
 	orgs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (o organization, err error) {
 		err = row.Scan(&o.ID, &o.Slug, &o.Name, &o.CreatedAt)
 		o.CreatedAt = o.CreatedAt.UTC()
@@ -72,6 +76,25 @@ func listOrganizations(ctx context.Context, tx store.Tx, page httpx.Page) ([]org
 		return nil, fmt.Errorf("list organisations: %w", err)
 	}
 	return orgs, nil
+}
+
+func allOrganizations(ctx context.Context, tx store.Tx) ([]organization, error) {
+	rows, err := tx.Query(ctx, `select id, slug, name, created_at from public.organizations order by created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list organisations: %w", err)
+	}
+	return collectOrganizations(rows)
+}
+
+func organizationBySlug(ctx context.Context, tx store.Tx, slug string) (id uuid.UUID, name string, err error) {
+	err = tx.QueryRow(ctx, `select id, name from public.organizations where slug = $1`, slug).Scan(&id, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return id, "", ErrUnknownOrganization
+	}
+	if err != nil {
+		return id, "", fmt.Errorf("look up organisation: %w", err)
+	}
+	return id, name, nil
 }
 
 // insertMembership reports false if the user is a member already, disabled or not.

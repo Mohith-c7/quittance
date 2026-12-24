@@ -5,10 +5,9 @@ the reverse proxy, upgrades, backup and restore. For running it day to day see `
 
 ## What exists today
 
-Only the foundation is built: the server, the migrations, the health endpoints, and a web page that shows
-the version and whether the server is ready. **Not yet built:** sign-in, organisations, findings, checks,
-the evidence ledger, vantage points, connectors. An installation is useful now only to prepare and test a
-deployment. `PROJECT_STATUS.md` says what works.
+Built are the server, the migrations, the health endpoints, sign-in, organisations with members and API keys, the audit
+log, and, in the API only, the signed ledger of each organisation with its keys and policy. **Not yet built:**
+findings, checks, vantage points, connectors, evidence packs. An installation is useful now only to prepare and test a deployment. `PROJECT_STATUS.md` says what works.
 
 No release, binary or container image is published. Every installation is built from the source.
 
@@ -16,7 +15,7 @@ No release, binary or container image is published. Every installation is built 
 
 | Claim | How | Result |
 |---|---|---|
-| `deploy/compose.yaml` is valid, and refused while any password is missing | `scripts/lint-deploy.sh` (`docker compose config`, no engine) on the development machine | Passed 2026-12-24 |
+| `deploy/compose.yaml` is valid, and refused while any password or the master key is missing | `scripts/lint-deploy.sh` (`docker compose config`, no engine) on the development machine | Passed 2026-12-24 |
 | The build steps of the `Dockerfile` work with only the files that `.dockerignore` lets through | The same `pnpm` and `go build` commands run by hand on Windows on a filtered copy of the source; the Linux binary was compiled but not run | Passed 2026-12-24 |
 | `deploy/bootstrap-roles.sh` creates the roles and can run again; `quittance migrate` and `quittance server` work with them; the server refuses the owner role | Run against PostgreSQL 16.15 on Windows, without containers | Passed 2026-12-24 |
 | The backup and restore commands keep data, owners, grants and row-level security | The same `pg_dump`, rename, bootstrap and `pg_restore` steps, without containers, with one test table | Passed 2026-12-24 |
@@ -64,9 +63,9 @@ The server image contains the binary and CA certificates, and no shell or other 
    cd quittance/deploy
    ```
 
-2. Create the settings file and put a different password on each of the three empty lines.
-   `openssl rand -hex 32` generates one. There are no defaults: Compose stops with
-   `required variable ... is missing a value` until all three are set.
+2. Create the settings file. Put a different password on each of the three empty password lines; `openssl rand -hex 32`
+   generates one. Put the output of `openssl rand -base64 32` on the line of `QUITTANCE_MASTER_KEY`. There are no defaults:
+   Compose stops with `required variable ... is missing a value` until all four are set.
 
    ```sh
    cp .env.example .env
@@ -91,20 +90,23 @@ The server image contains the binary and CA certificates, and no shell or other 
    `bootstrap` and `migrate` must show `Exited (0)`, `server-health` must become `healthy`, and `/readyz` must
    answer `{"status":"ready",...}`. Otherwise see the runbook.
 
-5. Put a reverse proxy in front (below).
+5. Copy the master key to a safe place that is not on this machine and not with the database backups. Nobody can recover
+   it, and without it no ledger can continue. See "The master key" in `docs/operations/runbook.md`.
+
+6. Put a reverse proxy in front (below).
 
 The server logs one warning at start, `the connection to the database can be unencrypted`. That is expected
 here: the connection stays on the internal network of this one machine. If you move the database to another
 machine, use `sslmode=verify-full`.
 
-Anyone who may use Docker on the host can read the passwords with `docker inspect`. Treat that right as
+Anyone who may use Docker on the host can read the passwords and the master key with `docker inspect`. Treat that right as
 administrator access.
 
 ### A second installation on the same machine
 
 `compose.yaml` fixes the project name `quittance`, so a second clone, for example for staging, would replace the
 containers of the first and work on its database. Before the first `docker compose` command in the second clone,
-set three things in its `deploy/.env` that differ from the first, besides new passwords:
+set three things in its `deploy/.env` that differ from the first, besides new passwords and a new master key:
 
 ```sh
 COMPOSE_PROJECT_NAME=quittance-staging
@@ -149,7 +151,11 @@ passwords.) The network `quittance_web` and the volume
    QUITTANCE_ENV=production
    QUITTANCE_LISTEN_ADDR=127.0.0.1:8080
    QUITTANCE_DATABASE_URL="postgres://quittance_app:PASSWORD@localhost:5432/quittance?sslmode=disable"
+   QUITTANCE_MASTER_KEY=KEY
    ```
+
+   Replace `KEY` with the output of `openssl rand -base64 32`, once and for good, and keep a copy apart from this machine
+   and from the database backups. See "The master key" in `docs/operations/runbook.md`.
 
    `/etc/quittance/migrate.env`:
 
@@ -205,8 +211,9 @@ variable that the program reads, with its default. The program does not read tha
 `deploy/.env.example`. The compose file builds the connection URLs from it. To pass another variable to the
 server, add it under `environment` of the `server` service.
 
-The specification names more variables, among them `QUITTANCE_MASTER_KEY`, `QUITTANCE_SETUP_TOKEN` and
-`QUITTANCE_TRUSTED_PROXIES`. They belong to features that are not yet built and have no effect today.
+The compose file passes the master key as `QUITTANCE_MASTER_KEY`. To give it as a file instead, mount the file into the
+`server` service, set `QUITTANCE_MASTER_KEY_FILE` to its path there and remove `QUITTANCE_MASTER_KEY`: the server accepts exactly
+one of the two. User 65532 must be able to read the file.
 
 ## Reverse proxy and TLS
 
@@ -309,8 +316,9 @@ Back up with the PostgreSQL superuser. A dump made as `quittance_owner` will fai
 tables with tenant data, because row-level security applies to the owner too:
 `query would be affected by row-level security policy`.
 
-A dump of the database does not contain the roles or their passwords. Also keep a copy of `deploy/.env`, or of
-the files in `/etc/quittance`, in a place for secrets and apart from the dumps.
+A dump of the database does not contain the roles, their passwords or the master key. Also keep a copy of `deploy/.env`, or of
+the files in `/etc/quittance`, in a place for secrets and apart from the dumps. **The passwords can be replaced, the master
+key cannot:** the server does not start with a restored database and another key.
 
 ### Back up
 
@@ -350,6 +358,9 @@ docker compose exec -T database pg_restore --username=postgres \
   < ~/quittance-backups/quittance-20261224T120000Z.dump
 docker compose up --detach
 ```
+
+The master key must be the one that the backed-up installation used. A ledger that has grown since the backup is cut off
+by the restore. Whoever holds a later checkpoint can tell, so say openly what was lost.
 
 `bootstrap` creates an empty database with the right owner and privileges. `up` applies migrations that are
 newer than the backup. On a new machine skip the `rename`, and start with `docker compose up --detach database`.

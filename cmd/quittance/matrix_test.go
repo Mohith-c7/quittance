@@ -56,7 +56,21 @@ var matrix = map[string]expectation{
 	"POST /api/v1/api-keys":           {fixed(map[string]any{"name": "k", "role": "viewer"}), [12]int{401, 403, 403, 403, 201, 403, 403, 403, 403, 403, 201, 403}},
 	"DELETE /api/v1/api-keys/{keyId}": {nil, [12]int{401, 403, 403, 403, 204, 403, 403, 403, 403, 403, 404, 403}},
 	"GET /api/v1/audit-events":        {nil, [12]int{401, 403, 403, 403, 200, 403, 403, 403, 403, 200, 200, 200}},
-	"GET /api/v1/organizations":       {nil, [12]int{401, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403}},
+	"GET /api/v1/ledger/entries":      {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	// Every ledger has an entry 2, but the other organisation gets its own. See TestLedgersAreSeparate.
+	"GET /api/v1/ledger/entries/{seq}": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"GET /api/v1/ledger/keys":          {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	// Not the fingerprint of a current key, so whoever is admitted learns that and changes nothing.
+	"POST /api/v1/ledger/keys": {
+		fixed(map[string]any{"currentFingerprint": strings.Repeat("0", 64)}),
+		[12]int{401, 403, 403, 403, 409, 403, 403, 403, 403, 403, 409, 403},
+	},
+	// A minute passes between two callers, so each gets a new one.
+	"POST /api/v1/ledger/checkpoints":               {nil, [12]int{401, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201}},
+	"GET /api/v1/ledger/checkpoints/{checkpointId}": {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 404, 404}},
+	"GET /api/v1/policy":                            {nil, [12]int{401, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	"PUT /api/v1/policy":                            {fixed(map[string]any{}), [12]int{401, 403, 403, 403, 422, 403, 403, 403, 403, 403, 422, 403}},
+	"GET /api/v1/organizations":                     {nil, [12]int{401, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403}},
 	"POST /api/v1/organizations": {func(n int) any {
 		return map[string]any{"name": "N", "slug": fmt.Sprintf("n%d", n)}
 	}, [12]int{401, 403, 403, 403, 403, 201, 403, 403, 403, 403, 403, 403}},
@@ -80,6 +94,8 @@ func TestAuthorizationMatrix(t *testing.T) {
 	keys := map[string]string{}
 	targetUser := setupAdmin.addMember("target@first.example", auth.Viewer, password)
 	targetKey, _ := setupAdmin.addKey("target key", auth.Viewer)
+	targetCheckpoint := setupAdmin.do("POST", "/api/v1/ledger/checkpoints", nil).want(201, "").str("id")
+	ledgerKey := setupAdmin.do("GET", "/api/v1/ledger/keys", nil).want(200, "").items()[0]["fingerprint"].(string)
 	for _, role := range auth.Roles() {
 		email := string(role) + "@first.example"
 		if role != auth.Admin {
@@ -117,7 +133,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 		}
 		covered[route.Pattern] = true
 		method, path, _ := strings.Cut(route.Pattern, " ")
-		path = strings.NewReplacer("{userId}", targetUser, "{keyId}", targetKey).Replace(path)
+		path = strings.NewReplacer("{userId}", targetUser, "{keyId}", targetKey, "{seq}", "2", "{checkpointId}", targetCheckpoint).Replace(path)
 		if strings.Contains(path, "{") {
 			t.Errorf("route %s has a parameter that this test does not fill", route.Pattern)
 		}
@@ -133,7 +149,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 				t.Errorf("%s as %s = %d, want %d: %s", route.Pattern, caller, r.status, row.want[i], r.raw)
 			}
 			if strings.HasPrefix(caller, "other") && r.status < 300 {
-				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg} {
+				for _, foreign := range []string{"first.example", targetUser, targetKey, matrixOrg, targetCheckpoint, ledgerKey} {
 					if strings.Contains(string(r.raw), foreign) {
 						t.Errorf("%s as %s reveals %q of another organisation: %s", route.Pattern, caller, foreign, r.raw)
 					}

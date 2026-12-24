@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
+	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/store"
 	"github.com/Mohith-c7/quittance/internal/testutil/localpg"
 )
@@ -43,8 +45,8 @@ func devCommand(ctx context.Context, getenv config.Getenv, stdout io.Writer) err
 	return runDev(ctx, getenv, stdout, cacheDir, devDir)
 }
 
-// runDev keeps the database in devDir and shares the programs in cacheDir with the tests. It ignores the
-// database variables: it always uses its own database.
+// runDev keeps the database and the master key in devDir and shares the programs in cacheDir with the tests. It
+// ignores the variables for both: it always uses its own.
 func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDir, devDir string) (err error) {
 	common, err := config.LoadCommon(getenv)
 	if err != nil {
@@ -62,9 +64,17 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	logger := newLogger(stdout, common.LogLevel)
 
 	dataDir := filepath.Join(devDir, "data")
-	password, err := superuserPassword(devDir)
+	password, err := keptSecret(devDir, "superuser-password", rand.Text)
 	if err != nil {
 		return err
+	}
+	encodedKey, err := keptSecret(devDir, "master-key", newMasterKey)
+	if err != nil {
+		return err
+	}
+	masterKey, err := secrets.ParseMasterKey(encodedKey)
+	if err != nil {
+		return fmt.Errorf("read development master key: %w", err)
 	}
 	logger.Info("starting embedded PostgreSQL; this downloads it the first time, and waits if another `quittance dev` is using the data", "data_dir", dataDir)
 	pg, err := localpg.Start(ctx, localpg.Options{Dir: cacheDir, DataDir: dataDir, Password: password})
@@ -98,26 +108,33 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	if err != nil {
 		return err
 	}
-	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), Access: access}, logger, false)
+	return runServer(ctx, config.Server{Common: common, ListenAddr: addr, DatabaseURL: config.Secret(appURL), MasterKey: masterKey, Access: access}, logger, false)
 }
 
-// superuserPassword returns the password the development database was created with. It is generated once
-// and kept beside the data, inside a directory that Git ignores.
-func superuserPassword(dir string) (string, error) {
-	path := filepath.Join(dir, "superuser-password")
+func newMasterKey() string {
+	key := make([]byte, 32)
+	rand.Read(key) // Never fails: it ends the program instead.
+	return base64.StdEncoding.EncodeToString(key)
+}
+
+// keptSecret returns a secret that the development data needs again at the next start: the password the database
+// was created with, or the master key. It is generated once and kept beside the data, inside a directory that Git
+// ignores.
+func keptSecret(dir, name string, generate func() string) (string, error) {
+	path := filepath.Join(dir, name)
 	b, err := os.ReadFile(path)
 	if err == nil {
 		return strings.TrimSpace(string(b)), nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("read development database password: %w", err)
+		return "", fmt.Errorf("read development secret: %w", err)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create development directory: %w", err)
 	}
-	password := rand.Text()
-	if err := os.WriteFile(path, []byte(password+"\n"), 0o600); err != nil {
-		return "", fmt.Errorf("store development database password: %w", err)
+	secret := generate()
+	if err := os.WriteFile(path, []byte(secret+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("store development secret: %w", err)
 	}
-	return password, nil
+	return secret, nil
 }

@@ -35,12 +35,16 @@ const (
 	APIKeyCreated        Action = "api_key.created"
 	APIKeyRevoked        Action = "api_key.revoked"
 	OrganizationCreated  Action = "organization.created"
+	LedgerKeyRotated     Action = "ledger.key_rotated"
+	CheckpointIssued     Action = "ledger.checkpoint_issued"
+	PolicyChanged        Action = "policy.changed"
 )
 
 var actions = []Action{
 	SetupCompleted, SetupRefused, SignedIn, SignInFailed, SignedOut, SessionsRevoked, OrganizationSwitched,
 	PasswordChanged, PasswordChangeFailed, PasswordReset,
 	MemberCreated, MemberRoleChanged, MemberDisabled, MemberEnabled, APIKeyCreated, APIKeyRevoked, OrganizationCreated,
+	LedgerKeyRotated, CheckpointIssued, PolicyChanged,
 }
 
 // Actions returns every action.

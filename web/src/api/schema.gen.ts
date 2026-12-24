@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Readiness
-         * @description Reports whether the server can serve requests: the database is reachable, its schema is the one this version expects, and the database role is subject to row-level security.
+         * @description Reports whether the server can serve requests: the database is reachable, its schema is the one this version expects, and the database role is subject to row-level security. `migrations` is `ok` only once the server has also opened the ledger key of every organisation and started the ledgers that were missing. Until then the API answers `503` with the code `not_ready`.
          */
         get: operations["getReadiness"];
         put?: never;
@@ -279,6 +279,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ledger/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List ledger entries
+         * @description The signed ledger of the active organisation, the newest entry first. `summary` is made from the signed content. The actor is an id, because only admins may see who the members are. Needs `ledger.read`.
+         */
+        get: operations["listLedgerEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/entries/{seq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one ledger entry
+         * @description With the exact signed bytes, the decoded statement, the hashes and the key that signs the entry, so that it can be checked by hand (`docs/architecture/evidence-spec.md`, sections 2 and 5). Needs `ledger.read`.
+         */
+        get: operations["getLedgerEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ledger keys
+         * @description Every key that has signed the ledger of the active organisation, the current one first. Give the fingerprint of one of them, through a channel that the recipient trusts, to whoever verifies an evidence pack. Private keys are never returned. The keys are checked against the signed entries that introduced them; if they do not match, the answer is an error and no key. Needs `ledger.read`.
+         */
+        get: operations["listLedgerKeys"];
+        put?: never;
+        /**
+         * Replace the ledger key
+         * @description Makes a new key, records the change as an entry signed by the old and the new key, and erases the private part of the old one. Fingerprints that were handed out before stay valid for verification. If `currentFingerprint` is not the current key, for example because another admin was faster, nothing changes and the answer is `409` `ledger_key_changed`. Needs `ledger.rotate_key`.
+         */
+        post: operations["rotateLedgerKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a checkpoint
+         * @description A checkpoint is a signed statement of the number and hash of the last entry. Whoever keeps one can detect later that earlier entries were changed or removed. While the ledger has not grown, a request within a minute of the last checkpoint returns that one, with status `200`. An API key sends no `X-CSRF-Token`. Needs `ledger.issue_checkpoint`.
+         */
+        post: operations["issueCheckpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/checkpoints/{checkpointId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a checkpoint
+         * @description The exact signed bytes, as a file for `quittance verify --checkpoint`. Needs `ledger.read`.
+         */
+        get: operations["downloadCheckpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the policy
+         * @description The policy in force for the active organisation. This version records it. The checks, cases and actions that it governs come with later versions. Needs `policy.read`.
+         */
+        get: operations["getPolicy"];
+        /**
+         * Change the policy
+         * @description Replaces the whole policy and records it on the ledger; every member is required. `version` is the one that the change is based on. If somebody else has changed the policy since, nothing changes and the answer is `409` `policy_changed`. A policy equal to the current one changes nothing and gives no ledger entry. `runningWork` in the answer says what the change does not apply to. Needs `policy.manage`.
+         */
+        put: operations["changePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -294,7 +422,7 @@ export interface paths {
         put?: never;
         /**
          * Create an organisation
-         * @description The operator becomes its first admin. The active organisation does not change. A slug that is in use gets `409` `slug_taken`. For operators.
+         * @description The operator becomes its first admin. The ledger of the organisation starts with a new key and the default policy. The active organisation does not change. A slug that is in use gets `409` `slug_taken`. For operators.
          */
         post: operations["createOrganization"];
         delete?: never;
@@ -382,7 +510,7 @@ export interface components {
         /** @enum {string} */
         Role: "admin" | "approver" | "analyst" | "viewer";
         /** @enum {string} */
-        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "action.approve" | "case.accept_risk" | "case.attest_closure";
+        Permission: "member.read" | "member.manage" | "member.add_existing" | "api_key.read" | "api_key.manage" | "audit.read" | "organization.list" | "organization.create" | "ledger.read" | "ledger.issue_checkpoint" | "ledger.rotate_key" | "policy.read" | "policy.manage" | "action.approve" | "case.accept_risk" | "case.attest_closure";
         /** @description An organisation and the role the person has in it. */
         Membership: {
             /**
@@ -482,7 +610,7 @@ export interface components {
             secret: string;
         };
         /** @enum {string} */
-        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created";
+        AuditAction: "setup.completed" | "setup.refused" | "session.signed_in" | "session.sign_in_failed" | "session.signed_out" | "session.revoked" | "session.organization_switched" | "user.password_changed" | "user.password_change_failed" | "user.password_reset" | "member.created" | "member.role_changed" | "member.disabled" | "member.enabled" | "api_key.created" | "api_key.revoked" | "organization.created" | "ledger.key_rotated" | "ledger.checkpoint_issued" | "policy.changed";
         /** @description `actor` is absent when nobody was signed in, as in a failed sign-in. */
         AuditEvent: {
             /** Format: uuid */
@@ -523,6 +651,186 @@ export interface components {
         };
         OrganizationList: {
             items: components["schemas"]["Organization"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        /** @enum {string} */
+        LedgerKind: "key-event" | "policy-event" | "ownership-proof" | "case-event" | "action-event";
+        Sha256: string;
+        /** @description SHA-256 of the raw public key. */
+        KeyFingerprint: string;
+        /** @description Who caused the entry, as the server recorded and signed it. */
+        LedgerActor: {
+            /** @enum {string} */
+            type: "system" | "user" | "api_key" | "vantage";
+            /** @description Id of the user, API key or vantage point, or `system`. */
+            id: string;
+            /** @enum {string} */
+            authMethod: "session" | "api_key" | "none";
+        };
+        LedgerEntry: {
+            /** Format: int64 */
+            seq: number;
+            kind: components["schemas"]["LedgerKind"];
+            /** @description What happened, as a code of the evidence specification, for example `genesis`. */
+            event: string;
+            /** @description The same for people, in English. */
+            summary: string;
+            /**
+             * Format: date-time
+             * @description Never earlier than the time of the previous entry, also if the clock of the server is.
+             */
+            recordedAt: string;
+            actor: components["schemas"]["LedgerActor"];
+            entryHash: components["schemas"]["Sha256"];
+        };
+        LedgerEntryDetail: {
+            /** Format: int64 */
+            seq: number;
+            kind: components["schemas"]["LedgerKind"];
+            /** @description What happened, as a code of the evidence specification, for example `genesis`. */
+            event: string;
+            /** @description The same for people, in English. */
+            summary: string;
+            /**
+             * Format: date-time
+             * @description Never earlier than the time of the previous entry, also if the clock of the server is.
+             */
+            recordedAt: string;
+            actor: components["schemas"]["LedgerActor"];
+            entryHash: components["schemas"]["Sha256"];
+            prevEntryHash: components["schemas"]["Sha256"];
+            envelopeDigest: components["schemas"]["Sha256"];
+            /** @description The exact bytes of the signed DSSE envelope. */
+            envelope: string;
+            /** @description The in-toto Statement in the envelope. */
+            statement: Record<string, never>;
+            signingKey: components["schemas"]["LedgerKey"];
+        };
+        LedgerKey: {
+            fingerprint: components["schemas"]["KeyFingerprint"];
+            publicKey: string;
+            /**
+             * Format: int64
+             * @description The first entry that the key signs.
+             */
+            activeFromSeq: number;
+            /**
+             * Format: int64
+             * @description The last entry that the key signs, which names its successor. Absent for the current key.
+             */
+            retiredAtSeq?: number;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Absent for the current key.
+             */
+            retiredAt?: string;
+        };
+        RotateLedgerKeyRequest: {
+            /** @description Fingerprint of the key to replace, with or without `ed25519:`. */
+            currentFingerprint: string;
+        };
+        LedgerCheckpoint: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Number of the last entry of the ledger.
+             */
+            seq: number;
+            headHash: components["schemas"]["Sha256"];
+            /** Format: date-time */
+            issuedAt: string;
+            signingKey: components["schemas"]["KeyFingerprint"];
+        };
+        /** @description A DSSE envelope. */
+        Envelope: {
+            /** @constant */
+            payloadType: "application/vnd.in-toto+json";
+            payload: string;
+            signatures: {
+                keyid?: string;
+                sig: string;
+            }[];
+        };
+        /** @description The part of the policy that is recorded on the ledger. */
+        Policy: {
+            /** @description How many vantage points must agree. At most `quorumN` and more than half of it, so that two contradicting verdicts are impossible. It is never lowered when vantage points are missing. */
+            quorumM: number;
+            /** @description How many vantage points take part in a run at most. With 1, a single vantage point decides. */
+            quorumN: number;
+            /** @description Clean runs needed to close a case as verified. */
+            closureK: number;
+            /**
+             * Format: int64
+             * @description The clean runs must span at least this time. Shorter than `verificationWindowSeconds`.
+             */
+            closureMinIntervalSeconds: number;
+            /**
+             * Format: int64
+             * @description After this time without a verified closure the case returns to `confirmed`. Longer than `closureMinIntervalSeconds`, and longer than `closureK` - 1 times `quotas.minCheckSpacingSeconds`, or no fix could ever be verified.
+             */
+            verificationWindowSeconds: number;
+            /**
+             * Format: int64
+             * @description Time between two re-checks of a closed case.
+             */
+            recheckIntervalSeconds: number;
+            /**
+             * Format: int64
+             * @description How long a proof that the organisation controls a domain is valid without a renewal.
+             */
+            proofValiditySeconds: number;
+            /** @description Whether an approval must come from another person than the proposal. */
+            fourEyes: boolean;
+            /** @description Days to close a confirmed case, by severity. */
+            slaDays: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+            };
+        };
+        /** @description Bounds on what the organisation can make the installation do. Changes are in the audit log; they are not part of the evidence. */
+        PolicyQuotas: {
+            maxHostnames: number;
+            maxOpenCases: number;
+            maxPendingRuns: number;
+            maxRunsPerHour: number;
+            /** @description Least time between two checks of the same hostname. */
+            minCheckSpacingSeconds: number;
+        };
+        OrganizationPolicy: {
+            /**
+             * Format: int64
+             * @description Number of the ledger entry that put the policy in force.
+             */
+            version: number;
+            /** Format: date-time */
+            changedAt: string;
+            policy: components["schemas"]["Policy"];
+            quotas: components["schemas"]["PolicyQuotas"];
+            /** @description What a change applies to, and what keeps the settings that it began with. In English. */
+            runningWork: string[];
+        };
+        ChangePolicyRequest: {
+            /**
+             * Format: int64
+             * @description `version` of the policy that the change is based on.
+             */
+            version: number;
+            policy: components["schemas"]["Policy"];
+            quotas: components["schemas"]["PolicyQuotas"];
+        };
+        LedgerEntryList: {
+            items: components["schemas"]["LedgerEntry"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        LedgerKeyList: {
+            items: components["schemas"]["LedgerKey"][];
             /** @description Absent on the last page. */
             nextCursor?: string;
         };
@@ -571,9 +879,21 @@ export interface components {
         AuditFrom: string;
         /** @description Only events before this time. */
         AuditTo: string;
+        /** @description `csrfToken` of the current session. Required with the session cookie. */
+        OptionalCsrfToken: string;
+        /** @description Number of the entry in the ledger, from 1. */
+        Seq: number;
+        CheckpointId: string;
+        LedgerKind: components["schemas"]["LedgerKind"];
+        /** @description Only entries recorded at or after this time. */
+        LedgerFrom: string;
+        /** @description Only entries recorded before this time. */
+        LedgerTo: string;
     };
     requestBodies: never;
     headers: {
+        /** @description Asks the browser to save the file. */
+        Attachment: string;
         /** @description Sets or removes the session cookie. */
         SessionCookie: string;
         /** @description Identifies the request in the server log. */
@@ -1033,6 +1353,228 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLedgerEntries: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                kind?: components["parameters"]["LedgerKind"];
+                /** @description Only entries recorded at or after this time. */
+                from?: components["parameters"]["LedgerFrom"];
+                /** @description Only entries recorded before this time. */
+                to?: components["parameters"]["LedgerTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLedgerEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Number of the entry in the ledger, from 1. */
+                seq: components["parameters"]["Seq"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntryDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLedgerKeys: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of keys. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerKeyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rotateLedgerKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RotateLedgerKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description The new key. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerKey"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issueCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `csrfToken` of the current session. Required with the session cookie. */
+                "X-CSRF-Token"?: components["parameters"]["OptionalCsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checkpoint that was issued less than a minute ago. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerCheckpoint"];
+                };
+            };
+            /** @description The new checkpoint. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerCheckpoint"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: components["parameters"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed envelope. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Content-Disposition": components["headers"]["Attachment"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationPolicy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    changePolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description `csrfToken` of the current session. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description The policy that is now in force. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationPolicy"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -19,7 +19,7 @@ fail() {
   exit 1
 }
 
-secrets=(QUITTANCE_DB_SUPERUSER_PASSWORD QUITTANCE_DB_OWNER_PASSWORD QUITTANCE_DB_APP_PASSWORD)
+secrets=(QUITTANCE_DB_SUPERUSER_PASSWORD QUITTANCE_DB_OWNER_PASSWORD QUITTANCE_DB_APP_PASSWORD QUITTANCE_MASTER_KEY)
 unset "${secrets[@]}"
 env_file="$(mktemp)"
 trap 'rm -f "${env_file}"' EXIT
@@ -29,11 +29,11 @@ compose_config() {
   docker compose --env-file "${env_file}" --file deploy/compose.yaml config --quiet
 }
 
-echo "=== compose.yaml: valid with all passwords set ==="
+echo "=== compose.yaml: valid with all secrets set ==="
 printf '%s=placeholder\n' "${secrets[@]}" > "${env_file}"
 compose_config
 
-echo "=== compose.yaml: refused while a password is missing ==="
+echo "=== compose.yaml: refused while a secret is missing ==="
 for missing in "${secrets[@]}"; do
   printf '%s=placeholder\n' "${secrets[@]}" | grep -v "^${missing}=" > "${env_file}"
   if output="$(compose_config 2>&1)"; then

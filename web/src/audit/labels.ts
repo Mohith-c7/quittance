@@ -18,4 +18,7 @@ export const actionLabels: Record<AuditAction, string> = {
   "api_key.created": "API key created",
   "api_key.revoked": "API key revoked",
   "organization.created": "Organisation created",
+  "ledger.key_rotated": "Ledger key replaced",
+  "ledger.checkpoint_issued": "Ledger checkpoint issued",
+  "policy.changed": "Policy changed",
 };

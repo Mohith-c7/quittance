@@ -146,24 +146,61 @@ func ParseQuery(v *Validator, r *http.Request) url.Values {
 	return q
 }
 
-// ParsePage reads `limit` and `cursor` and rejects parameters that are neither these nor in filters: a
-// misspelt filter must not return an unfiltered list.
-func ParsePage(v *Validator, q url.Values, filters ...string) Page {
-	page := Page{Limit: DefaultPageSize}
+// Time returns the query parameter as an instant, or nil if it is absent.
+func (v *Validator) Time(q url.Values, name string) *time.Time {
+	if !q.Has(name) {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, q.Get(name))
+	v.Check(err == nil, name, "Must be a time such as 2026-01-31T00:00:00Z.")
+	return &t
+}
+
+const cursorMessage = "Must be a value of nextCursor from an earlier response."
+
+// parseLimit reads `limit` and rejects parameters that are neither known here nor in filters: a misspelt filter must
+// not return an unfiltered list.
+func parseLimit(v *Validator, q url.Values, filters []string) int {
 	for name, values := range q {
 		known := name == "limit" || name == "cursor" || slices.Contains(filters, name)
 		v.Check(known, name, "Unknown parameter.")
 		v.Check(!known || len(values) == 1, name, "Must be given once.")
 	}
-	if q.Has("limit") {
-		n, err := strconv.Atoi(q.Get("limit"))
-		v.Check(err == nil && n >= 1 && n <= MaxPageSize, "limit", fmt.Sprintf("Must be a number from 1 to %d.", MaxPageSize))
-		page.Limit = n
+	if !q.Has("limit") {
+		return DefaultPageSize
 	}
+	n, err := strconv.Atoi(q.Get("limit"))
+	v.Check(err == nil && n >= 1 && n <= MaxPageSize, "limit", fmt.Sprintf("Must be a number from 1 to %d.", MaxPageSize))
+	return n
+}
+
+// ParsePage reads `limit` and `cursor`. filters are the other parameters that the list knows.
+func ParsePage(v *Validator, q url.Values, filters ...string) Page {
+	page := Page{Limit: parseLimit(v, q, filters)}
 	if q.Has("cursor") {
 		after, err := decodeCursor(q.Get("cursor"))
-		v.Check(err == nil, "cursor", "Must be a value of nextCursor from an earlier response.")
+		v.Check(err == nil, "cursor", cursorMessage)
 		page.After = &after
+	}
+	return page
+}
+
+// SeqPage is the part that a request asks for of a list that is ordered by a number, the highest first.
+type SeqPage struct {
+	Limit int
+	// Before is the number of the last item of the previous page, or 0 for the first page.
+	Before uint64
+}
+
+// ParseSeqPage is ParsePage for such a list.
+func ParseSeqPage(v *Validator, q url.Values, filters ...string) SeqPage {
+	page := SeqPage{Limit: parseLimit(v, q, filters)}
+	if q.Has("cursor") {
+		b, err := base64.RawURLEncoding.DecodeString(q.Get("cursor"))
+		if err == nil {
+			page.Before, err = strconv.ParseUint(string(b), 10, 63) // What the database can store.
+		}
+		v.Check(err == nil && page.Before > 0, "cursor", cursorMessage)
 	}
 	return page
 }
@@ -177,6 +214,17 @@ type List[T any] struct {
 // NewList makes a page from rows, of which the query fetched one more than the limit in order to learn
 // whether there is another page.
 func NewList[T any](rows []T, limit int, position func(T) Position) List[T] {
+	return newList(rows, limit, func(last T) string { return encodeCursor(position(last)) })
+}
+
+// NewSeqList is NewList for a list that is ordered by a number.
+func NewSeqList[T any](rows []T, limit int, seq func(T) uint64) List[T] {
+	return newList(rows, limit, func(last T) string {
+		return base64.RawURLEncoding.EncodeToString(strconv.AppendUint(nil, seq(last), 10))
+	})
+}
+
+func newList[T any](rows []T, limit int, cursor func(T) string) List[T] {
 	if len(rows) <= limit {
 		if rows == nil {
 			rows = []T{} // Not null.
@@ -184,7 +232,7 @@ func NewList[T any](rows []T, limit int, position func(T) Position) List[T] {
 		return List[T]{Items: rows}
 	}
 	rows = rows[:limit]
-	return List[T]{Items: rows, NextCursor: encodeCursor(position(rows[limit-1]))}
+	return List[T]{Items: rows, NextCursor: cursor(rows[limit-1])}
 }
 
 // The database keeps microseconds, so these identify a stored time exactly.

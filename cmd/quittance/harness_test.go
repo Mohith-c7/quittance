@@ -23,6 +23,8 @@ import (
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
 	"github.com/Mohith-c7/quittance/internal/httpx"
+	"github.com/Mohith-c7/quittance/internal/ledger"
+	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
@@ -42,6 +44,12 @@ type app struct {
 	url    string
 	logs   *syncBuffer
 	nextIP int
+	// answers has every response so far, headers included.
+	answers syncBuffer
+}
+
+func (a *app) recordAnswer(r *response) {
+	fmt.Fprintf(&a.answers, "%s %d %q\n%s\n", r.what, r.status, r.header, r.raw)
 }
 
 func newApp(t *testing.T) *app { return newAppIn(t, config.Production) }
@@ -61,9 +69,14 @@ func newAppIn(t *testing.T, environment config.Environment) *app {
 		},
 	}
 	logger := slog.New(slog.NewJSONHandler(a.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	master, err := secrets.ParseMasterKey(testutil.MasterKey('m'))
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.routes = newRoutes(services{
 		store: a.db.Store, clock: a.clk, logger: logger, cfg: cfg,
 		hasher:     auth.NewHasher(auth.HashParams{MemoryKiB: 64, Iterations: 1, Parallelism: 1}),
+		ledger:     ledger.New(a.clk, master, logger),
 		setupToken: setupToken,
 		ready: []httpx.ReadinessCheck{
 			{Name: "database", Check: a.db.Store.Ping},
@@ -203,6 +216,7 @@ func (c *client) do(method, target string, body any) *response {
 		}
 	}
 	c.a.checkContract(method, target, encoded, r)
+	c.a.recordAnswer(r)
 	return r
 }
 
