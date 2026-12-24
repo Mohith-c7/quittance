@@ -17,9 +17,11 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -46,11 +48,13 @@ func On(host byte, port uint16) netip.AddrPort {
 // Network is the set of fakes that belong to one test.
 type Network struct {
 	t         testing.TB
-	ca        *authority
+	ca        *Authority
+	roots     *x509.CertPool
 	mu        sync.Mutex
 	allowed   []netip.AddrPort
 	behaviour map[netip.AddrPort]dialBehaviour
 	dialled   map[netip.AddrPort]int
+	contacted map[netip.AddrPort]bool // over UDP too
 	resolver  *DNSServer
 	nsPort    uint16
 	noIPv6    bool
@@ -60,12 +64,18 @@ type Network struct {
 type dialBehaviour struct {
 	drop bool
 	err  error
+	to   netip.AddrPort // where the connection really goes
 }
 
 // New returns an empty network. Its servers stop when the test ends.
 func New(t testing.TB) *Network {
 	t.Helper()
-	return &Network{t: t, ca: newAuthority(t), behaviour: map[netip.AddrPort]dialBehaviour{}, dialled: map[netip.AddrPort]int{}}
+	n := &Network{
+		t: t, ca: newAuthority(t, "fakenet CA"), roots: x509.NewCertPool(),
+		behaviour: map[netip.AddrPort]dialBehaviour{}, dialled: map[netip.AddrPort]int{}, contacted: map[netip.AddrPort]bool{},
+	}
+	n.roots.AddCert(n.ca.cert)
+	return n
 }
 
 // allow registers a destination that the guard may reach.
@@ -98,6 +108,12 @@ func (n *Network) Refuse(addr netip.AddrPort) netip.AddrPort { return n.Fail(add
 // Unreachable makes connection attempts to addr fail because there is no route to the network.
 func (n *Network) Unreachable(addr netip.AddrPort) netip.AddrPort {
 	return n.Fail(addr, errNetworkUnreachable)
+}
+
+// Forward makes connection attempts to addr arrive at a server of this network. A recipe with a fixed port, such
+// as 80, can then be tested without the right to listen on it, and one with IPv6 on a machine that has none.
+func (n *Network) Forward(addr, server netip.AddrPort) netip.AddrPort {
+	return n.script(addr, dialBehaviour{to: server})
 }
 
 // WithoutIPv6 makes the machine one that has no route for IPv6. It does not change connection attempts: script
@@ -147,6 +163,14 @@ func (n *Network) Dialled(addr netip.AddrPort) int {
 	return n.dialled[addr]
 }
 
+// Contacted returns every address that the guard connected to or tried to, over TCP and UDP, in ascending order.
+// Nothing can be sent past it: package netguard has a test that no other code opens connections.
+func (n *Network) Contacted() []netip.AddrPort {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.SortedFunc(maps.Keys(n.contacted), netip.AddrPort.Compare)
+}
+
 // dial is what the guard uses instead of a net.Dialer, after its policy has permitted the destination.
 func (n *Network) dial(ctx context.Context, network, address string) (net.Conn, error) {
 	addr, err := netip.ParseAddrPort(address)
@@ -159,12 +183,13 @@ func (n *Network) dial(ctx context.Context, network, address string) (net.Conn, 
 		return nil, errors.New("fakenet: not on loopback")
 	}
 	var behaviour dialBehaviour
+	n.mu.Lock()
+	n.contacted[addr] = true
 	if network == "tcp" {
-		n.mu.Lock()
 		n.dialled[addr]++
 		behaviour = n.behaviour[addr]
-		n.mu.Unlock()
 	}
+	n.mu.Unlock()
 	switch {
 	case behaviour.drop:
 		<-ctx.Done()
@@ -172,6 +197,8 @@ func (n *Network) dial(ctx context.Context, network, address string) (net.Conn, 
 	case behaviour.err != nil:
 		return nil, &net.OpError{Op: "dial", Net: network, Addr: net.TCPAddrFromAddrPort(addr),
 			Err: os.NewSyscallError("connect", behaviour.err)}
+	case behaviour.to.IsValid():
+		address = behaviour.to.String()
 	}
 	return new(net.Dialer).DialContext(ctx, network, address)
 }
@@ -191,7 +218,7 @@ func addrPort(a net.Addr) netip.AddrPort {
 }
 
 // CAs returns the pool with the authority that signs the certificates of the HTTPS servers.
-func (n *Network) CAs() *x509.CertPool { return n.ca.pool }
+func (n *Network) CAs() *x509.CertPool { return n.roots }
 
 const (
 	// DefaultDNSTimeout is that of production. Loopback answers at once, but a busy machine may not run the
@@ -230,7 +257,7 @@ func (n *Network) GuardWith(policy netguard.Policy, dnsTimeout time.Duration, re
 		n.t.Fatal(err)
 	}
 	return guard.WithHooksForTest(netguard.HooksForTest{
-		Dial: n.dial, Route: n.route, DNSTimeout: dnsTimeout, NameServerPort: n.nsPort, Roots: n.ca.pool,
+		Dial: n.dial, Route: n.route, DNSTimeout: dnsTimeout, NameServerPort: n.nsPort, Roots: n.roots,
 	})
 }
 

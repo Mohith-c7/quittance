@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 3 (2026-12-24): design review (`docs/decisions/0002-design-review.md`) and phase 0 changes (`docs/decisions/0003-phase-0-architecture-changes.md`). Revision 4 (2026-12-24): evidence core (`docs/decisions/0005-evidence-core-notes.md`).
+Revision 4 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -257,6 +257,8 @@ The private ledger key and connector secrets are encrypted with AES-256-GCM unde
   `not_exposed` with reason `filtered` only when a path control succeeds (another port on the same
   address answers, or the vantage's operator-configured control endpoint is reachable); otherwise
   `inconclusive`. Every resolved address is checked (bounded); the outcome is `exposed` if any address is.
+  The exception is `dns.dangling_cname`, which sends at most one request, to one address (ADR 0009). The hosting
+  service chooses the site by host name, so one address answers for all.
 - Recipes in v1: `ownership.dns_txt`, `tcp.port_open`, `http.path_exposed`, then `tls.certificate` and
   `dns.dangling_cname`. A recipe never sends a request to a host other than the job's target: redirects
   are recorded as facts and not followed.

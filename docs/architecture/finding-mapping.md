@@ -1,7 +1,7 @@
-# Finding mapping, version 1
+# Finding mapping, version 2
 
-Status: binding for implementation (entry condition for Phase 4). Package: `internal/cases`.
-ADR 0011 records what the implementation settled.
+Status: version 1 is binding for implementation (entry condition for Phase 4); version 2 is binding for Phase 5
+(ADR 0009, accepted 2026-12-24). Package: `internal/cases`. ADR 0011 records what the implementation settled.
 
 A finding is a claim from an outside source. This document defines what is kept from a finding, how its
 target is normalised, how it becomes a case, and which findings can be turned into a check recipe so that
@@ -9,6 +9,13 @@ Quittance can reproduce them. Anything not mapped here is `unverifiable`.
 
 The mapping table is versioned. A change to it is a new version recorded in this file; the version in
 force is stored on each case at creation (`mappingVersion`).
+
+| Version | Change |
+|---|---|
+| 1 | Ports and named HTTP matchers |
+| 2 | Adds §4.4 (`tls.certificate`) and §4.5 (`dns.dangling_cname`) and the choices for them in §4.1. Every row of version 1 is unchanged. Must not be put in force before both recipes are registered |
+
+What a new version means for existing cases is in §4.6.
 
 ## 1. Sources
 
@@ -86,11 +93,12 @@ number of lines is refused whole; a line that is too long is rejected on its own
 ### 4.1 Manual findings
 
 The analyst chooses one of: a port (`tcp.port_open`), a path with a matcher (`http.path_exposed`, using
-one of the named matchers in §4.3 or a custom `contains` pattern), or "cannot be checked by Quittance"
-(`unverifiable`). The path rules of §4.3 are about what nuclei templates request and do not apply. A custom pattern
-has the matcher id `custom`; like all parameters it becomes part of the ledger, so it must not be a secret.
-`expectStatus` is `[200]`. The analyst states the path to check separately; that of `matchedAt` is only a record of what
-was entered as the target.
+one of the named matchers in §4.3 or a custom `contains` pattern), from version 2 on also a certificate
+(`tls.certificate`, with a port and at least one defect; the form preselects all four) or an alias that leads nowhere
+(`dns.dangling_cname`), or "cannot be checked by Quittance" (`unverifiable`). The path rules of §4.3 are about what
+nuclei templates request and do not apply. A custom pattern has the matcher id `custom`; like all parameters it becomes
+part of the ledger, so it must not be a secret. `expectStatus` is `[200]`. The analyst states the path to check
+separately; that of `matchedAt` is only a record of what was entered as the target.
 
 ### 4.2 nuclei findings
 
@@ -98,6 +106,8 @@ was entered as the target.
 |---|---|
 | `type` is `tcp` and `matchedAt` has a port | `tcp.port_open` with that port |
 | `type` is `http`, `template-id` is in §4.3, the path of `matchedAt` satisfies that row's path rule, and `matchedAt` had no query and no path parameters and was not cut | `http.path_exposed` with scheme, port and path from `matchedAt`, `expectStatus` `[200]`, and that row's matcher |
+| `type` is `ssl`, `template-id` is in §4.4, and `matchedAt` has a port (version 2) | `tls.certificate` with that port and that row's defect |
+| `type` is `dns` and `template-id` is in §4.5 (version 2) | `dns.dangling_cname` with `{}` |
 | anything else | `unverifiable` |
 
 The query matters because no recipe sends one. `phpinfo-files` also requests `/l.php?act=phpinfo`; a check of `/l.php`
@@ -146,6 +156,79 @@ That direction is safe: the result is still an observed match of the stated patt
 
 (The `\|` above is a literal `|` escaped for the table.)
 
+### 4.4 Certificate templates (version 2)
+
+Read on 2026-12-24 from `projectdiscovery/nuclei-templates` (MIT) at commit
+`3f130a3796fd5cccfddc640a7177ef9e90a493df`. The templates only name a field; what it means was read in the source
+of `projectdiscovery/tlsx` v1.2.2 (`pkg/tlsx/clients`), the version in the `go.mod` of nuclei v3.11.1. For these
+templates nuclei writes `ssl` as `type` and `host:port` as `matched-at` (`pkg/protocols/ssl/ssl.go`).
+
+| nuclei `template-id` | Its condition, and what the field means | Watched defect | Where nuclei and the recipe differ |
+|---|---|---|---|
+| `expired-ssl` | `expired`: the leaf's `notAfter` has passed | `expired` | Within 5 minutes of `notAfter` the recipe is inconclusive |
+| `mismatched-ssl-certificate` | `mismatched`: neither the common name nor an alternative name fits the host | `name_mismatch` | The recipe ignores the common name, so it finds a mismatch wherever nuclei does, and in some more cases |
+| `self-signed-ssl` | `self_signed`: the leaf has no authority key id, or one that equals its own key id | `untrusted_chain` | See below |
+| `untrusted-root-certificate` | `untrusted`: the server sent a self-signed CA certificate that is not in the root list of tlsx | `untrusted_chain` | If the leaf also has a path to a trusted root, clients accept it and so does the recipe. The root lists differ |
+
+`self-signed-ssl` is mapped although no defect has that name. Its field is an indirect sign that no authority
+vouches for the certificate, and exactly that is what `untrusted_chain` tests, directly. The case therefore states
+an untrusted chain, never "self-signed", unless the fact `selfSigned` says so. A self-signed certificate that the
+vantage point trusts is `not_exposed`.
+
+Each finding watches only its own defect. Otherwise a finding "expired" could be confirmed by a wrong name, which
+nobody reported.
+
+Not mapped, because the recipe does not test the condition: `revoked-ssl-certificate` (revocation);
+`kubernetes-fake-certificate` and `traefik-default-certificate` (names in the certificate, which are not read; such
+a certificate usually has a mismatch and an untrusted chain too, for which the templates above report it
+separately); `deprecated-tls`, `tls-version`, `weak-cipher-suites` and `insecure-cipher-suite-detect` (protocol
+settings); all other templates below `ssl/`.
+
+### 4.5 Alias templates (version 2)
+
+Same date and commit as §4.4. All three query A records. nuclei writes `dns` as `type` and the host name without
+port as `matched-at` (`pkg/protocols/dns`).
+
+| nuclei `template-id` | Its condition | Where nuclei and the recipe differ |
+|---|---|---|
+| `detect-dangling-cname` | The answer says NXDOMAIN and has a CNAME record | The recipe looks up A and AAAA and is inconclusive if the two contradict each other. It adds the kind of missing name, and gives `not_exposed`, reason `alias_within_domain`, if the target is an alias of a missing name in its own domain |
+| `elasticbeanstalk-takeover` | NXDOMAIN and an alias to `<name>.<region>.elasticbeanstalk.com` | The recipe accepts more regions |
+| `azure-takeover-detection` | NXDOMAIN and an alias that contains one of 15 Azure suffixes | The recipe confirms that the name does not exist, normally with reason `alias_target_not_found`. It does not confirm the template's claim that the name can be taken over |
+
+If the name exists by the time of the check, the recipe is `inconclusive` (`alias_target_exists`), and the finding is
+not dismissed as not reproduced: the name may have been repaired, or taken by a stranger, and nobody can see which
+(recipes.md, section 6.6). The case stays `new` until the alias is removed. That is also so for a finding that was wrong from
+the start.
+
+The title of a finding ("… Takeover Detection") is the claim of its source. The interface shows the reason of the
+observation next to it.
+
+Not mapped, and therefore `unverifiable`:
+
+- `aws-bucket-takeover`, although the recipe knows S3. The template matches a text on the page wherever it comes
+  from, and does not look at the DNS. For a target that reaches S3 through an alias record that shows only
+  addresses, the recipe would answer `not_exposed` (`no_alias`), and a real finding would be dismissed as not
+  reproduced. Through a CDN with an alias of its own it would answer `inconclusive` (`alias_target_exists`), and the
+  finding would never be settled. The finding does not say which case it is. An analyst who sees a CNAME to S3 can enter the finding by
+  hand (§4.1).
+- `github-takeover` and all other templates below `http/takeovers/`: their services are not in recipes.md, section
+  6.4. (`github-takeover` also matches pages of sites that exist but lack an index file.)
+- `servfail-refused-hosts`, `gcloud-dns-dangling-records`: other conditions.
+
+### 4.6 What a new version means for existing cases
+
+- The mapping version decides only what happens when a finding *creates* a case. A case keeps its recipe, version,
+  parameters and `mappingVersion`. Recipe and parameters are in its signed `created` event, and the closure rule
+  compares every later observation with those that reproduced the case (evidence-spec.md, sections 4.6 and 7.2). No
+  case is mapped again.
+- The version is not part of the fingerprint (§5). For findings that both versions map in the same way nothing
+  changes: a new one joins the existing case.
+- A finding that version 1 left `unverifiable` and version 2 maps has a different fingerprint now. If the same scan
+  is uploaded again, a new case with a recipe is created beside the old one, which stays `unverifiable`. This is
+  intended: the old case may carry a risk acceptance or an attestation that was made without a check. Somebody with
+  the permission can end the old case with a closure attestation that names the new one.
+- Later versions follow the same rule. A row is never removed or given a new meaning in place.
+
 ## 5. Fingerprint and dedupe
 
 ```
@@ -185,7 +268,8 @@ the SLA due date and ordering only.
 
 ## 7. Required tests
 
-Every row of §3's reason list; every branch of §4.2; each matcher in §4.3 against a fixture body that
+Every row of §3's reason list; every branch of §4.2, including an `ssl` finding without a port and each template id that §4.4 and §4.5 name as not mapped; for
+version 2, the uploads of §4.6 (a case from version 1 keeps its recipe and gets the finding; an `unverifiable` one stays and a second case appears), and a finding of §4.5 whose alias leads to an existing name, which stays `new` and never becomes `not_reproduced`; each matcher in §4.3 against a fixture body that
 should match and one that should not; that discarded nuclei members are absent from the database, logs
 and ledger after an upload containing a canary secret in `response`, `request`, `curl-command` and
 `extracted-results`; fingerprint stability and field-separation (two inputs that differ only in where a

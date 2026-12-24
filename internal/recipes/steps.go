@@ -20,6 +20,7 @@ type probeResult struct {
 	outcome Outcome
 	reason  Reason
 	http    *HTTPFacts
+	cert    *CertificateFacts
 	// connectTimedOut asks for the path control, which then decides outcome and reason.
 	connectTimedOut bool
 }
@@ -37,10 +38,7 @@ func (e *Env) checkAddresses(ctx context.Context, res *Result, target string, po
 	if resolution.Resolver.IsValid() {
 		res.Control.Resolver, res.Control.Resolved = resolution.Resolver.String(), true
 	}
-	addrs := selectAddresses(resolution.Allowed)
-	res.Facts.Addresses = addrs
-	res.Facts.UncheckedAddresses = len(resolution.Allowed) - len(addrs)
-	res.Facts.DeniedAddresses = selectAddresses(resolution.Denied)
+	addrs := res.recordAddresses(resolution.Allowed, resolution.Denied)
 
 	switch {
 	case resolution.Status == netguard.ResolveNameNotFound:
@@ -79,7 +77,7 @@ func (e *Env) checkAddresses(ctx context.Context, res *Result, target string, po
 					r.outcome, r.reason = NotExposed, ReasonFiltered
 				}
 			}
-			results[i] = AddressResult{Address: addr, Outcome: r.outcome, Reason: r.reason, HTTP: r.http}
+			results[i] = AddressResult{Address: addr, Outcome: r.outcome, Reason: r.reason, HTTP: r.http, Certificate: r.cert}
 		})
 	}
 	wg.Wait()
@@ -103,6 +101,16 @@ func (e *Env) checkAddresses(ctx context.Context, res *Result, target string, po
 	case res.Facts.UncheckedAddresses > 0:
 		res.conclude(Inconclusive, ReasonTooManyAddresses)
 	}
+}
+
+// recordAddresses notes what a name resolved to and returns the addresses that may be contacted, at most
+// maxAddresses.
+func (r *Result) recordAddresses(allowed, denied []netip.Addr) []netip.Addr {
+	addrs := selectAddresses(allowed)
+	r.Facts.Addresses = addrs
+	r.Facts.UncheckedAddresses = len(allowed) - len(addrs)
+	r.Facts.DeniedAddresses = selectAddresses(denied)
+	return addrs
 }
 
 // selectAddresses takes the first addresses of each family alternately, so that a long list of one family
@@ -130,10 +138,14 @@ func selectAddresses(addrs []netip.Addr) []netip.Addr {
 }
 
 // combine applies the rule for several addresses: exposed if any is, not exposed only if all are not. The
-// reason is that of the first address with the combined outcome.
+// reason is that of the first address with the combined outcome. The one exception is a certificate that has a
+// defect nobody watches: the reason of another address must not hide it.
 func combine(results []AddressResult) (Outcome, Reason) {
 	rank := map[Outcome]int{Exposed: 0, Inconclusive: 1, NotExposed: 2}
 	first := slices.MinFunc(results, func(a, b AddressResult) int { return cmp.Compare(rank[a.Outcome], rank[b.Outcome]) })
+	if first.Outcome == NotExposed && slices.ContainsFunc(results, func(r AddressResult) bool { return r.Reason == ReasonWatchedDefectAbsent }) {
+		return NotExposed, ReasonWatchedDefectAbsent
+	}
 	return first.Outcome, first.Reason
 }
 
@@ -157,6 +169,22 @@ func dialFailure(err error) netguard.DialFailure {
 		return dialErr.Failure
 	}
 	return netguard.DialOther
+}
+
+// connectFailed is the result for an address to which no connection could be made. timedOut must be false if the
+// job ended, because nothing was learnt then.
+func connectFailed(failure netguard.DialFailure, timedOut bool) probeResult {
+	switch {
+	case timedOut:
+		return probeResult{connectTimedOut: true}
+	case failure == netguard.DialRefused:
+		return probeResult{outcome: NotExposed, reason: ReasonConnectionRefused}
+	case failure == netguard.DialUnreachable:
+		return probeResult{outcome: Inconclusive, reason: ReasonHostUnreachable}
+	case failure == netguard.DialNoFamily:
+		return probeResult{outcome: Inconclusive, reason: ReasonAddressFamilyUnavailable}
+	}
+	return probeResult{outcome: Inconclusive, reason: ReasonVantageError}
 }
 
 // controlPath tries the control ports of the address. An accepted or refused connection is an answer.

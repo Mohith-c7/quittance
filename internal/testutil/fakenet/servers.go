@@ -3,22 +3,15 @@ package fakenet
 import (
 	"bytes"
 	"compress/gzip"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"io"
 	"log"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strconv"
 	"sync"
-	"testing"
 	"time"
 )
 
@@ -198,74 +191,4 @@ func (r HTTPReply) handler() http.Handler {
 		}
 		_, _ = w.Write(body)
 	})
-}
-
-// authority signs the certificates of a network.
-type authority struct {
-	t    testing.TB
-	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
-	pool *x509.CertPool
-}
-
-func newAuthority(t testing.TB) *authority {
-	t.Helper()
-	ca := &authority{t: t, pool: x509.NewCertPool()}
-	ca.key = newKey(t)
-	template := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "fakenet CA"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &ca.key.PublicKey, ca.key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ca.cert, err = x509.ParseCertificate(der); err != nil {
-		t.Fatal(err)
-	}
-	ca.pool.AddCert(ca.cert)
-	return ca
-}
-
-func newKey(t testing.TB) *ecdsa.PrivateKey {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
-}
-
-// Certificate returns a server configuration with a certificate for the names, which guards of this network
-// trust, and the certificate itself.
-func (n *Network) Certificate(names ...string) (*tls.Config, *x509.Certificate) {
-	n.t.Helper()
-	return n.CertificateFor(&x509.Certificate{DNSNames: names})
-}
-
-// CertificateFor is like Certificate for a template of the caller, for example an expired one. Missing
-// members are filled in.
-func (n *Network) CertificateFor(template *x509.Certificate) (*tls.Config, *x509.Certificate) {
-	n.t.Helper()
-	c := *template
-	if c.SerialNumber == nil {
-		c.SerialNumber = big.NewInt(2)
-	}
-	if c.NotBefore.IsZero() {
-		c.NotBefore = time.Now().Add(-time.Hour)
-	}
-	if c.NotAfter.IsZero() {
-		c.NotAfter = time.Now().Add(time.Hour)
-	}
-	key := newKey(n.t)
-	der, err := x509.CreateCertificate(rand.Reader, &c, n.ca.cert, &key.PublicKey, n.ca.key)
-	if err != nil {
-		n.t.Fatal(err)
-	}
-	leaf, err := x509.ParseCertificate(der)
-	if err != nil {
-		n.t.Fatal(err)
-	}
-	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}, leaf
 }
