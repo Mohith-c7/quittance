@@ -3,7 +3,9 @@ package fakenet
 import (
 	"context"
 	"errors"
+	"io"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -159,5 +161,65 @@ func TestLeavingLoopbackFailsTheTest(t *testing.T) {
 	}
 	if !rec.failed {
 		t.Error("a connection outside loopback did not fail the test")
+	}
+}
+
+func TestDNSWildcard(t *testing.T) {
+	t.Parallel()
+	n := New(t)
+	s := n.Resolver()
+	s.SetHost("*.example.com", "127.0.0.2")
+	s.SetHost("a.b.example.com", "127.0.0.3")
+	for name, rcode := range map[string]int{
+		"x.example.com": dns.RcodeSuccess, "x.y.example.com": dns.RcodeSuccess, "x.example.net": dns.RcodeNameError,
+		// b.example.com exists, so the wildcard does not reach below it.
+		"x.b.example.com": dns.RcodeNameError,
+	} {
+		resp, err := query(t, s.Addr(), "udp", name, dns.TypeA)
+		if err != nil || resp.Rcode != rcode || (len(resp.Answer) == 1) != (rcode == dns.RcodeSuccess) {
+			t.Errorf("%s: %v, %v", name, resp, err)
+			continue
+		}
+		if len(resp.Answer) == 1 && resp.Answer[0].Header().Name != dns.Fqdn(name) {
+			t.Errorf("%s: %v", name, resp.Answer[0])
+		}
+	}
+}
+
+func TestForwardAndContacted(t *testing.T) {
+	t.Parallel()
+	n := New(t)
+	server := n.Raw(Any(2), "hello")
+	outside := netip.AddrPortFrom(netip.IPv6Loopback(), 80)
+	n.Forward(outside, server)
+	n.Refuse(On(3, 80))
+	n.Resolver().SetHost("www.example.com", "127.0.0.2")
+	g := n.Guard()
+	ctx, cancel := context.WithTimeout(t.Context(), answerTimeout)
+	defer cancel()
+	conn, err := g.DialTCP(ctx, outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	answer := make([]byte, 5)
+	if _, err := conn.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, answer); err != nil || string(answer) != "hello" {
+		t.Errorf("%q, %v", answer, err)
+	}
+	if _, err := g.DialTCP(ctx, On(3, 80)); err == nil {
+		t.Error("connected to a port that refuses")
+	}
+	if _, err := g.DialTCP(ctx, netip.MustParseAddrPort("10.0.0.1:80")); err == nil {
+		t.Error("connected to an address that the policy denies")
+	}
+	if _, err := g.Resolve(ctx, "www.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.AddrPort{n.Resolver().Addr(), On(3, 80), outside}
+	if got := n.Contacted(); !slices.Equal(got, want) {
+		t.Errorf("contacted %v, want %v", got, want)
 	}
 }

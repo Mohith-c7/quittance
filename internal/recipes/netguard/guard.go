@@ -125,7 +125,7 @@ func (g *Guard) Resolve(ctx context.Context, host string) (Resolution, error) {
 	res := Resolution{}
 	if addr, err := netip.ParseAddr(host); err == nil {
 		res.Status = ResolveFound
-		g.judge(&res, addr)
+		res.Allowed, res.Denied = g.Judge([]netip.Addr{addr})
 		return res, nil
 	}
 	if !ValidHostname(host) {
@@ -145,7 +145,7 @@ func (g *Guard) Resolve(ctx context.Context, host string) (Resolution, error) {
 	results := []lookup{{a, err}, <-v6}
 
 	var noAddress, nameNotFound bool
-	seen := map[netip.Addr]bool{}
+	var addrs []netip.Addr
 	for _, r := range results {
 		if r.err != nil {
 			res.Incomplete = true
@@ -157,16 +157,11 @@ func (g *Guard) Resolve(ctx context.Context, host string) (Resolution, error) {
 		}
 		noAddress = noAddress || r.answer.Status == StatusNoData
 		nameNotFound = nameNotFound || r.answer.Status == StatusNXDomain
-		for _, addr := range r.answer.Addrs {
-			// An IPv4-mapped AAAA record is the same destination as the A record.
-			if key := addr.Unmap(); !seen[key] {
-				seen[key] = true
-				g.judge(&res, addr)
-			}
-		}
+		addrs = append(addrs, r.answer.Addrs...)
 	}
+	res.Allowed, res.Denied = g.Judge(addrs)
 	switch {
-	case len(seen) > 0:
+	case len(addrs) > 0:
 		// Also if the other lookup said NXDOMAIN, as some broken servers do: an address is there to check.
 		res.Status = ResolveFound
 	case nameNotFound:
@@ -180,12 +175,23 @@ func (g *Guard) Resolve(ctx context.Context, host string) (Resolution, error) {
 	return res, nil
 }
 
-func (g *Guard) judge(res *Resolution, addr netip.Addr) {
-	if ok, err := g.policy.checkAddr(addr); err == nil {
-		res.Allowed = append(res.Allowed, ok)
-	} else {
-		res.Denied = append(res.Denied, addr)
+// Judge separates the addresses that the policy permits on some port from the others. Each destination is listed
+// once: an IPv4-mapped AAAA record is the same destination as the A record.
+func (g *Guard) Judge(addrs []netip.Addr) (allowed, denied []netip.Addr) {
+	seen := map[netip.Addr]bool{}
+	for _, addr := range addrs {
+		key := addr.Unmap()
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if ok, err := g.policy.checkAddr(addr); err == nil {
+			allowed = append(allowed, ok)
+		} else {
+			denied = append(denied, addr)
+		}
 	}
+	return allowed, denied
 }
 
 // ValidHostname reports whether s is a DNS name in normal form: lowercase A-labels without a trailing dot.

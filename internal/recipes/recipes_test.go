@@ -25,7 +25,7 @@ const target = "www.example.com"
 
 func lookup(t *testing.T, id string) recipes.Recipe {
 	t.Helper()
-	registry, err := recipes.NewRegistry(recipes.All()...)
+	registry, err := recipes.NewRegistry(append(recipes.All(), recipes.TLSCertificateForTest)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +99,19 @@ func TestRegistry(t *testing.T) {
 	}
 	if _, err := recipes.NewRegistry(first, first); err == nil {
 		t.Error("a recipe was registered twice")
+	}
+}
+
+// recipes.md, section 5.3, point 3: no jobs for tls.certificate before internal/checks refuses its observations with
+// impossible times: startedAt more than 5 minutes before the lease, or finishedAt more than 5 minutes after the
+// receipt. Whoever adds that rule, with its test, to internal/checks adds the recipe to All and reverses this test.
+func TestCertificateRecipeIsNotOfferedForJobs(t *testing.T) {
+	var offered []string
+	for _, r := range recipes.All() {
+		offered = append(offered, r.ID())
+	}
+	if want := []string{"ownership.dns_txt", "tcp.port_open", "http.path_exposed", "dns.dangling_cname"}; !slices.Equal(offered, want) {
+		t.Errorf("jobs may be created for %q, want %q; tls.certificate needs the rule of recipes.md, section 5.3, point 3, in internal/checks first", offered, want)
 	}
 }
 

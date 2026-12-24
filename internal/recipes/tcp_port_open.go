@@ -3,8 +3,6 @@ package recipes
 import (
 	"context"
 	"net/netip"
-
-	"github.com/Mohith-c7/quittance/internal/recipes/netguard"
 )
 
 // tcpPortOpenV1 observes whether a TCP port accepts connections (recipes.md, section 3).
@@ -58,19 +56,10 @@ func (r tcpPortOpenV1) Run(ctx context.Context, env *Env, target string, params 
 	return env.run(ctx, func(ctx context.Context, res *Result) {
 		env.checkAddresses(ctx, res, target, p.Port, p.ControlPorts, func(ctx context.Context, addr netip.AddrPort) probeResult {
 			failure, timedOut, ok := env.connect(ctx, addr)
-			switch {
-			case ok:
+			if ok {
 				return probeResult{outcome: Exposed, reason: ReasonConnectionAccepted}
-			case timedOut:
-				return probeResult{connectTimedOut: true}
-			case failure == netguard.DialRefused:
-				return probeResult{outcome: NotExposed, reason: ReasonConnectionRefused}
-			case failure == netguard.DialUnreachable:
-				return probeResult{outcome: Inconclusive, reason: ReasonHostUnreachable}
-			case failure == netguard.DialNoFamily:
-				return probeResult{outcome: Inconclusive, reason: ReasonAddressFamilyUnavailable}
 			}
-			return probeResult{outcome: Inconclusive, reason: ReasonVantageError}
+			return connectFailed(failure, timedOut)
 		})
 	}), nil
 }

@@ -126,12 +126,20 @@ source-walk test fails if any code outside test files and `internal/testutil` us
 ```go
 func New(policy Policy, resolver *Resolver) (*Guard, error)                          // fails without root certificates
 func (g *Guard) Resolve(ctx context.Context, host string) (Resolution, error)        // allowed, denied, status, resolver
+func (g *Guard) Judge(addrs []netip.Addr) (allowed, denied []netip.Addr)             // the judgement of Resolve, without a lookup
 func (g *Guard) DialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, error)  // validates addr again
 func (g *Guard) RoutedFamilies() (Families, error)                                   // families with a route; sends nothing
 func (g *Guard) QueryAuthority(ctx context.Context, server netip.Addr, name string, t RecordType) (Answer, error)
 func (g *Guard) HTTPClient(target netip.AddrPort, serverName string, limits Limits, mode CertificateMode) (*http.Client, error)
+func (g *Guard) ObserveTLS(ctx context.Context, target netip.AddrPort, serverName string, connect, handshake time.Duration) (tls.ConnectionState, error)
+func (g *Guard) VerifyChainAt(certs []*x509.Certificate, at time.Time) (root *x509.Certificate, ok bool)
 func NewVantageServerClient(server *url.URL, limits Limits) (*http.Client, error)    // exempt from the policy
 ```
+
+`ObserveTLS` and `VerifyChainAt` are for `tls.certificate` (recipes.md, section 5). `ObserveTLS` dials like
+`DialTCP`, completes one handshake in the mode `ObserveCertificate`, closes the connection without sending application data and returns the state of
+the handshake; its errors are `*DialError` and `*TLSError`, as for `HTTPClient`. `VerifyChainAt` verifies the first certificate, with the others as intermediates, against the
+guard's root pool at the given time, for server authentication and without a host name, and sends nothing. If several roots are possible it returns the one with the lowest SHA-256; the zero time is no time at which a chain is valid. The pool itself is not handed out.
 
 `HTTPClient` returns a client whose transport can connect only to the one validated address it was built
 for, so a request cannot be redirected to another address by any means. `DialTCP` re-validates the

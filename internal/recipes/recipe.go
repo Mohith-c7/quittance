@@ -61,6 +61,27 @@ const (
 	ReasonServerError    Reason = "server_error"
 	ReasonTLSError       Reason = "tls_error"
 	ReasonProtocolError  Reason = "protocol_error"
+
+	// tls.certificate, section 5.
+	ReasonCertificateExpired      Reason = "certificate_expired"
+	ReasonCertificateNameMismatch Reason = "certificate_name_mismatch"
+	ReasonCertificateNotYetValid  Reason = "certificate_not_yet_valid"
+	ReasonCertificateUntrusted    Reason = "certificate_untrusted"
+	ReasonCertificateValid        Reason = "certificate_valid"
+	ReasonWatchedDefectAbsent     Reason = "watched_defect_absent"
+	ReasonValidityBoundary        Reason = "validity_boundary"
+
+	// dns.dangling_cname, section 6.
+	ReasonNoAlias              Reason = "no_alias"
+	ReasonAliasTargetExists    Reason = "alias_target_exists"
+	ReasonAliasTargetNotFound  Reason = "alias_target_not_found"
+	ReasonAliasDomainNotFound  Reason = "alias_domain_not_found"
+	ReasonAliasWithinDomain    Reason = "alias_within_domain"
+	ReasonServiceNameNotFound  Reason = "service_name_not_found"
+	ReasonServiceSaysUnclaimed Reason = "service_says_unclaimed"
+	ReasonServiceNameInUse     Reason = "service_name_in_use"
+	ReasonServiceAnswerUnclear Reason = "service_answer_unclear"
+	ReasonServiceUnreachable   Reason = "service_unreachable"
 )
 
 // Recipe is one version of one check.
@@ -115,14 +136,22 @@ type Facts struct {
 	// ownership.dns_txt
 	Zone        string           `json:"zone,omitempty"`
 	NameServers []NameServerFact `json:"nameServers,omitempty"`
+
+	// dns.dangling_cname. Names are in the presentation format of the DNS.
+	Aliases       []string `json:"aliases,omitempty"`       // the chain after the target that decided
+	OtherAliases  []string `json:"otherAliases,omitempty"`  // the chain in the other answer, if it is another one
+	MissingName   string   `json:"missingName,omitempty"`   // the end of the chain, if it does not exist
+	MissingDomain string   `json:"missingDomain,omitempty"` // its registrable domain, if that is not in the DNS
+	Service       string   `json:"service,omitempty"`       // the id of the hosting service in recipes.md, section 6.4
 }
 
 // AddressResult is the outcome for one address of the target.
 type AddressResult struct {
-	Address netip.Addr `json:"address"`
-	Outcome Outcome    `json:"outcome"`
-	Reason  Reason     `json:"reason"`
-	HTTP    *HTTPFacts `json:"http,omitempty"`
+	Address     netip.Addr        `json:"address"`
+	Outcome     Outcome           `json:"outcome"`
+	Reason      Reason            `json:"reason"`
+	HTTP        *HTTPFacts        `json:"http,omitempty"`
+	Certificate *CertificateFacts `json:"certificate,omitempty"`
 }
 
 // ControlPortFact is one connection attempt of the path control.
@@ -169,6 +198,22 @@ type TLSFacts struct {
 	Version        string `json:"version"`
 	LeafSHA256     string `json:"leafSha256"`
 	ChainValidated bool   `json:"chainValidated"`
+}
+
+// CertificateFacts describes the certificate that tls.certificate judged. Names, issuers and serial numbers are
+// left out: they are text chosen by whoever made the certificate.
+type CertificateFacts struct {
+	JudgedAt         time.Time `json:"judgedAt"`
+	TLSVersion       string    `json:"tlsVersion"`
+	LeafSHA256       string    `json:"leafSha256"`
+	NotBefore        time.Time `json:"notBefore"`
+	NotAfter         time.Time `json:"notAfter"`
+	SelfSigned       bool      `json:"selfSigned"`
+	SentCertificates int       `json:"sentCertificates"`
+	RootSHA256       string    `json:"rootSha256,omitempty"`
+	// Defects are present whatever the clock says within its tolerance; the uncertain ones depend on it.
+	Defects          []CertificateDefect `json:"defects"`
+	UncertainDefects []CertificateDefect `json:"uncertainDefects"`
 }
 
 func tlsFacts(state *tls.ConnectionState) *TLSFacts {
@@ -256,6 +301,13 @@ func (e *Env) run(ctx context.Context, observe func(context.Context, *Result)) R
 	return res
 }
 
+// jobEnded reports whether the job was cancelled or its time is up. A connection whose deadline is that of the job
+// can fail a moment before the context says so.
+func jobEnded(ctx context.Context) bool {
+	deadline, ok := ctx.Deadline()
+	return ctx.Err() != nil || ok && !time.Now().Before(deadline)
+}
+
 func (r *Result) conclude(o Outcome, reason Reason) { r.Outcome, r.OutcomeReason = o, reason }
 
 // Registry finds recipes by id and version.
@@ -279,8 +331,17 @@ func NewRegistry(recipes ...Recipe) (*Registry, error) {
 	return r, nil
 }
 
-// All returns every version of every recipe in the product. A new version is added here; old ones stay.
-func All() []Recipe { return []Recipe{ownershipDNSTXTv1{}, tcpPortOpenV1{}, httpPathExposedV1{}} }
+// All returns every version of every recipe for which jobs may be created. A new version is added here; old ones
+// stay.
+//
+// tls.certificate is not among them yet, and whoever builds internal/checks has to add it. The recipe cannot notice
+// a clock that is wrong by more than 5 minutes, so the server must first refuse an observation of it whose startedAt
+// is more than 5 minutes before the job was leased, or whose finishedAt is more than 5 minutes after the result was
+// received (recipes.md, section 5.3, point 3). The change that brings that rule and its test to internal/checks adds
+// the recipe here and reverses TestCertificateRecipeIsNotOfferedForJobs.
+func All() []Recipe {
+	return []Recipe{ownershipDNSTXTv1{}, tcpPortOpenV1{}, httpPathExposedV1{}, dnsDanglingCNAMEv1{}}
+}
 
 // Lookup returns exactly the version asked for.
 func (r *Registry) Lookup(id string, version int) (Recipe, bool) {
