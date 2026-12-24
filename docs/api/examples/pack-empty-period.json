@@ -1,0 +1,17 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "createPack",
+  "request": {
+    "from": "2025-01-01T00:00:00Z",
+    "to": "2025-02-01T00:00:00Z"
+  },
+  "status": 409,
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "code": "empty_period",
+    "detail": "The ledger has no entry in this period.",
+    "requestId": "req-b16731199a3c"
+  }
+}

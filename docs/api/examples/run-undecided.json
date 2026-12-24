@@ -1,0 +1,193 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b4c39-44fb-7086-8095-ce1ab9448d2c",
+      "purpose": "reproduce",
+      "attempt": 1,
+      "state": "concluded",
+      "createdAt": "2026-12-18T09:14:00Z",
+      "concludedAt": "2026-12-18T09:14:12Z",
+      "policy": {
+        "m": 2,
+        "n": 3
+      },
+      "eligibleVantages": 3,
+      "verdict": "inconclusive",
+      "reason": "split",
+      "applied": true,
+      "entry": 1844,
+      "netguard": "enforced",
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "exposed",
+          "outcomeReason": "content_matched",
+          "observation": {
+            "id": "019b439b-bc49-7980-83d6-4352ef664844",
+            "startedAt": "2026-12-18T09:14:03Z",
+            "finishedAt": "2026-12-18T09:14:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "exposed",
+                  "reason": "content_matched",
+                  "http": {
+                    "status": 200,
+                    "contentType": "text/plain",
+                    "contentLength": "312",
+                    "server": "nginx",
+                    "body": {
+                      "length": 312,
+                      "sha256": "4048092b3de589a2dc902285c167052b3a81739bc553eae58ec3d53e5c338978",
+                      "truncated": false,
+                      "matcherId": "git-config",
+                      "matched": true
+                    },
+                    "tls": {
+                      "version": "TLS 1.3",
+                      "leafSha256": "8bd97286290e91126fac8811fb7f99aeecdc56f04d3717323ba57172a1d78747",
+                      "chainValidated": true
+                    }
+                  }
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "08125d5d0b331cd508a75c60aa624985f53e811b9afa3614627d63602452f538",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "inconclusive",
+          "outcomeReason": "host_unreachable",
+          "observation": {
+            "id": "019b4ab0-a51e-7f9e-85c2-2677d7e75887",
+            "startedAt": "2026-12-18T09:14:04Z",
+            "finishedAt": "2026-12-18T09:14:06Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "inconclusive",
+                  "reason": "host_unreachable"
+                }
+              ],
+              "controlPorts": [
+                {
+                  "address": "203.0.113.20",
+                  "port": 80,
+                  "result": "no_answer"
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "28810ffe708d8d54e8aa883cd3a845eb4c9690a8ddc95b7c8a15db606d48fded",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:53fa90db5b953aa17aecc6361be02751910f926e2479771a25400a34ed521b5c"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "inconclusive",
+          "outcomeReason": "rate_limited",
+          "observation": {
+            "id": "019b4bb6-5c8f-75e5-87f9-26e9297c2edf",
+            "startedAt": "2026-12-18T09:14:05Z",
+            "finishedAt": "2026-12-18T09:14:07Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "inconclusive",
+                  "reason": "rate_limited",
+                  "http": {
+                    "status": 429,
+                    "contentType": "text/html",
+                    "contentLength": "0",
+                    "server": "nginx",
+                    "tls": {
+                      "version": "TLS 1.3",
+                      "leafSha256": "8bd97286290e91126fac8811fb7f99aeecdc56f04d3717323ba57172a1d78747",
+                      "chainValidated": true
+                    }
+                  }
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "1aec5962c4cc3a8ef924f86c15461345ec09c688bc699bccf27712f5d63b4d0c",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:887047632cc3f513c85a0af8fddebec3e1acfaa897d3ef7d9be119a2d488a37f"
+          }
+        }
+      ]
+    },
+    "check": {
+      "recipe": "http.path_exposed",
+      "version": 1,
+      "target": "shop.example.com",
+      "params": {
+        "scheme": "https",
+        "port": 443,
+        "path": "/.git/config",
+        "expectStatus": [
+          200
+        ],
+        "matcher": {
+          "id": "git-config",
+          "kind": "regex",
+          "pattern": "\\[(core|credentials)\\]"
+        },
+        "controlPorts": [
+          80
+        ]
+      }
+    },
+    "caseId": "019b4257-8227-7994-8a71-630196e2b1b5"
+  }
+}

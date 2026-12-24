@@ -1,0 +1,101 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listVantages",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+        "name": "core",
+        "class": "built_in",
+        "state": "reporting",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-24T07:39:52Z",
+        "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 214,
+          "undecided": 9
+        },
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "clock": {
+          "state": "in_bounds",
+          "offsetMilliseconds": 0
+        }
+      },
+      {
+        "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+        "name": "vp-frankfurt",
+        "class": "operator",
+        "state": "reporting",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-24T07:39:47Z",
+        "keyFingerprint": "ed25519:53fa90db5b953aa17aecc6361be02751910f926e2479771a25400a34ed521b5c",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 212,
+          "undecided": 14
+        },
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "clock": {
+          "state": "in_bounds",
+          "offsetMilliseconds": 38
+        }
+      },
+      {
+        "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+        "name": "vp-mumbai",
+        "class": "operator",
+        "state": "not_reporting",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-24T07:12:20Z",
+        "keyFingerprint": "ed25519:887047632cc3f513c85a0af8fddebec3e1acfaa897d3ef7d9be119a2d488a37f",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 171,
+          "undecided": 63
+        },
+        "addressFamilies": [
+          "ipv4"
+        ],
+        "clock": {
+          "state": "in_bounds",
+          "offsetMilliseconds": -412
+        }
+      },
+      {
+        "id": "019b4f4b-a60a-7a89-8ac8-e9532aa01e3e",
+        "name": "vp-old",
+        "class": "operator",
+        "state": "revoked",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-11T15:59:31Z",
+        "revokedAt": "2026-12-11T16:00:02Z",
+        "keyFingerprint": "ed25519:262cf15cd34fae8cc1e16ba8f507292cb99255909400e45fa03ac401c3670984",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 0,
+          "undecided": 0
+        },
+        "addressFamilies": [
+          "ipv4"
+        ],
+        "clock": {
+          "state": "in_bounds",
+          "offsetMilliseconds": 120
+        }
+      }
+    ],
+    "quorum": {
+      "m": 2,
+      "n": 3,
+      "available": 2
+    }
+  }
+}

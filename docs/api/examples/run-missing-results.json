@@ -1,0 +1,92 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b469d-34c5-7d2d-8dc0-b65a8306d657",
+      "purpose": "reproduce",
+      "attempt": 1,
+      "state": "concluded",
+      "createdAt": "2026-12-16T18:42:00Z",
+      "concludedAt": "2026-12-16T18:42:12Z",
+      "policy": {
+        "m": 2,
+        "n": 3
+      },
+      "eligibleVantages": 2,
+      "verdict": "inconclusive",
+      "reason": "split",
+      "applied": true,
+      "entry": 1790,
+      "netguard": "enforced",
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "exposed",
+          "outcomeReason": "connection_accepted",
+          "observation": {
+            "id": "019b4162-8819-7a8a-8e3a-726cd7f7e9e3",
+            "startedAt": "2026-12-16T18:42:03Z",
+            "finishedAt": "2026-12-16T18:42:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.40"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.40",
+                  "outcome": "exposed",
+                  "reason": "connection_accepted"
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "b0acf9b609465f7a9a36fc4ce7191f243f85991d37156b5b6059889d0a85f3b4",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "no_answer"
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "revoked"
+        }
+      ]
+    },
+    "check": {
+      "recipe": "tcp.port_open",
+      "version": 1,
+      "target": "cache-eu.example.com",
+      "params": {
+        "port": 6379,
+        "controlPorts": [
+          80,
+          443
+        ]
+      }
+    },
+    "caseId": "019b45a2-21e1-78f0-8373-013aea63097b"
+  }
+}

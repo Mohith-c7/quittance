@@ -1,0 +1,405 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "claimFix",
+  "request": {
+    "version": 1790
+  },
+  "status": 200,
+  "body": {
+    "case": {
+      "id": "019b45a2-21e1-78f0-8373-013aea63097b",
+      "version": 2118,
+      "title": "Redis Service - Detect",
+      "severity": "critical",
+      "state": "verifying",
+      "stateChange": {
+        "entry": 2118,
+        "at": "2026-12-24T07:42:03Z",
+        "event": "fix_claimed"
+      },
+      "hostname": "cache-eu.example.com",
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "sources": [
+        "nuclei",
+        "manual"
+      ],
+      "findings": 2,
+      "mapping": {
+        "verifiable": true,
+        "mappingVersion": 1,
+        "check": {
+          "recipe": "tcp.port_open",
+          "version": 1,
+          "target": "cache-eu.example.com",
+          "params": {
+            "port": 6379,
+            "controlPorts": [
+              80,
+              443
+            ]
+          }
+        }
+      },
+      "dueAt": "2026-12-23T18:42:12Z",
+      "overdue": true,
+      "createdAt": "2026-12-16T18:30:00Z",
+      "chain": [
+        {
+          "link": "claim",
+          "state": "recorded",
+          "holds": true,
+          "entry": 1788,
+          "at": "2026-12-16T18:30:00Z"
+        },
+        {
+          "link": "ownership",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2109,
+          "at": "2026-12-24T04:10:12Z"
+        },
+        {
+          "link": "reproduction",
+          "state": "exposed",
+          "holds": true,
+          "entry": 1790,
+          "at": "2026-12-16T18:42:12Z"
+        },
+        {
+          "link": "action",
+          "state": "recorded",
+          "holds": true,
+          "entry": 2118,
+          "at": "2026-12-24T07:42:03Z"
+        },
+        {
+          "link": "verification",
+          "state": "in_progress",
+          "holds": false
+        },
+        {
+          "link": "closure",
+          "state": "not_reached",
+          "holds": false
+        }
+      ],
+      "lastRun": {
+        "id": "019b46ae-d3c7-7a64-8056-cf61790870ae",
+        "purpose": "reproduce",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-16T18:42:00Z",
+        "concludedAt": "2026-12-16T18:42:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 1790,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "connection_accepted"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "connection_accepted"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "filtered"
+          }
+        ]
+      },
+      "fixAttempts": 1,
+      "nextStep": {
+        "actor": "check",
+        "purpose": "verify_fix",
+        "running": false,
+        "at": "2026-12-24T07:42:10Z"
+      },
+      "actions": [
+        {
+          "action": "start_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "withdraw_work",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "claim_fix",
+          "allowed": false,
+          "reason": "illegal_transition"
+        },
+        {
+          "action": "check_again",
+          "allowed": false,
+          "reason": "illegal_transition"
+        }
+      ],
+      "verification": {
+        "attempt": 1,
+        "claimEntry": 2118,
+        "claimedAt": "2026-12-24T07:42:03Z",
+        "rule": {
+          "m": 2,
+          "n": 3,
+          "k": 3,
+          "minIntervalSeconds": 172800,
+          "windowSeconds": 604800
+        },
+        "cleanRuns": 0,
+        "nextRunAt": "2026-12-24T07:42:10Z",
+        "closesIfNextIsClean": false,
+        "endsAt": "2026-12-31T07:42:03Z"
+      }
+    },
+    "fingerprint": "44981a1a5c287edc36d2b45c5d7b90292c240f1a258160e71db7b9c36eb40254",
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "findings": {
+      "items": [
+        {
+          "id": "019b4d26-25fa-7446-8a42-9d6fa64b5984",
+          "source": "manual",
+          "title": "Redis port open to the internet",
+          "severity": "critical",
+          "matchedAt": {
+            "host": "cache-eu.example.com",
+            "port": 6379
+          },
+          "receivedAt": "2026-12-16T18:36:40Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entry": 1789
+        },
+        {
+          "id": "019b4a62-278a-798b-8119-c9fac640faa4",
+          "source": "nuclei",
+          "sourceRuleId": "redis-detect",
+          "type": "tcp",
+          "title": "Redis Service - Detect",
+          "severity": "info",
+          "matchedAt": {
+            "host": "cache-eu.example.com",
+            "port": 6379
+          },
+          "observedAt": "2026-12-16T18:21:07Z",
+          "receivedAt": "2026-12-16T18:30:00Z",
+          "receivedBy": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "fileSha256": "d21193f7cb18fc0c46012bfad7f8d789dbcbaee08bdc2996d9b35a6d6f5c58ae",
+          "entry": 1788
+        }
+      ]
+    },
+    "runGroups": [
+      {
+        "purpose": "reproduce",
+        "attempt": 1,
+        "end": {
+          "entry": 1790,
+          "at": "2026-12-16T18:42:12Z",
+          "event": "reproduction_verdict",
+          "runId": "019b46ae-d3c7-7a64-8056-cf61790870ae"
+        },
+        "runs": [
+          {
+            "id": "019b46ae-d3c7-7a64-8056-cf61790870ae",
+            "purpose": "reproduce",
+            "attempt": 1,
+            "state": "concluded",
+            "createdAt": "2026-12-16T18:42:00Z",
+            "concludedAt": "2026-12-16T18:42:12Z",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "eligibleVantages": 3,
+            "verdict": "exposed",
+            "reason": "quorum",
+            "applied": true,
+            "entry": 1790,
+            "netguard": "enforced",
+            "results": [
+              {
+                "vantage": {
+                  "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                  "name": "core",
+                  "class": "built_in"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "connection_accepted"
+              },
+              {
+                "vantage": {
+                  "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                  "name": "vp-frankfurt",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "exposed",
+                "outcomeReason": "connection_accepted"
+              },
+              {
+                "vantage": {
+                  "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                  "name": "vp-mumbai",
+                  "class": "operator"
+                },
+                "state": "observed",
+                "outcome": "not_exposed",
+                "outcomeReason": "filtered"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "purpose": "verify_fix",
+        "attempt": 1,
+        "claim": {
+          "entry": 2118,
+          "at": "2026-12-24T07:42:03Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          },
+          "endsAt": "2026-12-31T07:42:03Z"
+        },
+        "runs": []
+      }
+    ],
+    "earlierRuns": 0,
+    "limits": [
+      "vantage_points_of_installation",
+      "filtered_may_be_open_elsewhere",
+      "port_only",
+      "times_from_signer",
+      "people_attested_by_server"
+    ],
+    "timeline": {
+      "items": [
+        {
+          "entry": 2118,
+          "event": "fix_claimed",
+          "at": "2026-12-24T07:42:03Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "1f8ef2d6078d619f16f45c2e69548fe8c4adda581418de6b2955ac3599a66996",
+          "from": "confirmed",
+          "to": "verifying",
+          "rule": {
+            "m": 2,
+            "n": 3,
+            "k": 3,
+            "minIntervalSeconds": 172800,
+            "windowSeconds": 604800
+          }
+        },
+        {
+          "entry": 1790,
+          "event": "reproduction_verdict",
+          "at": "2026-12-16T18:42:12Z",
+          "actor": {
+            "type": "system",
+            "id": "system"
+          },
+          "entryHash": "06ed57a2c2a18b10fc3aad0116998773424932033e0b42d6d149fec84a1ac325",
+          "from": "new",
+          "to": "confirmed",
+          "run": {
+            "id": "019b46ae-d3c7-7a64-8056-cf61790870ae",
+            "policy": {
+              "m": 2,
+              "n": 3
+            },
+            "verdict": "exposed",
+            "reason": "quorum",
+            "outcomes": {
+              "exposed": 2,
+              "not_exposed": 1,
+              "inconclusive": 0
+            }
+          }
+        },
+        {
+          "entry": 1789,
+          "event": "finding_added",
+          "at": "2026-12-16T18:36:40Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "0073a3075416478aa58a41d708a763db81f171aacfb77b943ede4994036a5dea",
+          "source": "manual",
+          "severity": "critical"
+        },
+        {
+          "entry": 1788,
+          "event": "created",
+          "at": "2026-12-16T18:30:00Z",
+          "actor": {
+            "type": "user",
+            "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+            "name": "Asha Rao"
+          },
+          "entryHash": "9905751e8c44c6f6f7c09190bdeb3f2f653d7ba231c2511195f305906ecc51fc",
+          "to": "new",
+          "source": "nuclei",
+          "severity": "info"
+        }
+      ]
+    }
+  }
+}

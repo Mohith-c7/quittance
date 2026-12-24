@@ -1,0 +1,313 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listCaseRuns",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b4bf9-8c40-7eb2-8f01-a5bdc4d41b9e",
+        "purpose": "verify_fix",
+        "attempt": 2,
+        "state": "concluded",
+        "createdAt": "2026-12-23T21:00:00Z",
+        "concludedAt": "2026-12-23T21:00:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "inconclusive",
+        "reason": "insufficient_results",
+        "applied": true,
+        "entry": 2101,
+        "cleanStreak": 2,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "server_error"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "not_found"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "host_unreachable"
+          }
+        ]
+      },
+      {
+        "id": "019b420c-c071-7399-84fe-f713c29118d0",
+        "purpose": "verify_fix",
+        "attempt": 2,
+        "state": "concluded",
+        "createdAt": "2026-12-23T09:00:00Z",
+        "concludedAt": "2026-12-23T09:00:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "not_exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 2063,
+        "cleanStreak": 2,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "not_found"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "not_found"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "host_unreachable"
+          }
+        ]
+      },
+      {
+        "id": "019b469b-626e-7dfd-8c1f-054aa81513c2",
+        "purpose": "verify_fix",
+        "attempt": 2,
+        "state": "concluded",
+        "createdAt": "2026-12-22T09:00:00Z",
+        "concludedAt": "2026-12-22T09:00:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "not_exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 1994,
+        "cleanStreak": 1,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "not_found"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "not_found"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "access_denied"
+          }
+        ]
+      },
+      {
+        "id": "019b45a2-da0a-76b9-8f36-c21585953f58",
+        "purpose": "verify_fix",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-18T14:05:00Z",
+        "concludedAt": "2026-12-18T14:05:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 1865,
+        "cleanStreak": 0,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          }
+        ]
+      },
+      {
+        "id": "019b4d8a-d2ca-71ae-8518-d890767f84ba",
+        "purpose": "reproduce",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-18T09:31:00Z",
+        "concludedAt": "2026-12-18T09:31:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "exposed",
+        "reason": "quorum",
+        "applied": true,
+        "entry": 1846,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "not_exposed",
+            "outcomeReason": "access_denied"
+          }
+        ]
+      },
+      {
+        "id": "019b4c39-44fb-7086-8095-ce1ab9448d2c",
+        "purpose": "reproduce",
+        "attempt": 1,
+        "state": "concluded",
+        "createdAt": "2026-12-18T09:14:00Z",
+        "concludedAt": "2026-12-18T09:14:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "eligibleVantages": 3,
+        "verdict": "inconclusive",
+        "reason": "split",
+        "applied": true,
+        "entry": 1844,
+        "netguard": "enforced",
+        "results": [
+          {
+            "vantage": {
+              "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+              "name": "core",
+              "class": "built_in"
+            },
+            "state": "observed",
+            "outcome": "exposed",
+            "outcomeReason": "content_matched"
+          },
+          {
+            "vantage": {
+              "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+              "name": "vp-frankfurt",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "host_unreachable"
+          },
+          {
+            "vantage": {
+              "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+              "name": "vp-mumbai",
+              "class": "operator"
+            },
+            "state": "observed",
+            "outcome": "inconclusive",
+            "outcomeReason": "rate_limited"
+          }
+        ]
+      }
+    ]
+  }
+}

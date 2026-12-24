@@ -1,0 +1,16 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "claimFix",
+  "request": {
+    "version": 1790
+  },
+  "status": 409,
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "code": "case_changed",
+    "detail": "The case has changed since you read it.",
+    "requestId": "req-44870aa9ceca"
+  }
+}

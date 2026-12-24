@@ -1,0 +1,35 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listVantages",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+        "name": "core",
+        "class": "built_in",
+        "state": "reporting",
+        "enrolledAt": "2026-12-01T09:30:00Z",
+        "lastReportAt": "2026-12-24T07:39:52Z",
+        "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4",
+        "agentVersion": "v0.4.0",
+        "checks24h": {
+          "total": 26,
+          "undecided": 1
+        },
+        "addressFamilies": [
+          "ipv4"
+        ],
+        "clock": {
+          "state": "in_bounds",
+          "offsetMilliseconds": 0
+        }
+      }
+    ],
+    "quorum": {
+      "m": 1,
+      "n": 1,
+      "available": 1
+    }
+  }
+}

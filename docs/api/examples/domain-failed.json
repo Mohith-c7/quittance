@@ -1,0 +1,133 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getDomain",
+  "status": 200,
+  "body": {
+    "domain": {
+      "id": "019b48da-4b0f-7a63-8903-a2c6300c25bb",
+      "name": "example.net",
+      "proof": {
+        "state": "failing",
+        "checksAllowed": false,
+        "validUntil": "2027-03-21T05:01:40Z",
+        "misses": {
+          "count": 3,
+          "limit": 3
+        },
+        "entry": 2111
+      },
+      "lastCheck": {
+        "runId": "019b4ae2-61ca-7702-83a7-d07729d22abf",
+        "checkedAt": "2026-12-24T05:02:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "verdict": "not_exposed",
+        "reason": "quorum"
+      },
+      "hostnames": 4,
+      "blockedCases": 2,
+      "addedAt": "2026-12-01T10:00:00Z"
+    },
+    "record": {
+      "type": "TXT",
+      "name": "_quittance-challenge.example.net",
+      "value": "quittance-challenge=sJaPJPE9Zrc_OCkSASeL5tHGhNziiLX0iP_GkdfargU"
+    },
+    "issuedEntry": 1690,
+    "addedBy": {
+      "type": "user",
+      "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+      "name": "Daniel Okafor"
+    },
+    "lastCheck": {
+      "summary": {
+        "runId": "019b4ae2-61ca-7702-83a7-d07729d22abf",
+        "checkedAt": "2026-12-24T05:02:12Z",
+        "policy": {
+          "m": 2,
+          "n": 3
+        },
+        "verdict": "not_exposed",
+        "reason": "quorum"
+      },
+      "entry": 2111,
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "value_absent",
+          "nameServers": [
+            {
+              "name": "ns1.example.net",
+              "address": "198.51.100.1",
+              "result": "no_match",
+              "txtRecords": 0
+            },
+            {
+              "name": "ns2.example.net",
+              "address": "198.51.100.2",
+              "result": "no_match",
+              "txtRecords": 0
+            }
+          ]
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "value_absent",
+          "nameServers": [
+            {
+              "name": "ns1.example.net",
+              "address": "198.51.100.1",
+              "result": "no_match",
+              "txtRecords": 0
+            },
+            {
+              "name": "ns2.example.net",
+              "address": "198.51.100.2",
+              "result": "no_match",
+              "txtRecords": 0
+            }
+          ]
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "value_absent",
+          "nameServers": [
+            {
+              "name": "ns1.example.net",
+              "address": "198.51.100.1",
+              "result": "no_match",
+              "txtRecords": 0
+            },
+            {
+              "name": "ns2.example.net",
+              "address": "198.51.100.2",
+              "result": "no_match",
+              "txtRecords": 0
+            }
+          ]
+        }
+      ]
+    },
+    "nextCheckAt": "2026-12-24T06:02:00Z"
+  }
+}

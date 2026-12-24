@@ -1,0 +1,158 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b4df2-6724-745a-8cbc-926fe5fd2fbf",
+      "purpose": "ownership",
+      "state": "concluded",
+      "createdAt": "2026-12-24T07:36:00Z",
+      "concludedAt": "2026-12-24T07:36:12Z",
+      "policy": {
+        "m": 2,
+        "n": 3
+      },
+      "eligibleVantages": 3,
+      "verdict": "inconclusive",
+      "reason": "split",
+      "applied": true,
+      "netguard": "enforced",
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "exposed",
+          "outcomeReason": "value_published",
+          "observation": {
+            "id": "019b42fd-eb94-77a9-8de4-6a70f1686bfc",
+            "startedAt": "2026-12-24T07:36:03Z",
+            "finishedAt": "2026-12-24T07:36:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "zone": "example.org",
+              "nameServers": [
+                {
+                  "name": "ns1.example.org",
+                  "address": "198.51.100.1",
+                  "result": "match",
+                  "txtRecords": 1
+                },
+                {
+                  "name": "ns2.example.org",
+                  "address": "198.51.100.2",
+                  "result": "match",
+                  "txtRecords": 1
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "c0121147cdff64eb0b4808d4806c0061d775445c4dd8569c1f9f3174f89fd79f",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "inconclusive",
+          "outcomeReason": "authoritative_disagreement",
+          "observation": {
+            "id": "019b4deb-4d6b-7ef0-88f3-10ca05d42ebe",
+            "startedAt": "2026-12-24T07:36:04Z",
+            "finishedAt": "2026-12-24T07:36:06Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "zone": "example.org",
+              "nameServers": [
+                {
+                  "name": "ns1.example.org",
+                  "address": "198.51.100.1",
+                  "result": "match",
+                  "txtRecords": 1
+                },
+                {
+                  "name": "ns2.example.org",
+                  "address": "198.51.100.2",
+                  "result": "no_match",
+                  "txtRecords": 0
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "8e15649aeb8b882b11155a04aed7b411d9c647d3a0d578ae0e7b98482dfc7431",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:53fa90db5b953aa17aecc6361be02751910f926e2479771a25400a34ed521b5c"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "inconclusive",
+          "outcomeReason": "resolver_failure",
+          "observation": {
+            "id": "019b459a-0b63-7656-8c71-32349696609e",
+            "startedAt": "2026-12-24T07:36:05Z",
+            "finishedAt": "2026-12-24T07:36:07Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "zone": "example.org",
+              "nameServers": [
+                {
+                  "name": "ns1.example.org",
+                  "address": "198.51.100.1",
+                  "result": "no_answer",
+                  "txtRecords": 0
+                },
+                {
+                  "name": "ns2.example.org",
+                  "address": "198.51.100.2",
+                  "result": "no_answer",
+                  "txtRecords": 0
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "82f97dc9114b06125540c7d41ec0fa7938de6c2af1184287710016580f290c5c",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:887047632cc3f513c85a0af8fddebec3e1acfaa897d3ef7d9be119a2d488a37f"
+          }
+        }
+      ]
+    },
+    "check": {
+      "recipe": "ownership.dns_txt",
+      "version": 1,
+      "target": "example.org",
+      "params": {
+        "domain": "example.org",
+        "expected": "quittance-challenge=Kv6bydQb3_tNcGr3Z_6AoY17IbXr0TzIyXp4OX2_bj4"
+      }
+    },
+    "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52"
+  }
+}

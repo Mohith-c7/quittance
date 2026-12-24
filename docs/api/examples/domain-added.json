@@ -1,0 +1,33 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "addDomain",
+  "request": {
+    "name": "Example.org."
+  },
+  "status": 201,
+  "body": {
+    "domain": {
+      "id": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+      "name": "example.org",
+      "proof": {
+        "state": "not_proven",
+        "checksAllowed": false
+      },
+      "hostnames": 0,
+      "blockedCases": 0,
+      "addedAt": "2026-12-24T06:52:00Z"
+    },
+    "record": {
+      "type": "TXT",
+      "name": "_quittance-challenge.example.org",
+      "value": "quittance-challenge=Kv6bydQb3_tNcGr3Z_6AoY17IbXr0TzIyXp4OX2_bj4"
+    },
+    "issuedEntry": 2104,
+    "addedBy": {
+      "type": "user",
+      "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+      "name": "Daniel Okafor"
+    },
+    "nextCheckAt": "2026-12-24T07:07:00Z"
+  }
+}

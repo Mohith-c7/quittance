@@ -1,0 +1,187 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b420c-c071-7399-84fe-f713c29118d0",
+      "purpose": "verify_fix",
+      "attempt": 2,
+      "state": "concluded",
+      "createdAt": "2026-12-23T09:00:00Z",
+      "concludedAt": "2026-12-23T09:00:12Z",
+      "policy": {
+        "m": 2,
+        "n": 3
+      },
+      "eligibleVantages": 3,
+      "verdict": "not_exposed",
+      "reason": "quorum",
+      "applied": true,
+      "entry": 2063,
+      "cleanStreak": 2,
+      "netguard": "enforced",
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "not_found",
+          "observation": {
+            "id": "019b4c32-f3af-7e8f-8528-94a8a028c03a",
+            "startedAt": "2026-12-23T09:00:03Z",
+            "finishedAt": "2026-12-23T09:00:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "not_exposed",
+                  "reason": "not_found",
+                  "http": {
+                    "status": 404,
+                    "contentType": "text/html",
+                    "contentLength": "1204",
+                    "server": "nginx",
+                    "tls": {
+                      "version": "TLS 1.3",
+                      "leafSha256": "8bd97286290e91126fac8811fb7f99aeecdc56f04d3717323ba57172a1d78747",
+                      "chainValidated": true
+                    }
+                  }
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "4c67ef264f5b537a82c2f41cee5e3c5a76d3607bcf191383013321ed7af57fbb",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "not_found",
+          "observation": {
+            "id": "019b4620-c060-7e6c-8f12-c448c0a329b4",
+            "startedAt": "2026-12-23T09:00:04Z",
+            "finishedAt": "2026-12-23T09:00:06Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "not_exposed",
+                  "reason": "not_found",
+                  "http": {
+                    "status": 404,
+                    "contentType": "text/html",
+                    "contentLength": "1204",
+                    "server": "nginx",
+                    "tls": {
+                      "version": "TLS 1.3",
+                      "leafSha256": "8bd97286290e91126fac8811fb7f99aeecdc56f04d3717323ba57172a1d78747",
+                      "chainValidated": true
+                    }
+                  }
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "34752d848279749c87f7326da6780d2b5b853909c3132eb87560c693c3e5057c",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:53fa90db5b953aa17aecc6361be02751910f926e2479771a25400a34ed521b5c"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "inconclusive",
+          "outcomeReason": "host_unreachable",
+          "observation": {
+            "id": "019b48f6-422c-7a59-8d76-87c20ee87cc1",
+            "startedAt": "2026-12-23T09:00:05Z",
+            "finishedAt": "2026-12-23T09:00:07Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "inconclusive",
+                  "reason": "host_unreachable"
+                }
+              ],
+              "controlPorts": [
+                {
+                  "address": "203.0.113.20",
+                  "port": 80,
+                  "result": "no_answer"
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "1dcbfe9f88c1d7cba5b9418a032fac202c354900db90cb3277895da86c2a853b",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:887047632cc3f513c85a0af8fddebec3e1acfaa897d3ef7d9be119a2d488a37f"
+          }
+        }
+      ]
+    },
+    "check": {
+      "recipe": "http.path_exposed",
+      "version": 1,
+      "target": "shop.example.com",
+      "params": {
+        "scheme": "https",
+        "port": 443,
+        "path": "/.git/config",
+        "expectStatus": [
+          200
+        ],
+        "matcher": {
+          "id": "git-config",
+          "kind": "regex",
+          "pattern": "\\[(core|credentials)\\]"
+        },
+        "controlPorts": [
+          80
+        ]
+      }
+    },
+    "caseId": "019b4257-8227-7994-8a71-630196e2b1b5"
+  }
+}

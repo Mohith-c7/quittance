@@ -1,0 +1,22 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "uploadNuclei",
+  "status": 200,
+  "body": {
+    "sha256": "93b86d0df1b27f43b8cc3ed3e86e0829624a273ef368cf0fe581f6d4eb1e5b23",
+    "accepted": 0,
+    "openedCases": 0,
+    "joined": 0,
+    "rejected": 2,
+    "rejections": [
+      {
+        "line": 1,
+        "reason": "invalid_json"
+      },
+      {
+        "line": 2,
+        "reason": "invalid_json"
+      }
+    ]
+  }
+}

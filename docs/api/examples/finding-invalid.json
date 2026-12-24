@@ -1,0 +1,28 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "createFinding",
+  "request": {
+    "target": "203.0.113.9:25",
+    "title": "Mail server reachable from everywhere",
+    "severity": "low",
+    "check": {
+      "kind": "port",
+      "port": 25
+    }
+  },
+  "status": 422,
+  "body": {
+    "type": "about:blank",
+    "title": "Unprocessable Entity",
+    "status": 422,
+    "code": "validation_failed",
+    "detail": "The request has values that are not acceptable.",
+    "requestId": "req-8f8a892cafc4",
+    "errors": [
+      {
+        "field": "target",
+        "message": "must be a host name, not an IP address"
+      }
+    ]
+  }
+}
