@@ -16,6 +16,69 @@ Security teams already know about most of the exposures that later hurt them. Wh
 "found" to "provably gone". The reasoning and the evidence behind this product are in
 `docs/decisions/0001-product-idea.md`.
 
+## Local development
+
+Prerequisites:
+
+| Tool | Version |
+|---|---|
+| Go | 1.27.5 |
+| Node.js | 22.22.2 or later (CI uses 22.24.0) |
+| pnpm | 10.12.4 |
+| Bash | Git Bash on Windows |
+
+Docker and an installed PostgreSQL are not needed: tests and `quittance dev` download PostgreSQL 16 the first
+time they run. Commands below are for Bash, from the root of the repository.
+
+Load the environment first, in every new shell. It keeps the caches of Go, the embedded PostgreSQL and
+Playwright in `.cache/` inside the repository:
+
+```sh
+. scripts/env.sh
+```
+
+Build the web application, then start everything:
+
+```sh
+(cd web && pnpm install --frozen-lockfile && pnpm build)
+go run -tags dev ./cmd/quittance dev
+```
+
+Open <http://127.0.0.1:8080>. The page shows the version of the server and whether it is ready. Stop the
+server with Ctrl+C. `QUITTANCE_LISTEN_ADDR` changes the address.
+
+The web application is embedded when the Go binary is compiled, so run `pnpm build` before `go build` or
+`go run`, and again after a change. A binary compiled without it works, but answers `/` with a `503` that says
+so.
+
+To work on the web application with live reload, keep `quittance dev` running and start Vite in a second
+shell. It passes API requests to port 8080. The Content-Security-Policy applies only to pages from the Go
+server, so check the built application too.
+
+```sh
+(cd web && pnpm dev)
+```
+
+After changing `docs/api/openapi.yaml`, regenerate the API types:
+
+```sh
+(cd web && pnpm gen:api)
+```
+
+Run the full gate before proposing a change. It stops at the first failure and works from any directory:
+
+```sh
+bash scripts/check.sh
+```
+
+CI runs the same checks and also scans the Git history for secrets. To run that scan locally:
+
+```sh
+go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --redact --no-banner .
+```
+
+See `docs/deployment/database.md` for the database roles and for running against your own PostgreSQL.
+
 ## Documents
 
 | Document | What it is |

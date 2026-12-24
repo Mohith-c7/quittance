@@ -1,0 +1,92 @@
+# Dependencies
+
+Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0. Prefer the standard library. Add a
+row here in the same change that adds a module. Every licence below was read from the licence file of the
+exact module version on 2026-12-24.
+
+Toolchain: Go 1.27.5. UUIDs come from the standard library package `uuid`.
+
+## Linked into the production binary
+
+As listed by `go version -m` for a binary built without tags.
+
+| Module | Version | Licence | Used for |
+|---|---|---|---|
+| `github.com/jackc/pgx/v5` | v5.13.0 | MIT | PostgreSQL driver and pool |
+| `github.com/jackc/pgpassfile` | v1.0.0 | MIT | Needed by pgx |
+| `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT | Needed by pgx |
+| `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Needed by pgx (pool) |
+| `golang.org/x/sync` | v0.22.0 | BSD-3-Clause | Needed by puddle |
+| `golang.org/x/text` | v0.41.0 | BSD-3-Clause | Needed by pgx |
+
+## Tests and the `dev` build only
+
+| Module | Version | Licence | Used for |
+|---|---|---|---|
+| `github.com/fergusstrange/embedded-postgres/v2` | v2.0.1 | MIT | PostgreSQL for tests and `quittance dev` |
+| `github.com/getkin/kin-openapi` | v0.154.0 | MIT | Contract tests |
+| `github.com/go-openapi/jsonpointer` | v0.22.5 | Apache-2.0 | Needed by kin-openapi |
+| `github.com/go-openapi/swag/jsonname` | v0.25.5 | Apache-2.0 | Needed by jsonpointer |
+| `github.com/santhosh-tekuri/jsonschema/v6` | v6.0.3 | Apache-2.0 | Needed by kin-openapi (JSON Schema 2020-12) |
+| `go.yaml.in/yaml/v4` | v4.0.0 | Apache-2.0 | Needed by kin-openapi |
+
+`internal/architecture_test.go` fails if shipped code imports the embedded PostgreSQL.
+
+## Linked into the web application
+
+The browser bundle that `pnpm build` writes and the Go binary embeds. `web/package.json` pins exact versions
+and `web/pnpm-lock.yaml` pins everything they need. Licences were read with `pnpm licenses list --prod`.
+
+| Package | Version | Licence | Used for |
+|---|---|---|---|
+| `react` | 19.3.1 | MIT | User interface |
+| `react-dom` | 19.3.1 | MIT | User interface |
+| `scheduler` | 0.28.0 | MIT | Needed by react-dom |
+| `@tanstack/react-query` | 5.108.9 | MIT | Loading, error and refresh state of API requests |
+| `@tanstack/query-core` | 5.108.9 | MIT | Needed by react-query |
+| `openapi-fetch` | 0.17.0 | MIT | Typed API client over the types generated from `openapi.yaml` |
+| `openapi-typescript-helpers` | 0.1.0 | MIT | Needed by openapi-fetch (types only) |
+| `tailwindcss` | 4.3.5 | MIT | Build tool; its base styles are part of the generated CSS |
+
+## Web build and test tools
+
+Not part of the bundle.
+
+| Package | Version | Licence |
+|---|---|---|
+| `vite`, `@vitejs/plugin-react`, `@tailwindcss/vite` | 8.4.5, 6.4.0, 4.3.5 | MIT |
+| `typescript` | 5.9.3 | Apache-2.0 |
+| `openapi-typescript` | 7.13.0 | MIT |
+| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks` | 10.17.0, 10.0.1, 8.77.0, 7.1.1 | MIT |
+| `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom` | 5.1.2, 31.3.0, 16.3.3, 10.4.2 | MIT |
+| `@types/react`, `@types/react-dom` | 19.3.4, 19.3.0 | MIT |
+
+CI also runs `github.com/zricethezav/gitleaks/v8` v8.30.1 (MIT) with `go run`; it is not in `go.mod`.
+
+### Programs that embedded-postgres runs
+
+They are kept in `QUITTANCE_PG_CACHE_DIR`, are never committed and are not part of any release of Quittance.
+
+| Program | Version | Licence | Origin | Integrity |
+|---|---|---|---|---|
+| PostgreSQL | 16.15 (bundle 16.15.1) | PostgreSQL Licence; notices of bundled libraries are in the bundle | Download from the GitHub releases of `theseus-rs/postgresql-binaries` | SHA-256 pinned in the Go module, which `go.sum` covers |
+| embedded-postgres supervisor | v2.0.1 | MIT | Compiled from the source in the Go module by `internal/testutil/localpg` | `go.sum` |
+
+## Decisions
+
+- **TypeScript 5.9.3, not 7.1.2.** openapi-typescript 7.13.0 supports only TypeScript 5, and
+  typescript-eslint 8.77.0 only versions below 6.1.
+- **openapi-fetch** is the companion of openapi-typescript: it derives request and response types from the
+  generated file, so no hand-written client can drift from the contract.
+- **`ignore ./web/node_modules` in `go.mod`.** An npm package (`flatted`, needed by ESLint) contains Go code
+  that `./...` would otherwise build and vet.
+
+- **embedded-postgres v2.0.1, not v1.34.0.** Both can run PostgreSQL 16 on a chosen port with chosen
+  directories. v2 can pick a free port itself and retry if it is taken; keeps shared binaries, temporary
+  servers and persistent data in separate directories; pins the checksum of the PostgreSQL bundle; stops
+  PostgreSQL when the owning process dies; and has no Go dependencies (v1 needs `lib/pq` and `xi2/xz`). Its
+  cost is the extra supervisor program. By default the library downloads it and checks it only against a file
+  of the same release; we compile it instead, so that nobody who can change that release can run code here.
+- **OpenAPI 3.1.** kin-openapi v0.154.0 validates 3.1 documents with a JSON Schema 2020-12 validator. A test
+  confirms that it rejects violations of `const`, `enum`, `pattern`, types, bounds, required and
+  undocumented properties, content types and required headers, so the fallback to 3.0.3 is not needed.
