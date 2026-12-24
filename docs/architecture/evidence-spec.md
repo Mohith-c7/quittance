@@ -211,7 +211,7 @@ no `from`. An event MUST NOT carry a member that this section defines only for o
 | `event` | Additional members | Rule the verifier checks |
 |---|---|---|
 | `created` | `source`, `severity`, `to` (`new` or `unverifiable`); `recipe` and `params` if and only if `to` is `new` | first event of a case |
-| `finding_added` | `source` | none |
+| `finding_added` | `source`; optionally `severity`, that of the finding | none |
 | `reproduction_verdict` | `verdict`, `from`, `to` | verdict recomputes (§7.1); `to` follows §7.3 |
 | `state_changed` | `from`, `to`, `reason` | legal transition (§7.3) |
 | `fix_claimed` | `from`, `to` = `verifying`, `policySnapshot` {m, n, k, minIntervalSeconds, windowSeconds} | legal transition |
@@ -221,8 +221,8 @@ no `from`. An event MUST NOT carry a member that this section defines only for o
 | `regression` | `verdict`, `to` = `confirmed` | verdict recomputes and is `exposed` |
 | `risk_accepted` | `justification`, `expiresAt`, `to` | actor is a user with a session |
 | `risk_acceptance_ended` | `reason` (`expired` or `revoked`), `to` = `new` | legal transition |
-| `closure_attested` | `justification`, `to` = `closed_attested` | actor is a user with a session; `from` is `unverifiable` |
-| `recurrence` | `to` = `unverifiable` | `from` is `closed_attested` |
+| `closure_attested` | `justification`, `to` = `closed_attested` | actor is a user with a session; `from` is `unverifiable`, or `new` under the condition below |
+| `recurrence` | `to` = the `from` of the latest `closure_attested`, so `unverifiable` or `new` | `from` is `closed_attested`; `to` is that state |
 | `owner_assigned` | `teamId` or null | none |
 | `watch_suspended`, `watch_resumed` | `reason` | none |
 
@@ -230,10 +230,33 @@ no `from`. An event MUST NOT carry a member that this section defines only for o
 - After a `verification_run` with verdict `exposed`, the case MUST return to `confirmed` (`state_changed`)
   before another `verification_run` or a closure. A run whose verdict is ignored because the case has left
   the state it was made for has no ledger entry.
-- Observations in `reproduction_verdict` MUST have the recipe, version and parameters of the case's `created`
-  entry when that entry is disclosed and names them. Observations in `recheck_clean` and `regression` MUST have
-  those of the observations in the `reproducedBy` entry of the closure, which is always disclosed with them.
+- **Runs.** The events with a `verdict` are the runs of a case: `reproduction_verdict`, `verification_run`, `recheck_clean`
+  and `regression`. Every observation of a run MUST have the recipe id, version and parameters of the case's `created` event,
+  and the hostname of the case as its target. The `created` entry is always disclosed with a run (§8).
+- **A case without a recipe is never checked.** If the `created` event has no `recipe`, the case MUST NOT have a run
+  (`run-without-recipe`), because nothing says what the run would have to check. The case can therefore never be in a state
+  that only a run leads to: `confirmed`, `not_reproduced`, `remediating`, `verifying` or `closed_verified`. Its closure can
+  be attested only from `unverifiable`, and a `recurrence` returns it only there. The verifier applies the conditions on states
+  also when the runs themselves are not disclosed.
 - `nextRecheckDueAt` and `expiresAt` MUST be after `recordedAt`.
+- **Attestation of a case that is `new`.** This is the way out for a case that automatic reproduction cannot decide.
+  Since the entry that last moved the case to `new` from another state (or created it), the case MUST have at least one
+  `reproduction_verdict` with the verdict `inconclusive` and none with `exposed`. One with `not_exposed` breaks the rule
+  too, since it would have moved the case. The server MUST also refuse the attestation unless the retries are exhausted
+  (`reproduce_status` in ARCHITECTURE.md, section 4). The ledger shows the attempts but not that condition (§10).
+- **A case with a recipe is never `unverifiable`.** That state says that Quittance cannot check the case. Whether a case has a
+  recipe is decided by its `created` event and never changes, so no event may move a case with one into or out of
+  `unverifiable`. Otherwise `state_changed` to `unverifiable` would be a way to attest its closure without an attempt. The
+  verifier applies this rule and the previous one whenever the `created` entry is disclosed. A run, a verified closure and an
+  attestation need that entry (§8). For a case with other events only, the verifier reports that it could not tell (§9, step 9; §10).
+- **Recurrence.** The event names in `to` the state in which the closure was attested. A case attested from `new` has a
+  check and goes back to `new` to be reproduced again. It never becomes `unverifiable`, which would say that it cannot
+  be checked. A case attested from `unverifiable` goes back there. After a recurrence to `new`, an attestation needs new attempts.
+- An attested closure is a statement by a person. `closed_attested` MUST NOT be shown or counted as verified anywhere,
+  whichever state it was attested from.
+- **Severity.** The severity of a case is the highest in its `created` and `finding_added` events so far. It never falls. A
+  `finding_added` without the member leaves it unchanged. Signers SHOULD write the member; entries from before it existed
+  do not have it.
 
 **Closure block:**
 
@@ -347,6 +370,14 @@ own MUST be recorded with that event and not with `state_changed`, which is lega
 `confirmed`. A `reproduction_verdict` moves `new` to `confirmed` on
 `exposed`, to `not_reproduced` on `not_exposed`, and leaves it `new` on `inconclusive`.
 
+`closure_attested` moves `unverifiable` or `new` to `closed_attested`, the latter only under the condition in §4.6.
+`recurrence` moves the case back to the state from which it was attested, and to no other.
+
+`new` to `unverifiable`, like every other move into or out of `unverifiable`, is legal only for a case without a recipe
+(§4.6). Such a case is `new` only after a risk acceptance ended. Of the transitions in the table, a case without a recipe can
+make only these: creation as `unverifiable`, `closure_attested` from there and `recurrence` back, `risk_accepted` from there,
+`risk_acceptance_ended`, and `new` to `unverifiable`.
+
 ## 8. Evidence pack, format `quittance-pack/v1`
 
 One JSON document:
@@ -369,8 +400,15 @@ One JSON document:
 - `entries` MUST contain every entry in `range`, plus every `key-event` and `policy-event` entry outside
   the range (so keys and policies can be derived), plus, for each case with a `closed_verified`,
   `verification_run`, `recheck_clean` or `regression` entry in the range, every earlier entry of that case
-  from the `reproducedBy` entry of that verification on (this includes its `fix_claimed` and all its runs).
+  from the `reproducedBy` entry of that verification on (this includes its `fix_claimed` and all its runs), plus, for
+  each case with a `closure_attested` entry from `new` in the range, every earlier entry of that case from the one that
+  last moved it to `new` on, plus the `created` entry of each case with a run (§4.6), a `closed_verified` or a
+  `closure_attested` entry in the range, so that a pack which discloses any of these for a case shows whether the case has a
+  recipe, and which.
   No other entry outside the range is allowed, and the verifier rejects a pack that has one. Entries are in ascending order and are disclosed whole.
+- The `created` entry of a case adds the `source` of the finding to what the other entries of the case reveal. It also has
+  the `severity` at creation, the time and the actor, and, if no disclosed run has an observation, the recipe and its
+  parameters. An organisation that shares a pack discloses these too.
 - `observations` MUST contain every observation referenced by a disclosed entry, once, and no other.
 - `info` is informational and untrusted.
 - A pack discloses every ledger entry of the organisation within its range.
@@ -402,15 +440,20 @@ database. It performs, in order, and stops at the first failure with a message n
 8. Recompute every verdict block (§7.1), every closure (§7.2) and every transition (§7.3); check the
    event-specific rules in §4, including single use and freshness of observations (§4.2). A `recheck_clean` or
    `regression` in the range whose `closed_verified` entry is not disclosed, or a `verification_run` without its
-   `fix_claimed` or confirming entry, is a failure. Check that `recordedAt` never decreases along the chain and that each
+   `fix_claimed` or confirming entry, or a `closure_attested` from `new` without the entry that last moved the case to
+   `new`, or any run, `closed_verified` or `closure_attested` without the `created` entry of its case, is a failure. Check that `recordedAt` never decreases along the chain and that each
    observation's `finishedAt` is not later than the `recordedAt` of the entry that first references it.
    Where undisclosed entries lie between two events of a case, the state and clean streak in between are not
    known: the verifier takes over the signed `from` and `cleanStreak`, and reports the gap for a closure. A gap
    after the last disclosed run is not covered by any signed `cleanStreak`, and the report says that a run which
-   saw the exposure may lie in it.
+   saw the exposure may lie in it. For a `closure_attested` from `new`, the report says likewise that a run which decided
+   may lie in a gap since the case became `new`. If the entry that last moved the case to `new` is withheld and the disclosed
+   `created` entry made it `new` as well, the pack looks like one with such a gap and is reported as one. A `recurrence` whose `closure_attested` is not disclosed is
+   taken over as signed.
 9. Print a summary computed only from verified content: organisation, lineage and the trusted key's
-   place in it, range verified, number of entries that exist after the range, cases and their final state
-   within the range, closures with their policy and vantage operator classes, any observation marked
+   place in it, range verified, number of entries that exist after the range, cases with their final state
+   within the range and their severity (§4.6), marked as a lower bound if undisclosed entries may state a higher
+   one, closures with their policy and vantage operator classes, any observation marked
    `netguard: relaxed`, whether every observer was operated by the installation that keeps the ledger (which,
    for a self-hosted installation, is the subject organisation; neither operator class of this version stands
    for an independent party), and — with `--as-of` — closures still in effect, of the cases with events in the range
@@ -419,6 +462,8 @@ database. It performs, in order, and stops at the first failure with a message n
    disclosed event of a case are undisclosed, the summary MUST say for that case that later events may exist and
    that the state shown is the last disclosed state, not necessarily the current one. A closure of such a case that
    no disclosed event ended, with or without `--as-of`, MUST carry the caveat that it may no longer be in effect.
+   For each case with events in the range whose `created` entry is not disclosed, the summary MUST say that it is not
+   established whether the case has a recipe.
 
 Exit codes: 0 verified with a trusted key; 1 verification failed, which includes a pack or checkpoint that
 cannot be parsed; 2 usage or input error, such as an unreadable file; 3 self-consistent only.
@@ -435,6 +480,14 @@ withheld key or policy event, for example the revocation of a vantage key, canno
 Nor that every observation made was recorded and referenced, or that an undisclosed entry did not already use an
 observation that a disclosed one refers to. For an ownership proof whose previous entry is not disclosed, the
 verifier cannot tell that the observations are newer than that entry.
+
+For a closure attested from `new`, it does not establish that the retries were exhausted, or that the attempts had a fair
+chance: an `inconclusive` verdict can come from a run in which no vantage point answered. It shows only that there was at
+least one attempt and that none of those disclosed decided.
+
+For a case of which the pack has neither a run nor a verified or attested closure, it does not establish whether the case has a
+recipe unless the `created` entry is in the range. The case may then be in a state that the rules of §4.6 exclude, for example
+`unverifiable` although it has a recipe. A pack with any of those entries of the case contains `created` and shows this.
 
 It does not establish that the ledger-key holder never rewrote history before sharing the checkpoint,
 that any timestamp is true, that vantages reported honestly or were independent of the organisation, that

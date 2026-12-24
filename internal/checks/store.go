@@ -447,3 +447,74 @@ func concludeRun(ctx context.Context, tx store.Tx, orgID uuid.UUID, r run, count
 	}
 	return nil
 }
+
+// OwnershipRuns returns the runs of each domain that has any.
+func OwnershipRuns(ctx context.Context, tx store.Tx, orgID uuid.UUID, domains []uuid.UUID) (map[uuid.UUID]DomainRuns, error) {
+	rows, err := tx.Query(ctx, `
+		select distinct on (domain_id, concluded_at is null)
+			domain_id, id, created_at, concluded_at, quorum_m, quorum_n, coalesce(verdict, ''), coalesce(reason, ''), coalesce(entry_seq, 0)
+		from public.runs
+		where org_id = $1 and domain_id = any ($2)
+		order by domain_id, concluded_at is null, created_at desc, id desc`, orgID, domains)
+	if err != nil {
+		return nil, fmt.Errorf("list ownership runs: %w", err)
+	}
+	defer rows.Close()
+	all := map[uuid.UUID]DomainRuns{}
+	for rows.Next() {
+		var domainID uuid.UUID
+		var s Summary
+		var created time.Time
+		var concluded *time.Time
+		if err := rows.Scan(&domainID, &s.RunID, &created, &concluded, &s.Policy.M, &s.Policy.N, &s.Verdict, &s.Reason, &s.Entry); err != nil {
+			return nil, fmt.Errorf("list ownership runs: %w", err)
+		}
+		runs := all[domainID]
+		if concluded == nil {
+			runs.Running = &RunningRun{RunID: s.RunID, StartedAt: created.UTC()}
+		} else {
+			s.CheckedAt = concluded.UTC()
+			runs.Last = &s
+		}
+		all[domainID] = runs
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list ownership runs: %w", err)
+	}
+	return all, nil
+}
+
+// LastChecked returns when each of the targets was last checked by a run of a case, which excludes ownership runs. A target
+// that never was is not in the map.
+func LastChecked(ctx context.Context, tx store.Tx, orgID uuid.UUID, targets []string) (map[string]time.Time, error) {
+	rows, err := tx.Query(ctx, `
+		select target, max(concluded_at) from public.runs
+		where org_id = $1 and target = any ($2) and purpose <> 'ownership' and concluded_at is not null
+		group by target`, orgID, targets)
+	if err != nil {
+		return nil, fmt.Errorf("look for the last checks: %w", err)
+	}
+	defer rows.Close()
+	last := map[string]time.Time{}
+	for rows.Next() {
+		var target string
+		var at time.Time
+		if err := rows.Scan(&target, &at); err != nil {
+			return nil, fmt.Errorf("look for the last checks: %w", err)
+		}
+		last[target] = at.UTC()
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("look for the last checks: %w", err)
+	}
+	return last, nil
+}
+
+// readEnvelope returns pgx.ErrNoRows, wrapped, if there is no such observation.
+func readEnvelope(ctx context.Context, tx store.Tx, orgID, jobID uuid.UUID) (envelope []byte, err error) {
+	err = tx.QueryRow(ctx, `select envelope from public.observations where org_id = $1 and job_id = $2`, orgID, jobID).Scan(&envelope)
+	if err != nil {
+		return nil, fmt.Errorf("read observation: %w", err)
+	}
+	return envelope, nil
+}

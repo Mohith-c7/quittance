@@ -69,6 +69,22 @@ type Checkpoint struct {
 	Envelope *evidence.Envelope
 }
 
+// hasWritten reports whether the transaction has changed or locked a row, which is when PostgreSQL gives it an id.
+func hasWritten(ctx context.Context, tx store.Tx) (written bool, err error) {
+	if err := tx.QueryRow(ctx, `select pg_current_xact_id_if_assigned() is not null`).Scan(&written); err != nil {
+		return false, fmt.Errorf("check lock order: %w", err)
+	}
+	return written, nil
+}
+
+// waitForLock takes the lock of the ledger of an organisation, which ends with the transaction.
+func waitForLock(ctx context.Context, tx store.Tx, orgID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock($1, $2)`, lockClass, lockKey(orgID)); err != nil {
+		return fmt.Errorf("lock ledger: %w", err)
+	}
+	return nil
+}
+
 // ReadHead returns the last entry of the ledger, or the zero Head if it is empty. Without the lock there may be a
 // newer one by the time that the caller looks at it.
 func ReadHead(ctx context.Context, tx store.Tx, orgID uuid.UUID) (Head, error) {

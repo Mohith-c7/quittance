@@ -14,6 +14,47 @@ import (
 	"github.com/Mohith-c7/quittance/internal/store"
 )
 
+// Record adds an event in the transaction of the change that it describes, so that neither exists without
+// the other.
+func Record(ctx context.Context, tx store.Tx, e Event) error {
+	details, err := json.Marshal(e.Details)
+	if err != nil {
+		return fmt.Errorf("encode details of audit event %s: %w", e.Action, err)
+	}
+	if e.Details == nil {
+		details = []byte("{}")
+	}
+	var targetType *string
+	if e.TargetType != "" {
+		targetType = new(string(e.TargetType))
+	}
+	var clientIP *netip.Addr
+	if ip := httpx.ClientIP(ctx); ip.IsValid() {
+		clientIP = &ip
+	}
+	var requestID *string
+	if id := httpx.RequestID(ctx); id != "" {
+		requestID = &id
+	}
+	if _, err := tx.Exec(ctx, `
+		insert into public.audit_events
+			(id, org_id, occurred_at, action, actor_user_id, target_type, target_id, details, client_ip, request_id)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		uuid.NewV7(), orNull(e.OrgID), e.At, string(e.Action), orNull(e.ActorID), targetType, orNull(e.TargetID),
+		string(details), clientIP, requestID,
+	); err != nil {
+		return fmt.Errorf("record audit event %s: %w", e.Action, err)
+	}
+	return nil
+}
+
+func orNull(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil() {
+		return nil
+	}
+	return &id
+}
+
 type filter struct {
 	action   *string
 	actor    *uuid.UUID

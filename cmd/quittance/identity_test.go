@@ -399,7 +399,8 @@ func TestMembers(t *testing.T) {
 	}
 	post(admin, map[string]any{"email": "x@example.com", "role": "viewer", "isOperator": true}).want(400, "invalid_json")
 
-	// A role change applies at once and ends the sessions.
+	// A role change applies at once and ends the sessions in this organisation, which are all that Mia has. What
+	// happens to sessions in another one is in TestMembershipChangeEndsOnlySessionsOfThatOrganisation.
 	mia := a.signIn("mia@example.com", "canary-mia-password")
 	mia.do("GET", "/api/v1/members", nil).want(403, "forbidden")
 	if r := admin.do("PATCH", path, map[string]any{"role": "admin"}).want(200, ""); r.str("role") != "admin" {

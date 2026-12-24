@@ -293,6 +293,7 @@ func TestTransitions(t *testing.T) {
 		"fix_claimed: confirmed > verifying", "fix_claimed: remediating > verifying",
 		"closed_verified: verifying > closed_verified", "regression: closed_verified > confirmed",
 		"closure_attested: unverifiable > closed_attested", "recurrence: closed_attested > unverifiable",
+		"closure_attested: new > closed_attested", "recurrence: closed_attested > new",
 		"risk_accepted: confirmed > risk_accepted", "risk_accepted: remediating > risk_accepted", "risk_accepted: unverifiable > risk_accepted",
 		"risk_acceptance_ended: risk_accepted > new",
 	} {
@@ -334,6 +335,73 @@ func TestTransitions(t *testing.T) {
 	}
 }
 
+// A person may close a case that is new only after an attempt to reproduce it, and only if none decided.
+func TestCheckAttestation(t *testing.T) {
+	for _, tt := range []struct {
+		from     evidence.State
+		verdicts []evidence.Outcome
+		ok       bool
+	}{
+		{evidence.StateNew, nil, false},
+		{evidence.StateNew, []evidence.Outcome{i}, true},
+		{evidence.StateNew, []evidence.Outcome{i, i, i}, true},
+		{evidence.StateNew, []evidence.Outcome{e}, false},
+		{evidence.StateNew, []evidence.Outcome{i, e}, false},
+		{evidence.StateNew, []evidence.Outcome{e, i}, false},
+		{evidence.StateNew, []evidence.Outcome{i, c}, false},
+		{evidence.StateUnverifiable, nil, true},
+	} {
+		if err := rules.CheckAttestation(tt.from, tt.verdicts); !tt.ok {
+			wantViolation(t, err, rules.AttestationUnsupported)
+		} else if err != nil {
+			t.Errorf("%s after %v: %v", tt.from, tt.verdicts, err)
+		}
+	}
+}
+
+// Only a case without a recipe can be unverifiable.
+func TestCheckRecipe(t *testing.T) {
+	const unverifiable = evidence.StateUnverifiable
+	for _, from := range append(evidence.States(), "") {
+		for _, to := range evidence.States() {
+			if err := rules.CheckRecipe(false, from, to); err != nil {
+				t.Errorf("without a recipe, %q to %q: %v", from, to, err)
+			}
+			if err := rules.CheckRecipe(true, from, to); from == unverifiable || to == unverifiable {
+				wantViolation(t, err, rules.IllegalTransition)
+			} else if err != nil {
+				t.Errorf("with a recipe, %q to %q: %v", from, to, err)
+			}
+		}
+	}
+}
+
+func TestCheckRecurrence(t *testing.T) {
+	for _, from := range []evidence.State{evidence.StateNew, evidence.StateUnverifiable} {
+		for _, to := range []evidence.State{evidence.StateNew, evidence.StateUnverifiable} {
+			if err := rules.CheckRecurrence(from, to); from != to {
+				wantViolation(t, err, rules.IllegalTransition)
+			} else if err != nil {
+				t.Errorf("%s: %v", from, err)
+			}
+		}
+	}
+}
+
+func TestHighestSeverity(t *testing.T) {
+	ascending := append([]evidence.Severity{""}, evidence.Severities()...)
+	if want := []evidence.Severity{"", "info", "low", "medium", "high", "critical"}; !slices.Equal(ascending, want) {
+		t.Fatalf("severities %q", ascending)
+	}
+	for i, a := range ascending {
+		for j, b := range ascending {
+			if got, want := rules.HighestSeverity(a, b), ascending[max(i, j)]; got != want {
+				t.Errorf("%q and %q: %q, want %q", a, b, got, want)
+			}
+		}
+	}
+}
+
 func TestStateRules(t *testing.T) {
 	for outcome, want := range map[evidence.Outcome]evidence.State{
 		e: evidence.StateConfirmed, c: evidence.StateNotReproduced, i: evidence.StateNew,
@@ -347,6 +415,78 @@ func TestStateRules(t *testing.T) {
 	} {
 		if got, ok := rules.RequiredState(event); got != want || ok != (want != "") {
 			t.Errorf("RequiredState(%s) = %s, %t, want %s", event, got, ok, want)
+		}
+	}
+}
+
+// A case without a recipe has no runs, and nothing that only a run can lead to.
+func TestCheckWithoutRecipe(t *testing.T) {
+	const (
+		unverifiable, isNew = evidence.StateUnverifiable, evidence.StateNew
+		attested, accepted  = evidence.StateClosedAttested, evidence.StateRiskAccepted
+	)
+	for _, event := range []evidence.CaseEventType{
+		evidence.CaseReproductionVerdict, evidence.CaseVerificationRun, evidence.CaseRecheckClean, evidence.CaseRegression,
+	} {
+		wantViolation(t, rules.CheckWithoutRecipe(event, "", ""), rules.RunWithoutRecipe)
+		wantViolation(t, rules.CheckWithoutRecipe(event, isNew, isNew), rules.RunWithoutRecipe)
+	}
+	possible := map[rules.Transition]bool{
+		{Event: evidence.CaseCreated, From: "", To: unverifiable}:               true,
+		{Event: evidence.CaseClosureAttested, From: unverifiable, To: attested}: true,
+		{Event: evidence.CaseRecurrence, From: attested, To: unverifiable}:      true,
+		{Event: evidence.CaseRiskAccepted, From: unverifiable, To: accepted}:    true,
+		{Event: evidence.CaseRiskAcceptanceEnded, From: accepted, To: isNew}:    true,
+		{Event: evidence.CaseStateChanged, From: isNew, To: unverifiable}:       true,
+		{Event: evidence.CaseFindingAdded}:                                      true,
+		{Event: evidence.CaseOwnerAssigned}:                                     true,
+		{Event: evidence.CaseWatchSuspended}:                                    true,
+		{Event: evidence.CaseCreated, From: "", To: isNew}:                      true, // excluded by the form of the event
+	}
+	for tr := range possible {
+		if err := rules.CheckWithoutRecipe(tr.Event, tr.From, tr.To); err != nil {
+			t.Errorf("%+v: %v", tr, err)
+		}
+	}
+	// Of the legal transitions, no other is possible.
+	for _, event := range []evidence.CaseEventType{
+		evidence.CaseCreated, evidence.CaseStateChanged, evidence.CaseFixClaimed, evidence.CaseClosedVerified, evidence.CaseRiskAccepted,
+		evidence.CaseRiskAcceptanceEnded, evidence.CaseClosureAttested, evidence.CaseRecurrence,
+	} {
+		for _, from := range append(evidence.States(), "") {
+			for _, to := range evidence.States() {
+				tr := rules.Transition{Event: event, From: from, To: to}
+				if rules.CheckTransition(event, from, to) == nil && !possible[tr] {
+					wantViolation(t, rules.CheckWithoutRecipe(event, from, to), rules.IllegalTransition)
+				}
+			}
+		}
+	}
+}
+
+func TestCheckRun(t *testing.T) {
+	created := rules.Check{Recipe: evidence.Recipe{ID: "tcp.port_open", Version: 1}, Params: []byte(`{"port":5432}`), Target: "db.example.com"}
+	run := func(change func(c *rules.Check)) rules.Run {
+		other := created
+		change(&other)
+		return rules.Run{Observations: []rules.Observation{{Check: created}, {Check: other}}}
+	}
+	for name, change := range map[string]func(c *rules.Check){
+		"recipe":     func(c *rules.Check) { c.Recipe.ID = "http.path_exposed" },
+		"version":    func(c *rules.Check) { c.Recipe.Version = 2 },
+		"parameters": func(c *rules.Check) { c.Params = []byte(`{"port":5433}`) },
+		"target":     func(c *rules.Check) { c.Target = "db2.example.com" },
+	} {
+		t.Log(name)
+		wantViolation(t, rules.CheckRun(created, run(change)), rules.ObservationMismatch)
+	}
+	for name, ok := range map[string]rules.Run{
+		"the same check":                 run(func(*rules.Check) {}),
+		"parameters written another way": run(func(c *rules.Check) { c.Params = []byte(`{ "port": 5432 }`) }),
+		"nobody answered":                {},
+	} {
+		if err := rules.CheckRun(created, ok); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

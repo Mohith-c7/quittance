@@ -22,6 +22,9 @@ import (
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
+// asCommandVar makes the test binary behave as the quittance command, for scripts that run it.
+const asCommandVar = "QUITTANCE_TEST_AS_COMMAND"
+
 func TestMain(m *testing.M) {
 	if name := os.Getenv(processVar); name != "" {
 		if err := runTestProcess(name); err != nil {
@@ -29,6 +32,9 @@ func TestMain(m *testing.M) {
 			os.Exit(exitFailure)
 		}
 		os.Exit(0)
+	}
+	if os.Getenv(asCommandVar) != "" {
+		main()
 	}
 	testutil.Main(m)
 }

@@ -20,5 +20,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
     unstubGlobals: true,
+    // Longer than a test waits for one thing (src/test/setup.ts), so that a failure names what was missing.
+    testTimeout: 30_000,
   },
 });

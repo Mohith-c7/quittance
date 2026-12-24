@@ -98,6 +98,11 @@ services:
       # For the vantage point inside the server. deploy/.env.example says what to use.
       QUITTANCE_DNS_RESOLVERS: "${QUITTANCE_DNS_RESOLVERS:-1.1.1.1,8.8.8.8}"
       QUITTANCE_VANTAGE_CONTROL_ADDR: "${QUITTANCE_VANTAGE_CONTROL_ADDR:-}"
+      # Empty means the default of the server. deploy/.env.example explains them.
+      QUITTANCE_SETUP_TOKEN: "${QUITTANCE_SETUP_TOKEN:-}"
+      QUITTANCE_TRUSTED_PROXIES: "${QUITTANCE_TRUSTED_PROXIES:-}"
+      QUITTANCE_SESSION_IDLE_TIMEOUT: "${QUITTANCE_SESSION_IDLE_TIMEOUT:-}"
+      QUITTANCE_SESSION_ABSOLUTE_TIMEOUT: "${QUITTANCE_SESSION_ABSOLUTE_TIMEOUT:-}"
     networks: [database, web]
     ports:
       # Plain HTTP, so only for a TLS reverse proxy on this machine. Docker Engine before 28.0.0 lets other hosts

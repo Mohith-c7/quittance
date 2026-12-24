@@ -15,16 +15,19 @@ import (
 type Code string
 
 const (
-	InvalidPolicy        Code = "invalid-policy"
-	DuplicateVantage     Code = "duplicate-vantage"
-	TooManyObservations  Code = "too-many-observations"
-	IllegalTransition    Code = "illegal-transition"
-	ClosureTooFewRuns    Code = "closure-too-few-runs"
-	ClosureOverlap       Code = "closure-overlapping-observations"
-	ClosureInterval      Code = "closure-interval-too-short"
-	ClosureCheckMismatch Code = "closure-check-mismatch"
-	ObservationTime      Code = "observation-time"
-	IllegalActionStep    Code = "illegal-action-step"
+	InvalidPolicy          Code = "invalid-policy"
+	DuplicateVantage       Code = "duplicate-vantage"
+	TooManyObservations    Code = "too-many-observations"
+	IllegalTransition      Code = "illegal-transition"
+	ClosureTooFewRuns      Code = "closure-too-few-runs"
+	ClosureOverlap         Code = "closure-overlapping-observations"
+	ClosureInterval        Code = "closure-interval-too-short"
+	ClosureCheckMismatch   Code = "closure-check-mismatch"
+	ObservationTime        Code = "observation-time"
+	IllegalActionStep      Code = "illegal-action-step"
+	AttestationUnsupported Code = "attestation-unsupported"
+	RunWithoutRecipe       Code = "run-without-recipe"
+	ObservationMismatch    Code = "observation-mismatch"
 )
 
 // Violation is a broken rule.
@@ -162,6 +165,18 @@ func CheckObservedSince(run Run, since time.Time) error {
 		if o.StartedAt.Before(since) {
 			return violation(ObservationTime, "observation %s was started at %s, before %s, so it cannot support this entry",
 				o.Digest, evidence.At(o.StartedAt), evidence.At(since))
+		}
+	}
+	return nil
+}
+
+// CheckRun requires that every observation of a run of a case was made with the check that the created event of the
+// case names. A case that was created without a recipe has no check and no runs: see CheckWithoutRecipe.
+func CheckRun(created Check, run Run) error {
+	for _, o := range run.Observations {
+		if !o.Check.Equal(created) {
+			return violation(ObservationMismatch,
+				"observation %s differs in recipe, version, parameters or target from the check that the case was created with", o.Digest)
 		}
 	}
 	return nil

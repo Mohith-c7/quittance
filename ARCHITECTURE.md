@@ -1,7 +1,7 @@
 # Quittance architecture
 
 Owner: Principal Software Architect. Approved by: CTO. Requirements: `docs/requirements/PRODUCT_REQUIREMENTS.md`.
-Revision 7 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`), domains and runs (`docs/decisions/0013-domains-and-runs.md`), vantage points (`docs/decisions/0010-vantage-and-checks.md`).
+Revision 8 (2026-12-24): design review (`docs/decisions/0002-design-review.md`), phase 0 (`docs/decisions/0003-phase-0-architecture-changes.md`), phase 1 (`docs/decisions/0004-phase-1-architecture-changes.md`), evidence core (`docs/decisions/0005-evidence-core-notes.md`), netguard and the first recipes (`docs/decisions/0006-netguard-recipes-notes.md`), ledger and policy (`docs/decisions/0008-ledger-and-policy.md`), certificate and alias recipes (`docs/decisions/0009-tls-and-dangling-cname.md`), intake of findings and attestation of cases that stay `new` (`docs/decisions/0011-findings-intake.md`), domains and runs (`docs/decisions/0013-domains-and-runs.md`), vantage points (`docs/decisions/0010-vantage-and-checks.md`).
 Changes to anything in this file require an ADR in `docs/decisions/`.
 
 Detailed specifications that this file summarises and that are binding once written:
@@ -50,8 +50,9 @@ tag, so the production binary does not contain the embedded-database code.
 | Web tests | Vitest + Testing Library; Playwright for the end-to-end journey | |
 | CI | GitHub Actions with a `postgres:16` service container | |
 
-Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0 (unmodified), with the
-licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the standard library.
+Dependency rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD (ISC without its only condition) or MPL-2.0
+(unmodified), with the licence and pinned version recorded in `docs/architecture/dependencies.md`. Prefer the
+standard library.
 
 ## 3. Repository layout and dependency direction
 
@@ -175,8 +176,9 @@ States: `new`, `confirmed`, `not_reproduced`, `unverifiable`, `remediating`, `ve
 ```
 new            --reproduction verdict exposed-->                confirmed
 new            --reproduction verdict not_exposed-->            not_reproduced
-new            --no recipe mapping-->                           unverifiable
+new            --no recipe mapping-->                           unverifiable   (only a case without a recipe, after a risk acceptance ended)
 new            --reproduction inconclusive-->                   new   (reproduce_status: retrying | exhausted | blocked_no_ownership_proof | partially_observed)
+new            --closure attestation by approver/admin-->       closed_attested   (only if reproduce_status is exhausted)
 not_reproduced --a new finding with the same fingerprint-->     new
 confirmed      --action proposed or owner starts work-->        remediating
 remediating    --action rejected/failed, or work withdrawn-->   confirmed
@@ -186,10 +188,19 @@ verifying      --run verdict exposed-->                         confirmed
 verifying      --verification window elapsed without closure--> confirmed   (reason verification_stalled)
 closed_verified --regression run verdict exposed-->             confirmed   (records a regression)
 unverifiable   --closure attestation by approver/admin-->       closed_attested
-closed_attested --a new finding with the same fingerprint-->    unverifiable (records a recurrence)
+closed_attested --a new finding with the same fingerprint-->    the state it was attested from (records a recurrence):
+                                                                unverifiable, or new (reproduced again)
 confirmed|remediating|unverifiable --risk acceptance by approver/admin--> risk_accepted
 risk_accepted  --expiry or revocation-->                        new          (reproduced again)
 ```
+
+Closure attestation has the same conditions in both states: approver or admin, a session, a justification, and the
+four-eyes setting. From `new` the server also requires that automatic reproduction has ended without a result
+(`reproduce_status` is `exhausted`), and the ledger that at least one attempt since the case last became `new` was undecided and none
+saw the exposure (`docs/architecture/evidence-spec.md`, section 4.6). `closed_attested` never counts as verified, in
+no list, metric or pack. A case that has a recipe never becomes `unverifiable`, so an attestation from there cannot stand in
+for the attempts. A case that was created without one has no runs, so it never reaches `confirmed` or any state after it and can
+never be `closed_verified`.
 
 Rules: a verdict is applied only if the case is still in the state its run was created for; otherwise the
 run is recorded and ignored. A transition not in the table is rejected with 409. Every transition and its
@@ -243,7 +254,7 @@ ledger entry are written in one transaction. Checks stop for a case whose domain
 - **Pack:** one JSON document: format version; organisation id; a contiguous `seq` range of ledger
   entries (base64 envelope bytes) selected by period; the envelope digest of every entry from 1 to the head, from
   which the chain is recomputed; outside the range, every key-event and policy-event entry and the earlier
-  entries of a case that a verification or re-check in the range rests on; every observation envelope those
+  entries of a case that a verification, a re-check or an attestation in the range rests on; every observation envelope those
   entries reference; and a head checkpoint issued at export.
 - **Verifier** (`quittance verify <pack> --trusted-key <fingerprint|file> [--checkpoint <file>] [--as-of <time>]`):
   1. requires the organisation ledger-key fingerprint obtained out of band (shown in the UI and by
@@ -327,8 +338,10 @@ are shown only if they follow from the signed key events. Ciphertext format:
   everything below `/healthz` and `/readyz`). As a pattern on `/` it would match every method and turn a 405
   into the web page.
 - Sessions: 256-bit random tokens; cookie `__Host-quittance_session` (`HttpOnly`, `Secure`, `SameSite=Lax`,
-  no `Domain`); new token at sign-in; idle and absolute timeouts; all sessions revoked on password or role
-  change. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
+  no `Domain`); new token at sign-in; idle and absolute timeouts. A password change or reset, and
+  `users.disabled_at`, end all sessions of the person. A change of role, or disabling a membership, ends only the
+  sessions whose active organisation is the one in which the admin acted; sessions active in another continue. Role and
+  membership are read anew on every request. CSRF: per-session secret stored server-side, sent as `X-CSRF-Token`, compared in constant time,
   and state-changing requests must also be same-origin (`Origin` / `Sec-Fetch-Site`). In development the cookie
   is `quittance_session` without `Secure`, so that `http://localhost` works.
 - API keys: 256-bit random, `Authorization: Bearer`, exempt from CSRF, never combined with cookies. The

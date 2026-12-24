@@ -201,7 +201,7 @@ func (s *Service) signOut(ctx context.Context, p Principal) error {
 
 // changePassword ends every session of the user, including the current one, and returns the token of a new one.
 // Someone who has taken over a session could guess the password here, so failures are recorded like those of a
-// sign-in.
+// sign-in. It returns errUnauthenticated if the member has been disabled since the request was authenticated.
 func (s *Service) changePassword(ctx context.Context, p Principal, current, next string) (token string, err error) {
 	if wait, first, ok := s.perAccount.take("change " + p.UserID.String()); !ok {
 		if first {
@@ -257,12 +257,21 @@ func (s *Service) replacePassword(ctx context.Context, p Principal, current, nex
 		if !changed {
 			return errWrongPassword // Another request changed it first.
 		}
+		// The new session begins in the organisation of the current one. An admin who changes the membership now either
+		// waits and then ends the new session, or came first; if the member was disabled, the current session has ended.
+		if p.OrgID != uuid.Nil() {
+			if active, err := lockMembership(ctx, tx, p.OrgID, u.id); err != nil {
+				return err
+			} else if !active {
+				return errUnauthenticated
+			}
+		}
 		if err := audit.Record(ctx, tx, audit.Event{
 			OrgID: p.OrgID, At: now, Action: audit.PasswordChanged, ActorID: u.id, TargetType: audit.TargetUser, TargetID: u.id,
 		}); err != nil {
 			return err
 		}
-		if err := RevokeSessions(ctx, tx, p, u.id, now, "password_changed"); err != nil {
+		if err := revokeAllSessions(ctx, tx, p, u.id, now, "password_changed"); err != nil {
 			return err
 		}
 		token, err = s.createSession(ctx, tx, u.id, p.OrgID, now)
@@ -300,18 +309,35 @@ func (s *Service) ResetPassword(ctx context.Context, email string) (password str
 		}); err != nil {
 			return err
 		}
-		return RevokeSessions(ctx, tx, Principal{OrgID: orgID}, u.id, now, "password_reset")
+		return revokeAllSessions(ctx, tx, Principal{OrgID: orgID}, u.id, now, "password_reset")
 	}); err != nil {
 		return "", err
 	}
 	return password, nil
 }
 
-// RevokeSessions ends all sessions of a user, in whichever organisation they are active, and records why.
-func RevokeSessions(ctx context.Context, tx store.Tx, actor Principal, userID uuid.UUID, now time.Time, reason string) error {
+// revokeAllSessions ends all sessions of a user, in whichever organisation they are active, and records why.
+func revokeAllSessions(ctx context.Context, tx store.Tx, actor Principal, userID uuid.UUID, now time.Time, reason string) error {
 	if had, err := deleteSessionsOf(ctx, tx, userID); err != nil || !had {
 		return err
 	}
+	return recordRevocation(ctx, tx, actor, userID, now, reason)
+}
+
+// RevokeSessionsInOrg ends the sessions of a user that are active in the organisation of the actor, and records why.
+// The others continue: they get nothing from this organisation, because the role is read anew for every request.
+//
+// The caller must have changed the membership in the same transaction. Whatever makes a session active in the
+// organisation (sign-in, switch, password change) locks the membership too, so it either comes first, and this ends the
+// session, or it waits and then finds the change.
+func RevokeSessionsInOrg(ctx context.Context, tx store.Tx, actor Principal, userID uuid.UUID, now time.Time, reason string) error {
+	if had, err := deleteSessionsIn(ctx, tx, actor.OrgID, userID); err != nil || !had {
+		return err
+	}
+	return recordRevocation(ctx, tx, actor, userID, now, reason)
+}
+
+func recordRevocation(ctx context.Context, tx store.Tx, actor Principal, userID uuid.UUID, now time.Time, reason string) error {
 	return audit.Record(ctx, tx, audit.Event{
 		OrgID: actor.OrgID, At: now, Action: audit.SessionsRevoked, ActorID: actor.UserID,
 		TargetType: audit.TargetUser, TargetID: userID, Details: map[string]string{"reason": reason},

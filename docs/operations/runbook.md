@@ -6,13 +6,16 @@ For the person who runs an installation. Installing, upgrading, backup and resto
 **How this was verified.** The responses, log lines and error messages below were produced on 2026-12-24 with a
 production binary on Windows and PostgreSQL 16.15, unless a line says otherwise; the text that the operating
 system adds to connection errors differs on Linux. The `docker compose` commands had not been run when this was
-written, because the development machine has no Docker engine; `.github/workflows/container.yml` runs the stack.
+written, because the development machine has no Docker engine; `.github/workflows/container.yml` runs the stack, and with
+it the setup, signing in, a restart, `reset-password`, backup and restore. What is said below about users, sessions and
+the setup is covered by the Go tests of `cmd/quittance`.
 
 The parts about the master key and the ledger were checked with the Go tests of `cmd/quittance`, not by hand.
 
 The parts about vantage points were checked with the Go tests of `internal/vantage` and `cmd/quittance`, in which a server and three vantage points run as processes.
 
-**Not yet built:** metrics, tracing, alerts, scheduled backups. The health endpoints, the log and the list of vantage points are the only sources of information.
+**Not yet built:** metrics, tracing, alerts, scheduled backups, email, and everything about findings and cases. The health
+endpoints, the log, the audit log and the list of vantage points are the only sources of information.
 
 `docker compose` commands are run in the `deploy` directory.
 
@@ -52,12 +55,14 @@ plain text, `quittance <command>: <reason>`, on standard error, so a log parser 
 Each request gives a record `http request`:
 
 ```json
-{"time":"2026-12-24T07:31:55.24+05:30","level":"INFO","msg":"http request","request_id":"01a2a5c8-9328-73d5-ae42-b9fe91e1a992","method":"GET","path":"/healthz","route":"GET /healthz","status":200,"bytes":16,"duration_ms":0,"remote_addr":"127.0.0.1:54092"}
+{"time":"2026-12-24T07:31:55.24+05:30","level":"INFO","msg":"http request","request_id":"01a2a5c8-9328-73d5-ae42-b9fe91e1a992","method":"GET","path":"/healthz","route":"GET /healthz","status":200,"bytes":16,"duration_ms":0,"remote_addr":"127.0.0.1:54092","client_ip":"127.0.0.1"}
 ```
 
 - `request_id` is also in the response header `X-Request-ID`. Ask users for it: it finds the records of their
   request. An id sent by the client is ignored.
-- `remote_addr` is the peer, so behind a reverse proxy it is the proxy.
+- `remote_addr` is the peer, so behind a reverse proxy it is the proxy. `client_ip` is the client if the proxy is in
+  `QUITTANCE_TRUSTED_PROXIES`, and otherwise the peer too.
+- **One secret is in the log:** `setup_token`, as long as the installation has not been set up. It is of no use afterwards.
 - Query strings, headers, bodies, passwords and connection URLs are not logged. A failed connection names the
   database role, the host and the database. Paths and addresses can still be personal data.
 
@@ -83,6 +88,20 @@ crash that takes up to 90 seconds longer.
 After the host restarts, the server may start before PostgreSQL. It then exits after a failed connection and the
 restart policy tries again until the database answers.
 
+## People and access
+
+| Task | How |
+|---|---|
+| Set up a new installation | "First sign-in" in `docs/deployment/self-hosting.md` |
+| Somebody lost their password, also the only admin | `docker compose exec server /quittance reset-password person@example.com`, or the command without containers in "Lost password" of `docs/deployment/self-hosting.md`. It ends all their sessions |
+| Somebody leaves one organisation | An admin disables them under "Members". Their sessions in that organisation end; those in others continue. API keys that they created keep working until an admin revokes them |
+| An account is no longer trusted, or somebody leaves altogether | Lock them out of the installation: `docs/deployment/database.md`, "Tasks that have no endpoint" |
+| Sign everybody out | As superuser `delete from sessions;`. Nobody loses more than their session |
+| See who did what | The audit log in the web application. Events that belong to no organisation, such as sign-ins with unknown addresses, only in the database: `docs/deployment/database.md` |
+
+A session ends after 30 minutes without use and at the latest after 12 hours. `QUITTANCE_SESSION_IDLE_TIMEOUT` and
+`QUITTANCE_SESSION_ABSOLUTE_TIMEOUT` change that. Sessions are in the database, so a restart ends none.
+
 ## Common failures
 
 | Symptom | Cause | Fix |
@@ -100,6 +119,13 @@ restart policy tries again until the database answers.
 | `listen: listen tcp ...: bind: ...` | Another process uses the port | Free it, or change `QUITTANCE_LISTEN_ADDR`; in the stack `QUITTANCE_HTTP_PORT` |
 | Warning `not ready to serve` at start, and `/readyz` is 503 | Migrations are missing | `quittance migrate`; no restart is needed. The server then checks the master key, and stops with `refusing to go on` if it is wrong |
 | Warning `the connection to the database can be unencrypted` | `sslmode` allows plain text to another host | Expected in the compose stack. Otherwise set `sslmode=verify-full` |
+| The page asks for a setup token | Nobody has set the installation up, or the server uses another, empty database | "First sign-in" in the guide. If it was set up before, check `QUITTANCE_DATABASE_URL` and the volume before you do anything |
+| No `setup_token` in the log | The setup is done; or `QUITTANCE_SETUP_TOKEN` is set, which the log says; or `QUITTANCE_LOG_LEVEL=error` | Use the chosen token, or set the level to `warn` and restart |
+| `The setup token is wrong` although it is from the log | The server has been restarted since and has logged another one | Take the last one |
+| `QUITTANCE_SETUP_TOKEN must have at least 32 characters` and exit | The chosen token is too short | `openssl rand -hex 32` |
+| Signing in seems to work, but the sign-in page comes back | The browser refuses the `Secure` cookie, because the page was opened over plain HTTP | Use the HTTPS address of the proxy |
+| `cross_origin_request` when signing in or changing something | The browser sends no `Sec-Fetch-Site`, because it is old or the page was opened over plain HTTP, and the proxy does not pass the `Host` header | Use HTTPS; `proxy_set_header Host $host;` in nginx |
+| `Too many attempts` for people who have not tried | They share one limit, because `QUITTANCE_TRUSTED_PROXIES` is not set or wrong. If it concerns one person: somebody is trying their address, see `session.sign_in_failed` in the audit log | "The address of the client" in the guide. The limits are in memory: they refill by themselves, and a restart resets them |
 | `/` answers 503 while `/readyz` is 200 | The binary was compiled without the web application | Build `web/` before the binary |
 
 | `QUITTANCE_DNS_RESOLVERS is required` | The server has a vantage point inside it, which needs resolvers | Name one to four. `.env.example` says which are suitable |

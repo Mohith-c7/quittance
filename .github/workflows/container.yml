@@ -1,6 +1,7 @@
 name: Container
 
-# Builds the image and runs the compose stack with throwaway passwords and a throwaway key. Nothing is published.
+# Builds the image, runs the compose stack with throwaway passwords and a throwaway key and uses it like an operator:
+# setup, sign-in, restart, lost password, backup and restore. Nothing is published.
 
 on:
   pull_request:
@@ -9,6 +10,7 @@ on:
       - .dockerignore
       - deploy/**
       - scripts/lint-deploy.sh
+      - scripts/stack-journey.sh
       - scripts/env.sh
       - cmd/**
       - internal/**
@@ -42,6 +44,8 @@ jobs:
     env:
       IMAGE: quittance:local
       BASE_URL: http://127.0.0.1:8080
+      # Where scripts/stack-journey.sh keeps its throwaway credentials between the steps.
+      STATE_DIR: /tmp/quittance-journey
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,36 +160,34 @@ jobs:
           [ "${code}" -eq 1 ]
           grep --quiet --fixed-strings 'refusing to start: database role "quittance_owner"' <<< "${output}"
 
-      # The wrong key can only be recognised once an organisation has a ledger.
+      - name: Bootstrap and migrations can run again
+        run: |
+          docker compose run --rm -T bootstrap
+          docker compose run --rm -T migrate
+
+      - name: Set up the installation with the token from the log, and sign in
+        run: bash ../scripts/stack-journey.sh first-run
+
+      # The wrong key can only be recognised once an organisation has a ledger. `example` is the one of stack-journey.sh.
       - name: The server refuses to start with another master key
         run: |
-          token="$(docker compose logs --no-color --no-log-prefix server | sed -n 's/.*"setup_token":"\([^"]*\)".*/\1/p' | tail -n 1)"
-          echo "::add-mask::${token}"
-          password="$(openssl rand -hex 16)"
-          echo "::add-mask::${password}"
-          (umask 077 && echo "${password}" > "${RUNNER_TEMP}/ci-password")
-          jq --null-input --arg token "${token}" --arg password "${password}" '{setupToken: $token, organizationName: "CI",
-            organizationSlug: "ci", email: "ci@example.com", displayName: "CI", password: $password}' |
-            curl --fail --silent --show-error --max-time 30 --header 'Content-Type: application/json' --data @- "${BASE_URL}/api/v1/setup"
           code=0
           output="$(timeout 60 docker compose run --rm --no-deps -T --env QUITTANCE_MASTER_KEY="$(openssl rand -base64 32)" server 2>&1)" || code=$?
           echo "exit code ${code}: ${output}"
           [ "${code}" -eq 1 ]
           grep --quiet --fixed-strings 'this is not the master key' <<< "${output}"
-          docker compose run --rm --no-deps -T server key ci | tee /dev/stderr | grep 'ed25519:'
+          docker compose run --rm --no-deps -T server key example | tee /dev/stderr | grep 'ed25519:'
 
       # On the network of the host, where the server has a loopback address: a vantage point accepts plain HTTP for nothing else.
       - name: A second vantage point enrols, reports and is still itself after a restart
         run: |
           umask 077
           api() { curl --fail --silent --show-error --max-time 30 --header 'Content-Type: application/json' "$@"; }
-          jq --null-input --arg password "$(cat "${RUNNER_TEMP}/ci-password")" '{email: "ci@example.com", password: $password}' |
-            api --dump-header "${RUNNER_TEMP}/headers" --data @- "${BASE_URL}/api/v1/session" > "${RUNNER_TEMP}/session.json"
-          cookie="$(sed -n 's/^set-cookie: \(__Host-quittance_session=[^;]*\).*/\1/Ip' "${RUNNER_TEMP}/headers")"
-          csrf="$(jq --raw-output .csrfToken "${RUNNER_TEMP}/session.json")"
-          rm "${RUNNER_TEMP}/headers" "${RUNNER_TEMP}/session.json" "${RUNNER_TEMP}/ci-password"
+          # The session of the operator that stack-journey.sh has kept.
+          { read -r _ && read -r cookie && read -r csrf; } < "${STATE_DIR}/credentials"
+          for secret in "${cookie}" "${csrf}"; do echo "::add-mask::${secret}"; done
           token="$(api --header "Cookie: ${cookie}" --header "X-CSRF-Token: ${csrf}" --data '{"name":"vp-ci"}' "${BASE_URL}/api/v1/vantage-enrolment-tokens" | jq --raw-output .token)"
-          for secret in "${cookie}" "${csrf}" "${token}"; do echo "::add-mask::${secret}"; done
+          echo "::add-mask::${token}"
           printf 'services: {vantage: {network_mode: host}}\n' > "${RUNNER_TEMP}/host.yaml"
           printf 'QUITTANCE_VANTAGE_SERVER_URL=%s\n' "${BASE_URL}" > .env.vantage
           vantage() { docker compose --env-file .env.vantage --file compose.vantage.yaml --file "${RUNNER_TEMP}/host.yaml" "$@"; }
@@ -210,10 +212,35 @@ jobs:
           [ "$(docker inspect --format '{{.State.ExitCode}}' "${container}")" -eq 0 ]
           vantage down --volumes
 
-      - name: Bootstrap and migrations can run again
+      # Before the setting, the server must see the gateway of the network, as docs/deployment/self-hosting.md says, and
+      # ignore the header. Afterwards the address that the proxy reports counts.
+      - name: The server believes X-Forwarded-For from the configured proxy only
         run: |
-          docker compose run --rm -T bootstrap
-          docker compose run --rm -T migrate
+          gateway="$(docker network inspect quittance_web --format '{{(index .IPAM.Config 0).Gateway}}')"
+          seen="$(bash ../scripts/stack-journey.sh client-address 203.0.113.7)"
+          echo "gateway: ${gateway}, client before: ${seen}"
+          [ "${seen}" = "${gateway}" ]
+          echo "QUITTANCE_TRUSTED_PROXIES=${gateway}" >> .env
+          docker compose up --detach
+          curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"
+          seen="$(bash ../scripts/stack-journey.sh client-address 203.0.113.7)"
+          echo "client after: ${seen}"
+          [ "${seen}" = 203.0.113.7 ]
+
+      # `down` removes the containers and networks, so what remains can only come from the volume.
+      - name: The data survives a restart and new containers
+        run: |
+          ready() { curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"; echo; }
+          docker compose restart database server
+          ready
+          bash ../scripts/stack-journey.sh again
+          docker compose down
+          docker compose up --detach
+          ready
+          bash ../scripts/stack-journey.sh again
+
+      - name: A lost password can be reset in the container
+        run: bash ../scripts/stack-journey.sh reset-password
 
       # The commands of docs/deployment/self-hosting.md. The extra table shows that content comes back: if the
       # restore did nothing, `up` would create the tables of Quittance again and the server would be ready.
@@ -229,6 +256,9 @@ jobs:
           [ "${restored}" = kept ]
           docker compose up --detach
           curl --fail --silent --show-error --max-time 10 --retry 15 --retry-delay 2 --retry-all-errors "${BASE_URL}/readyz"
+
+      - name: The restored installation still knows its operator
+        run: bash ../scripts/stack-journey.sh again
 
       - name: The server stops cleanly
         run: |
@@ -246,4 +276,4 @@ jobs:
         run: |
           if [ -f .env ]; then docker compose down --volumes --remove-orphans; fi
           if [ -f .env.vantage ]; then docker compose --env-file .env.vantage --file compose.vantage.yaml down --volumes; fi
-          rm -f .env .env.vantage "${RUNNER_TEMP}/quittance.dump" "${RUNNER_TEMP}/ci-password"
+          rm -rf .env .env.vantage "${RUNNER_TEMP}/quittance.dump" "${STATE_DIR}"

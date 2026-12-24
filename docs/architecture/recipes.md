@@ -612,7 +612,8 @@ verified. A person who wants the case closed does that at their own DNS and chec
 
 - *Reproduction.* If the name that the alias leads to exists, the verdict is `inconclusive` and the case stays `new`.
   It is never dismissed as `not_reproduced`: the finding may have been right, and the name taken since. The
-  interface must show the plain words of §7 with the `reproduce_status`.
+  interface must show the plain words of §7 with the `reproduce_status`. When the retries are exhausted, an approver or
+  admin may attest the closure. That is a statement by a person and never counts as verified.
 - *Verification.* If the owner claims a fix and the alias still leads to something, no run counts. The case returns
   to `confirmed` when the verification window ends. It can leave that state by removal of the alias, or by a risk
   acceptance.
@@ -663,8 +664,8 @@ Repairs that cannot be verified:
   works.** Both are inconclusive for good, because each looks like a takeover. Only removing the alias can be verified.
   The first candidate for version 2 is a parameter that records the name that was missing (ADR 0009): an alias that
   leads to a different name could then be told apart from the same name existing again.
-- For the same reason a finding about an alias that was never broken stays open and cannot be dismissed, as long as the
-  alias is there.
+- For the same reason a finding about an alias that was never broken cannot be dismissed by a check as long as the alias
+  is there. The case stays `new` until somebody attests its closure.
 
 False positives, where the recipe says `exposed` and nobody could claim the name: reservations, verified domains
 and other protections by the provider; a domain that is registered but not in the DNS; a name that its operator

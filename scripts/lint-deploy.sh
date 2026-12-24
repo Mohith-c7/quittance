@@ -66,8 +66,9 @@ grep -q "^FROM golang:${go_version}-" Dockerfile || fail "Dockerfile does not us
 node_version="$(sed -n 's/^ *node-version: //p' .github/workflows/ci.yml)"
 grep -q "^FROM node:${node_version}-" Dockerfile || fail "Dockerfile does not use Node.js ${node_version} as ci.yml does"
 
-echo "=== bootstrap script ==="
+echo "=== scripts of the stack ==="
 bash -n deploy/bootstrap-roles.sh
+bash -n scripts/stack-journey.sh
 
 echo "=== workflows ==="
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

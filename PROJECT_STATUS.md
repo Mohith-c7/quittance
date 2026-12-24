@@ -1,29 +1,36 @@
 # Project status
 
-Last updated: 2026-12-24 07:10 IST
+Last updated: 2026-12-24 09:45 IST
 
 ## State
 
-ACTIVE. Phase 0 is merged to `main` (PR #1, CI green). Four tracks are building in parallel.
+ACTIVE. Merged to `main`: phase 0 (PR #1), phase 7A container (PR #2), phase 3A network guard and recipes (PR #3).
+Phase 2A (evidence format and offline verifier) is merged too (PR #4). Phase 5A (two more checks) is merged (PR #5). Phase 4A (findings intake, stricter verifier) is merged (PR #6).
 
-- Product: **Quittance** - evidence-first exposure closure (decision: `docs/decisions/0001-product-idea.md`).
-- GitHub: `https://github.com/Mohith-c7/quittance` - PRIVATE (re-verified after the phase 0 merge).
-- Specs written: evidence, netguard, recipes, finding mapping, threat model.
+- Product: **Quittance** - evidence-first exposure closure (`docs/decisions/0001-product-idea.md`).
+- GitHub: `https://github.com/Mohith-c7/quittance` - PRIVATE (re-verified after each merge).
+- The interface design is binding: `docs/design/DESIGN.md` on branch `phase/ui-design-system` (ADR 0007). The owner wants the
+  interface to look and work better than ShadowMap and CloudSEK.
 
 ### Tracks in progress
 
-Each track runs the phase workflow (implement, independent code/QA/security review, fix, verify) in its own
-Git worktree. Agents never commit; the orchestrator runs the gate, commits, opens the PR and merges.
+Each track runs a workflow (implement, independent code/QA/security review, fix, verify) in its own Git worktree, all on
+Opus. Agents never commit; the orchestrator runs the gate, commits, opens the PR and merges.
 
-| Track | Worktree | Branch | Workflow run id |
-|---|---|---|---|
-| Phase 1: identity and tenancy | `D:\exposure-platform` | `phase/1-identity` | `wf_e3d22f8c-f78` |
-| Phase 2A: evidence core, offline verifier (no database) | `D:\quittance-worktrees\evidence` | `phase/2a-evidence-core` | `wf_3fd3ab8f-dda` |
-| Phase 3A: netguard, recipes (no database) | `D:\quittance-worktrees\checks` | `phase/3a-netguard-recipes` | `wf_ca7e6553-950` |
-| Phase 7A: container image, deployment docs | `D:\quittance-worktrees\deploy` | `phase/7a-container-deploy` | `wf_f815b944-9fe` |
+| Track | Worktree | Branch | Workflow run id | Script |
+|---|---|---|---|---|
+| Phase 1 follow-up (sessions per organisation, leftovers, deployment docs, faster gate) | `D:\exposure-platform` | `phase/1-identity` | `wf_49e6ec18-7d2` | `focused-fix.js` |
+| Phase 3B: domains, vantage points, runs, quorum (server) | `D:\quittance-worktrees\evidence` | `phase/3b-vantage` (contains 1, 2B, main, contracts) | `wf_b63a5e23-5ba` | `phase-3b.js` |
+| Phase 4B1: evidence packs, pure decisions of a case | `D:\quittance-worktrees\checks` | `phase/4b-packs-views` (contains 1, 2B, 4A) | newest run of `phase-runner-v3.js` | `phase-runner-v3.js` |
+| Interface foundation and phase 1 screens | `D:\quittance-worktrees\design` | `phase/ui-design-system` (contains 1) | `wf_4237f23d-78d` | `phase-runner-v3.js` |
+| Screens for phases 2 to 4, against the API contract | `D:\quittance-worktrees\screens` | `phase/screens-3-4` | newest run of `phase-runner-v3.js` | `phase-runner-v3.js` |
 
-If a usage limit cuts a run off, resume it with the Workflow tool using its script path and `resumeFromRunId`
-(finished agents replay from cache). Do not start a second copy of a track.
+The branch `phase/screens-3-4` starts from local snapshots (tags `local/design-snapshot`, `local/screens-base`) and must never be pushed. When
+the interface branch is merged, take `git diff local/screens-base phase/screens-3-4` and apply it to a new branch from `main`. The contract for
+phases 3B and 4 is on branch `phase/api-contracts` (ADR 0012); the server for them must follow it.
+
+Scripts are in `D:\exposure-platform\.cache\`. If a usage limit cuts a run off, resume it with the Workflow tool
+(`scriptPath` and `resumeFromRunId`); do not start a second copy.
 
 ## Standing rules
 
@@ -59,13 +66,13 @@ If a usage limit cuts a run off, resume it with the Workflow tool using its scri
 |---|---|---|
 | — | Design review | done (ADR 0002) |
 | 0 | Foundation | merged (PR #1, CI green) |
-| 1 | Identity and tenancy | building |
-| 2 | Evidence core | part A building; part B (database ledger, API, screens) waits for 1 and 2A |
-| 3 | Assets, checks and vantage points | part A building; part B (domains, jobs, vantage protocol, screens) waits for 2B and 3A |
-| 4 | The closure loop - release cut line | not started (mapping spec written) |
-| 5 | Breadth | not started |
+| 1 | Identity and tenancy | committed on its branch, gate passed; follow-up changes in progress, then PR |
+| 2 | Evidence core | part A merged; part B (ledger, keys, policy, API) done and committed on `phase/2b-ledger`, its PR waits for phase 1; screens building |
+| 3 | Assets, checks and vantage points | part A merged; part B (domains, jobs, vantage protocol) building, screens building beside it |
+| 4 | The closure loop - release cut line | part A (findings intake) merged; part B (cases, scheduler, packs) waits for 3B |
+| 5 | Breadth | part A (two recipes) merged; the rest waits for 4 |
 | 6 | Actions and approvals | not started |
-| 7 | Hardening and release | part A (container, deployment docs) building; the rest runs last |
+| 7 | Hardening and release | part A (container, deployment docs) merged; the rest runs last |
 
 ### Phase 0 gate evidence
 
@@ -79,13 +86,15 @@ If a usage limit cuts a run off, resume it with the Workflow tool using its scri
 
 ## Next steps
 
-1. As each track reports: read its findings, run its gate yourself, commit on its branch, open a PR, wait
-   for CI, merge. Suggested order: 1, 2A, 3A, 7A. Rebase is not used; merge `main` into a branch if needed.
-2. Phase 2B after 1 and 2A: database-backed ledger, signing-key storage, checkpoints, `quittance key`, ledger screens.
-3. Phase 3B after 2B and 3A: policy, domains and DNS proof, vantage protocol, runs/jobs/observations, quorum, screens.
-4. Phase 4: the closure loop and the full browser journey (release cut line).
-5. Phases 5 and 6 if their gates pass. Add `tls.certificate` and `dns.dangling_cname` to `recipes.md` first.
-6. Phase 7: security audit, dependency audit, performance, accessibility and responsive pass, final report.
+0. After every merge, check the CI run of `main` itself, not only that of the pull request.
+1. Commit the phase 1 follow-up, open its PR, merge.
+2. As each track reports: read its findings, run its gate yourself, commit, merge `main` into it, PR, CI, merge.
+3. Phase 3B after 2B (brief ready in `.cache/args-3b.json`; branch `phase/3b-vantage` in the evidence worktree): domains and DNS proof, vantage protocol, runs/jobs/observations, quorum, quotas; then screens for the ledger,
+   keys, policy, domains and vantage points on the new interface. Server obligations: ADR 0005 section 6, ADR 0006.
+4. Phase 4: the closure loop, the next step computed by the server (ADR 0007), packs, the full browser journey (cut line).
+5. Phases 5 and 6 side by side if their gates pass.
+6. Phase 7: security audit, dependency audit, performance, accessibility and responsive pass, design review of every screen with
+   section 10 of `DESIGN.md`, final report.
 
 ## Known issues / notes for the owner
 

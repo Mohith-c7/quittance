@@ -82,8 +82,8 @@ bash scripts/e2e.sh
 After a failure `web/test-results` contains a trace of it. CI runs the same journey with the production binary and a
 PostgreSQL server; the head of the script says how to do that locally.
 
-Run the full gate before proposing a change. It ends with that journey, stops at the first failure and works from any
-directory:
+Run the full gate before proposing a change. It includes that journey and works from any directory. Several checks run at
+the same time; after a failure it starts no more, and ends when those that are running have ended:
 
 ```sh
 bash scripts/check.sh

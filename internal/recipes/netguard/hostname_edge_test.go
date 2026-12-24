@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Spellings of an address that the resolver of some systems accepts, and characters that UTS #46 maps to others. None
@@ -54,7 +53,8 @@ func TestNormaliseHostnameEdges(t *testing.T) {
 
 // Characters that UTS #46 maps to many others must not get a name past the length check that bounds the time of the
 // conversion: U+FDFA alone becomes 18 characters, so 63 of them are a label of 1134. The reference is the most
-// expensive kind of name that the check is meant to let through.
+// expensive kind of name that the check is meant to let through. The test counts conversions instead of measuring time:
+// without the check the name takes about five times as long, which a busy machine or the race detector can imitate.
 func TestNormaliseHostnameBoundsExpandedLength(t *testing.T) {
 	name := func(char func(i int) rune) string {
 		var b strings.Builder
@@ -76,33 +76,20 @@ func TestNormaliseHostnameBoundsExpandedLength(t *testing.T) {
 	if a, b := len([]rune(ordinary)), len([]rune(expanding)); a != b {
 		t.Fatalf("%d and %d characters", a, b)
 	}
-	batch := func(s string, n int) time.Duration {
-		start := time.Now()
-		for range n {
-			if _, err := NormaliseHostname(s); err == nil {
-				t.Fatal("accepted")
-			}
+	conversions := func(s string) (n int) {
+		_, err := normaliseHostname(s, func(s string) (string, error) {
+			n++
+			return lookupProfile.ToASCII(s)
+		})
+		if err == nil {
+			t.Fatal("accepted")
 		}
-		return time.Since(start)
+		return n
 	}
-	// The clock of Windows can stand still for 16 ms, so a batch takes several times as long.
-	n := 40
-	for batch(ordinary, n) < 80*time.Millisecond {
-		n *= 2
+	if n := conversions(ordinary); n != 1 {
+		t.Errorf("the reference was converted %d times, so the comparison shows nothing", n)
 	}
-	// The fastest batch, because other programs run too.
-	fastest := func(s string) time.Duration {
-		best := time.Hour
-		for range 10 {
-			best = min(best, batch(s, n))
-		}
-		return best / time.Duration(n)
-	}
-	reference, got := fastest(ordinary), fastest(expanding)
-	t.Logf("ordinary %s, expanding %s", reference, got)
-	// Two to three times as long is usual, because the mapping itself has more to do. This is about something that grows out of
-	// proportion; TestLongNamesAreNotEncoded checks, without a clock, that the length check comes before the encoding.
-	if got > 10*reference {
-		t.Errorf("a name of the same length takes %s instead of %s", got, reference)
+	if n := conversions(expanding); n != 0 {
+		t.Errorf("a name that is too long after the mapping was converted %d times", n)
 	}
 }

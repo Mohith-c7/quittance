@@ -134,6 +134,8 @@ func (g *Guard) HTTPClient(target netip.AddrPort, serverName string, limits Limi
 func (g *Guard) ObserveTLS(ctx context.Context, target netip.AddrPort, serverName string, connect, handshake time.Duration) (tls.ConnectionState, error)
 func (g *Guard) VerifyChainAt(certs []*x509.Certificate, at time.Time) (root *x509.Certificate, ok bool)
 func NewVantageServerClient(server *url.URL, limits Limits) (*http.Client, error)    // exempt from the policy
+func ValidHostname(s string) bool                                                    // is in normal form
+func NormaliseHostname(s string) (string, error)                                     // finding-mapping.md, section 3
 ```
 
 `ObserveTLS` and `VerifyChainAt` are for `tls.certificate` (recipes.md, section 5). `ObserveTLS` dials like
