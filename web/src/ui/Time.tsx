@@ -8,12 +8,15 @@ interface TimeProps {
   dayOnly?: boolean;
 }
 
-/** A point in time from the server, in UTC. The tooltip has the full value. */
+/**
+ * A point in time from the server, in UTC. The tooltip has the full value. It breaks after the day where there is no room
+ * for it on one line; in a table that is the last resort, see Table.tsx. A day alone never breaks.
+ */
 export function Time({ value, seconds = false, dayOnly = false }: TimeProps) {
   const date = new Date(value);
   const day = formatDay(date, new Date());
   return (
-    <time dateTime={value} title={value} className="whitespace-nowrap">
+    <time dateTime={value} title={value} className={dayOnly ? "whitespace-nowrap" : undefined} data-long={!dayOnly && day.length > 6 ? "" : undefined}>
       {Number.isNaN(date.getTime()) ? value : dayOnly ? day : `${day}, ${formatClock(date, seconds)}`}
     </time>
   );

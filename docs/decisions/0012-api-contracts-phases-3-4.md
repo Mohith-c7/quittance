@@ -51,7 +51,7 @@ screen, which web tests use as fixtures (`body` is the answer, `request` the bod
     organisations are.
 11. **`quorum.available`** counts those that report and whose clock is within the bound. The interface compares it with `m`.
 12. **The name is chosen with the enrolment token**, by the operator and not by the machine. The interface writes the command to
-    run; the contract has none, because the configuration of `quittance vantage` is not fixed yet.
+    run; the contract has none. ADR 0010 and `.env.example` have the configuration of `quittance vantage`.
 13. **The built-in vantage point cannot be revoked** through the API.
 
 ### Runs

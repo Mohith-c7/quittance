@@ -37,6 +37,10 @@ const (
 	DNSResolversVar          = "QUITTANCE_DNS_RESOLVERS"
 	VantageControlAddrVar    = "QUITTANCE_VANTAGE_CONTROL_ADDR"
 	ConnectorAllowedCIDRsVar = "QUITTANCE_CONNECTOR_ALLOWED_CIDRS"
+
+	VantageServerURLVar      = "QUITTANCE_VANTAGE_SERVER_URL"
+	VantageStateFileVar      = "QUITTANCE_VANTAGE_STATE_FILE"
+	VantageEnrolmentTokenVar = "QUITTANCE_VANTAGE_ENROLMENT_TOKEN"
 )
 
 const (
@@ -91,6 +95,20 @@ type Server struct {
 	// MasterKey protects the private keys in the database.
 	MasterKey *secrets.MasterKey
 	Access
+	// Checks is for the vantage point inside the server.
+	Checks Checks
+}
+
+// Vantage is the configuration of `quittance vantage`.
+type Vantage struct {
+	Common
+	// ServerURL is where the server is reached: scheme, host and perhaps a port.
+	ServerURL *url.URL
+	// StateFile keeps the private key and the credential.
+	StateFile string
+	// EnrolmentToken is needed once, as long as there is no state file. It is empty if it is not set.
+	EnrolmentToken Secret
+	Checks         Checks
 }
 
 // Host is the configuration of the commands that an operator runs on the host, against the database of the server.
@@ -127,10 +145,43 @@ func LoadServer(getenv Getenv) (Server, error) {
 	dbURL, dbErr := databaseURL(getenv, DatabaseURLVar)
 	masterKey, keyErr := loadMasterKey(getenv)
 	access, accessErr := LoadAccess(getenv)
-	if err := errors.Join(commonErr, addrErr, dbErr, keyErr, accessErr); err != nil {
+	checks, checksErr := LoadChecks(getenv)
+	if err := errors.Join(commonErr, addrErr, dbErr, keyErr, accessErr, checksErr); err != nil {
 		return Server{}, err
 	}
-	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL, MasterKey: masterKey, Access: access}, nil
+	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL, MasterKey: masterKey, Access: access, Checks: checks}, nil
+}
+
+// LoadVantage reads the configuration of a remote vantage point. The error lists every problem, not just the first.
+func LoadVantage(getenv Getenv) (Vantage, error) {
+	common, commonErr := LoadCommon(getenv)
+	server, serverErr := vantageServerURL(getenv)
+	checks, checksErr := LoadChecks(getenv)
+	var stateErr error
+	stateFile := getenv(VantageStateFileVar)
+	if stateFile == "" {
+		stateErr = fmt.Errorf("%s is required: the file in which the vantage point keeps its key", VantageStateFileVar)
+	}
+	if err := errors.Join(commonErr, serverErr, stateErr, checksErr); err != nil {
+		return Vantage{}, err
+	}
+	return Vantage{
+		Common: common, ServerURL: server, StateFile: stateFile, EnrolmentToken: Secret(getenv(VantageEnrolmentTokenVar)), Checks: checks,
+	}, nil
+}
+
+// vantageServerURL does not repeat the value: somebody may have put a password into it.
+func vantageServerURL(getenv Getenv) (*url.URL, error) {
+	v := getenv(VantageServerURLVar)
+	if v == "" {
+		return nil, fmt.Errorf("%s is required, for example https://quittance.example.com", VantageServerURLVar)
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
+		strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("%s must be the address of the server and nothing else, such as https://quittance.example.com (value not shown)", VantageServerURLVar)
+	}
+	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
 }
 
 // LoadHost reads the configuration of a command on the host.

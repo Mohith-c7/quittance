@@ -163,12 +163,12 @@ export function AuditPage() {
             onClick={() => {
               select(e);
             }}
-            className="min-h-6 text-left font-medium hover:underline max-md:-my-2 max-md:min-h-11"
+            className="min-h-6 text-left font-medium hover:underline max-md:-my-2 max-md:min-h-11 lg:mr-1"
           >
             {actionLabels[e.action]}
           </button>
           {" "}
-          <span className="text-small text-ink-2 lg:ml-1">{summary(e)}</span>
+          <span className="text-small text-ink-2">{summary(e)}</span>
         </>
       ),
     },

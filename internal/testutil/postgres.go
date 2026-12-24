@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -50,6 +51,9 @@ func Main(m *testing.M) {
 	if err := shared.stop(); err != nil {
 		fmt.Fprintln(os.Stderr, "testutil:", err)
 		code = max(code, 1)
+	}
+	if code != 0 {
+		shared.explain(os.Stderr)
 	}
 	os.Exit(code)
 }
@@ -146,6 +150,7 @@ type server struct {
 	err     error
 
 	embedded *localpg.Server // nil when an external server is used.
+	log      bytes.Buffer    // Of the embedded server, once it has stopped.
 	adminURL string
 	roles    localpg.Roles
 	template string
@@ -180,6 +185,7 @@ func (s *server) setUp() error {
 		if s.embedded, err = localpg.Start(ctx, localpg.Options{
 			Dir:      dir,
 			Password: rand.Text(),
+			Log:      &s.log,
 			// The data is thrown away, so durability only costs time.
 			Parameters: map[string]string{"fsync": "off", "synchronous_commit": "off", "full_page_writes": "off"},
 		}); err != nil {
@@ -222,6 +228,16 @@ func (s *server) stop() error {
 		}
 		return nil
 	})
+}
+
+// explain writes what the server said about itself, such as why one of its processes ended. Without it nobody could tell why
+// a server went away in the middle of the tests. The errors of statements are left out: tests cause many on purpose.
+func (s *server) explain(w io.Writer) {
+	for line := range strings.Lines(s.log.String()) {
+		if strings.Contains(line, " LOG: ") || strings.Contains(line, " WARNING: ") || strings.Contains(line, " FATAL: ") || strings.Contains(line, " PANIC: ") {
+			fmt.Fprint(w, "PostgreSQL: ", line)
+		}
+	}
 }
 
 func adminURLFor(database string) (string, error) {

@@ -26,6 +26,7 @@ import (
 	"github.com/Mohith-c7/quittance/internal/ledger"
 	"github.com/Mohith-c7/quittance/internal/secrets"
 	"github.com/Mohith-c7/quittance/internal/testutil"
+	"github.com/Mohith-c7/quittance/internal/testutil/fakevantage"
 )
 
 const (
@@ -36,9 +37,12 @@ const (
 
 // app is the complete API with a clock that the test controls and cheap password hashes.
 type app struct {
-	t      *testing.T
-	db     *testutil.DB
-	clk    *clock.Fake
+	t   *testing.T
+	db  *testutil.DB
+	clk *clock.Fake
+	// fake makes vantage points that work for this server.
+	fake   *fakevantage.Installation
+	work   work
 	doc    *openapi3.T
 	routes *auth.Routes
 	url    string
@@ -73,10 +77,16 @@ func newAppIn(t *testing.T, environment config.Environment) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ledgers := ledger.New(a.clk, master, logger)
+	if a.work, err = newWork(a.db.Store, a.clk, ledgers, master, logger); err != nil {
+		t.Fatal(err)
+	}
+	a.fake = &fakevantage.Installation{T: t, DB: a.db, Clock: a.clk, Ledger: ledgers, Checks: a.work.checks, Logs: &fakevantage.Buffer{}}
 	a.routes = newRoutes(services{
 		store: a.db.Store, clock: a.clk, logger: logger, cfg: cfg,
 		hasher:     auth.NewHasher(auth.HashParams{MemoryKiB: 64, Iterations: 1, Parallelism: 1}),
-		ledger:     ledger.New(a.clk, master, logger),
+		ledger:     ledgers,
+		work:       a.work,
 		setupToken: setupToken,
 		ready: []httpx.ReadinessCheck{
 			{Name: "database", Check: a.db.Store.Ping},

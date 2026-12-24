@@ -91,7 +91,7 @@ export const caseStates: Record<CaseState, Mark> = {
 export function CaseStateMark({ state }: { state: CaseState }) {
   const { label, Icon, color } = caseStates[state];
   return (
-    <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
+    <span data-state={state} className="inline-flex items-center gap-1.5 font-medium">
       <Icon className={`size-4 ${color}`} />
       {label}
     </span>

@@ -3,6 +3,8 @@ import { expect, test as base, type Locator, type Page } from "@playwright/test"
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
+import { expectFits, expectFitsInWideFont, lines, setWideFont } from "../e2e/fit";
+
 /*
  * The components in a real browser: what jsdom cannot tell, such as where the focus goes when the browser closes a
  * dialog, and what a style sheet does. The unit tests in src/ui cover the rest.
@@ -117,6 +119,54 @@ test("text of twice the size fits", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     expect(await overflow(page), `sideways scroll at ${String(width)} px`).toBeLessThanOrEqual(0);
   }
+  await expectFits(page, "the gallery at 200 %", [768, 1024, 1440]);
+  await setWideFont(page, true);
+  await expectFits(page, "the gallery in a wide font at 200 %", [768, 1024, 1440]);
+});
+
+test("everything fits in the wide fonts of other systems", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Component gallery" })).toBeVisible();
+  await expectFitsInWideFont(page, "the gallery");
+  // What lies over the page has less room.
+  await button(page, "Environment file readable").click();
+  await expectFitsInWideFont(page, "the panel");
+  await button(page, "Close panel").click();
+  for (const name of ["Open a form", "Open a confirmation", "Open a secret"]) {
+    await button(page, name).click();
+    await expectFitsInWideFont(page, name);
+    if (name === "Open a secret") break;
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+test("words stay whole at 768 px, and a digest of two lines clear of its neighbours on a phone, in a wide font", async ({ page }) => {
+  await page.goto("/");
+  await setWideFont(page, true);
+  await page.setViewportSize({ width: 768, height: 900 });
+  expect(await lines(page.getByRole("heading", { name: /^Reproduction/ }).first()), "the title and its entry").toEqual([2]);
+  const unreachable = page.getByRole("cell", { name: "Could not tell: Unreachable" });
+  await expect(unreachable).toHaveCount(3);
+  expect(await lines(unreachable), "a reason").toEqual([1, 1, 1]);
+  expect(await lines(page.getByRole("table", { name: "Case states" }).locator("[data-state]")), "states").toEqual(Array(9).fill(1));
+
+  await page.setViewportSize({ width: 320, height: 900 });
+  const digest = page.getByRole("button", { name: /Copy ledger key/ });
+  expect(await lines(digest)).toEqual([2]);
+  const [value, box, next] = await Promise.all([
+    digest.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element.firstChild ?? element);
+      const lefts = [...range.getClientRects()].map(({ left }) => Math.round(left));
+      return { bottom: range.getBoundingClientRect().bottom, lefts };
+    }),
+    digest.boundingBox(),
+    page.locator("dd", { hasText: /\d\d:\d\d:\d\d/ }).evaluate((element) => element.getBoundingClientRect().top),
+  ]);
+  expect(new Set(value.lefts).size, "where the lines begin").toBe(1);
+  expect(value.bottom, "the end of the digest and the beginning of the next value").toBeLessThanOrEqual(next);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 
 test("the theme is set before anything else runs, and follows the system or the choice", async ({ page, context }) => {
@@ -277,6 +327,90 @@ test("a menu works with the keyboard, closes at a click outside, and gives the f
   await expect(page.getByRole("dialog", { name: "Add a team" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
+});
+
+test("a press right after the one that opens a menu reaches the item, however slow the page is", async ({ page, context }) => {
+  await page.goto("/");
+  const opener = button(page, "Actions");
+  await opener.focus();
+  // Which buttons are pressed. An item does nothing here, because opening its dialog each time takes minutes; the test
+  // before this one shows that it does.
+  await page.evaluate(() => {
+    const pressed: string[] = [];
+    Object.assign(window, { pressed });
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (!(event.target instanceof Element)) return;
+        pressed.push(event.target.textContent);
+        if (event.target.matches("[role=menuitem]")) event.stopPropagation();
+      },
+      { capture: true },
+    );
+  });
+  const takePressed = () => page.evaluate(() => (window as unknown as { pressed: string[] }).pressed.splice(0));
+
+  const devtools = await context.newCDPSession(page);
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const press = (key: string, windowsVirtualKeyCode: number, text?: string) => [
+    devtools.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode, ...(text !== undefined && { text }) }),
+    devtools.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode }),
+  ];
+  const enter = () => press("Enter", 13, "\r");
+  for (const { name, times, open, pressed } of [
+    { name: "Enter", times: 50, open: enter, pressed: ["Actions", "Change role…"] },
+    { name: "ArrowDown", times: 20, open: () => press("ArrowDown", 40), pressed: ["Change role…"] },
+    { name: "ArrowUp", times: 20, open: () => press("ArrowUp", 38), pressed: ["Disable…"] },
+  ]) {
+    for (let i = 0; i < times; i++) {
+      // Both are on their way before the page has answered to the first.
+      await Promise.all([...open(), ...enter()]);
+      await Promise.all(press("Escape", 27));
+    }
+    expect(await takePressed(), `${name} and Enter`).toEqual(Array.from({ length: times }, () => pressed).flat());
+    await expect(opener).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+});
+
+test("the key that opens a menu chooses nothing while it is held down, and a second click closes the menu", async ({ page }) => {
+  await page.goto("/");
+  const opener = button(page, "Actions");
+  const first = page.getByRole("menuitem", { name: "Change role…" });
+  await opener.focus();
+  // Playwright repeats a key that is pressed again without having been released, as a keyboard does.
+  for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
+  await expect(first).toBeFocused();
+  await page.keyboard.up("Enter");
+  await expect(first).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await opener.click();
+  await expect(first).toBeFocused();
+  await opener.click();
+  await expect(first).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the key that chooses an item does not open the menu again while it is held down", async ({ page }) => {
+  await page.goto("/");
+  const opener = button(page, "Theme");
+  const theme = page.locator("html");
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  // Playwright repeats a key that is pressed again without having been released, as a keyboard does.
+  for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
+  await expect(theme).toHaveAttribute("data-theme", "dark");
+  await expect(opener).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  // Pressed anew, it does.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio", { checked: true })).toBeFocused();
 });
 
 test("the filters open, apply at once and close with Escape", async ({ page }) => {

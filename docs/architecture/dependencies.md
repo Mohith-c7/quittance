@@ -19,15 +19,10 @@ As listed by `go version -m` for a binary built without tags.
 | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Password hashing (`argon2`) |
 | `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Needed by puddle |
 | `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto (CPU features), miekg/dns and x/net |
-| `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Needed by pgx and by `golang.org/x/net/idna` |
-
-Used by the check recipes; linked as soon as a subcommand runs them:
-
-| Module | Version | Licence | Used for |
-|---|---|---|---|
+| `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Needed by pgx, and by x/net for names in other scripts |
 | `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
 | `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
-| `golang.org/x/net` | v0.65.0 | BSD-3-Clause | Packages `idna` (host names to A-labels, in `internal/recipes/netguard`) and `publicsuffix` (Public Suffix List, in `internal/recipes`); also needed by miekg/dns on Linux |
+| `golang.org/x/net` | v0.65.0 | BSD-3-Clause | Public Suffix List (package `publicsuffix`) in `internal/recipes` and `internal/assets`; names in other scripts (package `idna`) in netguard; also needed by miekg/dns on Linux |
 
 ## Tests and the `dev` build only
 

@@ -77,12 +77,13 @@ interface DigestProps {
 export function Digest({ label, value }: DigestProps) {
   const { result, copy } = useCopy(value);
   return (
+    // On a phone the button reaches 12 px over the lines around it, however many lines it has itself.
     <span className="inline-flex flex-wrap items-center">
       <button
         type="button"
         title={value}
         onClick={copy}
-        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex min-h-11 items-center text-left gap-1.5 rounded-control px-1.5 text-ink-2 hover:bg-sunken hover:text-ink md:min-h-6"
+        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex items-center gap-1.5 rounded-control px-1.5 text-left text-ink-2 max-md:py-3.25 hover:bg-sunken hover:text-ink md:min-h-6"
       >
         {shorten(value)}
         {result === "copied" ? <span className="font-sans">Copied</span> : <CopyIcon className="size-3.5" />}

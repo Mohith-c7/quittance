@@ -42,6 +42,10 @@ func (s *Service) protect(access Access, h http.Handler) http.Handler {
 			h.ServeHTTP(w, r)
 			return
 		}
+		if access.kind == accessVantage {
+			s.protectForVantage(w, r, h)
+			return
+		}
 
 		cookies := r.CookiesNamed(s.cookieName())
 		authorization := r.Header.Values("Authorization")
@@ -61,7 +65,7 @@ func (s *Service) protect(access Access, h http.Handler) http.Handler {
 			err = errUnauthenticated
 		}
 		if errors.Is(err, errUnauthenticated) {
-			writeUnauthorized(w, r, CodeUnauthenticated, "Valid credentials are required.")
+			WriteUnauthenticated(w, r)
 			return
 		}
 		if err != nil {
@@ -77,6 +81,36 @@ func (s *Service) protect(access Access, h http.Handler) http.Handler {
 		}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})
+}
+
+// protectForVantage ignores cookies: they say nothing about a vantage point.
+func (s *Service) protectForVantage(w http.ResponseWriter, r *http.Request, h http.Handler) {
+	var id uuid.UUID
+	err := errUnauthenticated
+	if authorization := r.Header.Values("Authorization"); len(authorization) == 1 {
+		if scheme, credential, _ := strings.Cut(authorization[0], " "); strings.EqualFold(scheme, "Bearer") && credential != "" {
+			var known bool
+			if id, known, err = s.vantageOf(r.Context(), credential); err == nil && !known {
+				err = errUnauthenticated
+			}
+		}
+	}
+	switch {
+	case errors.Is(err, errUnauthenticated):
+		WriteUnauthenticated(w, r)
+	case err != nil:
+		httpx.ServerError(w, r, s.logger, err)
+	default:
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), vantageKey{}, id)))
+	}
+}
+
+type vantageKey struct{}
+
+// VantageFrom returns the vantage point that sent a request to a VantagePoint route.
+func VantageFrom(ctx context.Context) uuid.UUID {
+	id, _ := ctx.Value(vantageKey{}).(uuid.UUID)
+	return id
 }
 
 // refuseForgery rejects a state-changing request that another site may have made the browser send. A
@@ -130,6 +164,11 @@ func refusePrincipal(w http.ResponseWriter, r *http.Request, access Access, p Pr
 		return forbid(CodeSessionRequired, "This needs a signed-in person; an API key cannot do it.")
 	}
 	return forbid(CodeForbidden, "You do not have the permission "+string(access.permission)+" in this organisation.")
+}
+
+// WriteUnauthenticated writes the response to a request without valid credentials.
+func WriteUnauthenticated(w http.ResponseWriter, r *http.Request) {
+	writeUnauthorized(w, r, CodeUnauthenticated, "Valid credentials are required.")
 }
 
 func writeUnauthorized(w http.ResponseWriter, r *http.Request, code, detail string) {

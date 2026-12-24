@@ -23,15 +23,16 @@ import (
 
 var ownDomains = []string{"example.com", "shop.example.com", "xn--bcher-kva.example"}
 
+// newMapper returns the mapper of a server that does not offer tls.certificate, the only recipe that may be missing.
 func newMapper(t testing.TB) *Mapper {
 	t.Helper()
-	return mapperWith(t, recipes.All()...)
+	return mapperWith(t, slices.DeleteFunc(recipes.All(), func(r recipes.Recipe) bool { return r.ID() == "tls.certificate" })...)
 }
 
-// newFullMapper returns the mapper as it will be when tls.certificate is offered.
+// newFullMapper returns the mapper of this version.
 func newFullMapper(t testing.TB) *Mapper {
 	t.Helper()
-	return mapperWith(t, append(recipes.All(), recipes.TLSCertificateForTest())...)
+	return mapperWith(t, recipes.All()...)
 }
 
 func mapperWith(t testing.TB, offered ...recipes.Recipe) *Mapper {

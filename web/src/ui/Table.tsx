@@ -50,13 +50,14 @@ const selectedBar =
 
 const fromStyle = { lg: "md:max-lg:hidden", xl: "md:max-xl:hidden" };
 
-// Most email addresses fit on one line where there is room for it. In px, so that larger text does not need more.
+// Most email addresses fit on one line where there is room for it, also in a wide font. Limited in px, so that larger
+// text does not need more.
 const widthStyle = (wide: Column<unknown>["wide"]) => {
   switch (wide) {
     case true:
-      return "wrap-anywhere md:min-w-[128px] xl:min-w-[208px]";
+      return "wrap-anywhere md:min-w-[128px] xl:min-w-[160px]";
     case "email":
-      return "wrap-anywhere md:min-w-[128px] lg:min-w-[184px] xl:min-w-[208px]";
+      return "wrap-anywhere md:min-w-[128px] lg:min-w-[min(24.5ch,208px)] xl:min-w-[208px]";
     case "code":
       return "wrap-anywhere md:min-w-[112px]";
     case "address":
@@ -65,6 +66,14 @@ const widthStyle = (wide: Column<unknown>["wide"]) => {
       return "max-md:wrap-anywhere";
   }
 };
+
+/**
+ * What stays on one line for as long as the table fits: a column with a width of its own gets it before the others get
+ * more than they need, and gives way only after them. The widths are in `ch`, so they follow the font of the system:
+ * "24 Dec, 05:31" takes at most 12.25, with a year 16.75, and the longest label of a state 15 beside its icon.
+ */
+const oneLineStyle =
+  "md:has-[time]:w-[calc(12.25ch+16px)] md:has-[time[data-long]]:w-[calc(16.75ch+16px)] md:has-[[data-state]]:w-[calc(15ch+1.5rem+16px)]";
 
 const recordStyle = {
   title: "max-md:block max-md:flex-1 max-md:basis-[60%]",
@@ -86,11 +95,12 @@ export function Table<T>(props: TableProps<T>) {
   const hidden = ({ inPanel, from }: Column<T>) =>
     `${from === undefined ? "" : fromStyle[from]} ${inPanel === true && besidePanel ? "2xl:hidden" : ""}`;
   return (
-    // The tint of a row begins a little before its text, which stays in line with the heading of the page.
+    // The tint of a row begins a little before its text, which stays in line with the heading of the page. The space
+    // between the columns is in px: larger text needs the room for itself.
     <table
       role="table"
       aria-label={label}
-      className="border-collapse text-left max-md:block md:-ml-2 md:w-[calc(100%+0.5rem)]"
+      className="border-collapse text-left max-md:block md:-ml-[8px] md:w-[calc(100%+8px)]"
     >
       <thead role="rowgroup" className="max-md:sr-only">
         <tr role="row">
@@ -99,7 +109,7 @@ export function Table<T>(props: TableProps<T>) {
               key={column.header}
               role="columnheader"
               scope="col"
-              className={`sticky top-bar z-5 h-8 border-b border-line bg-surface px-2 text-small font-medium text-ink-2 lg:whitespace-nowrap ${hidden(column)}`}
+              className={`sticky top-bar z-5 h-8 border-b border-line bg-surface px-[8px] text-small font-medium text-ink-2 lg:whitespace-nowrap ${hidden(column)}`}
             >
               <span className={column.headerHidden === true ? "sr-only" : ""}>{column.header}</span>
             </th>
@@ -120,7 +130,7 @@ export function Table<T>(props: TableProps<T>) {
               {columns.map((column, index) => (
                 <td
                   key={column.header}
-                  className={`h-row px-2 max-md:not-first:hidden max-md:h-auto max-md:w-full max-md:px-0 ${hidden(column)}`}
+                  className={`h-row px-[8px] max-md:not-first:hidden max-md:h-auto max-md:w-full max-md:px-0 ${hidden(column)}`}
                 >
                   <Skeleton index={row + index} />
                 </td>
@@ -151,7 +161,7 @@ export function Table<T>(props: TableProps<T>) {
                 <td
                   key={column.header}
                   role="cell"
-                  className={`h-row px-2 py-0.5 align-middle max-md:h-auto max-md:min-w-0 max-md:p-0 md:max-lg:h-12.5 ${recordStyle[column.record ?? "row"]} ${selected ? selectedBar : ""} ${hidden(column)}`}
+                  className={`h-row px-[8px] py-0.5 align-middle max-md:h-auto max-md:min-w-0 max-md:p-0 md:max-lg:h-12.5 ${oneLineStyle} ${recordStyle[column.record ?? "row"]} ${selected ? selectedBar : ""} ${hidden(column)}`}
                 >
                   {(column.record === undefined || column.record === "labelled") && (
                     <span aria-hidden="true" className={`text-ink-2 md:hidden ${column.record === undefined ? "text-small" : ""}`}>

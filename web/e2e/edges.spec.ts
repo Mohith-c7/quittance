@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { setWideFont } from "./fit";
 import { inspect, watch } from "./inspect";
 import * as sample from "./sample";
 
@@ -398,14 +399,20 @@ test("addresses in the audit log stand on one line where there is room, and brea
   await start(page);
   await open(page, baseURL, routes[4]);
   const address = "tbody td:nth-child(5) > div";
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const wide = await linesOf(page, address);
-  expect(wide.some(({ text }) => text === "2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe(true);
-  expect(wide.filter(({ lines }) => lines !== 1)).toEqual([]);
-  await page.setViewportSize({ width: 1200, height: 900 });
-  expect((await linesOf(page, address)).filter(({ broken }) => broken)).toEqual([]);
-  // The email of the longest name of the samples does not fit on one line anywhere.
-  await page.setViewportSize({ width: 1024, height: 900 });
-  const emails = [...(await linesOf(page, "tbody td:nth-child(2) > div")), ...(await linesOf(page, "tbody td:nth-child(4) > div"))];
-  expect(emails.filter(({ text, lines }) => text.length <= 25 && lines !== 1)).toEqual([]);
+  for (const wide of [false, true]) {
+    await setWideFont(page, wide);
+    const font = wide ? "a wide font" : "the font of the system";
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const network = await linesOf(page, address);
+    expect(network.some(({ text }) => text === "2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe(true);
+    expect(network.filter(({ lines }) => lines !== 1), `network addresses at 1440 px in ${font}`).toEqual([]);
+    await page.setViewportSize({ width: 1200, height: 900 });
+    expect((await linesOf(page, address)).filter(({ broken }) => broken), `network addresses at 1200 px in ${font}`).toEqual([]);
+    // The email of the longest name of the samples does not fit on one line anywhere.
+    for (const width of [1024, 1200, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const emails = [...(await linesOf(page, "tbody td:nth-child(2) > div")), ...(await linesOf(page, "tbody td:nth-child(4) > div"))];
+      expect(emails.filter(({ text, lines }) => text.length <= 25 && lines !== 1), `emails at ${String(width)} px in ${font}`).toEqual([]);
+    }
+  }
 });

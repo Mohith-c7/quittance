@@ -25,6 +25,15 @@ type probeResult struct {
 	connectTimedOut bool
 }
 
+// addressReasons returns the reasons that every recipe with checkAddresses can give: those of section 1.1, and those of
+// connections that were not made.
+func addressReasons() []Reason {
+	return []Reason{
+		ReasonNonPublicAddress, ReasonNameNotFound, ReasonNoAddress, ReasonResolverFailure, ReasonTooManyAddresses,
+		ReasonConnectionRefused, ReasonFiltered, ReasonHostUnreachable, ReasonAddressFamilyUnavailable,
+	}
+}
+
 // checkAddresses performs the steps that sections 1.1 and 1.2 share: it resolves the target, probes every
 // allowed address, controls the path where a connection timed out, and combines the results.
 func (e *Env) checkAddresses(ctx context.Context, res *Result, target string, port int, controlPorts []int,

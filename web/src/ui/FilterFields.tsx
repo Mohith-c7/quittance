@@ -54,7 +54,7 @@ export function Day({ label, value, onChange }: DayProps) {
   if (draft.applied !== value) setDraft({ typed: value, applied: value, left: true });
   const wrong = draft.left && draft.typed !== "" && !isDay(draft.typed);
   return (
-    <div className="max-md:min-w-0 max-md:flex-1">
+    <div className="max-md:min-w-0 max-md:flex-auto">
       <div className="flex items-center gap-2">
         <label htmlFor={id} className="text-ink-2">
           {label}
@@ -81,12 +81,12 @@ export function Day({ label, value, onChange }: DayProps) {
           onKeyDown={(event) => {
             if (event.key === "Enter") setDraft((before) => ({ ...before, left: true }));
           }}
-          className={`${control} w-29 px-2 placeholder:text-ink-3 placeholder:opacity-100 max-md:w-full max-md:min-w-0`}
+          className={`${control} w-29 px-2 placeholder:text-ink-3 placeholder:opacity-100 max-md:w-0 max-md:min-w-0 max-md:flex-1 max-md:px-1.5`}
         />
       </div>
       {wrong && (
-        <div className="max-w-41 max-md:max-w-none">
-          <FieldError field={id}>Write a day that exists, such as 2026-12-24.</FieldError>
+        <div className="max-w-41 max-md:w-0 max-md:max-w-none max-md:min-w-full">
+          <FieldError field={id}>Write a day that exists, such as <span className="whitespace-nowrap">2026-12-24</span>.</FieldError>
         </div>
       )}
     </div>

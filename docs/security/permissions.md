@@ -26,6 +26,12 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `ledger.rotate_key` | Replace the ledger key | yes | - | - | - | - | yes |
 | `policy.read` | Read the policy of the organisation | yes | yes | yes | yes | - | - |
 | `policy.manage` | Change the policy of the organisation | yes | - | - | - | - | yes |
+| `domain.read` | Read domains, their proofs and their host names | yes | yes | yes | yes | - | - |
+| `domain.manage` | Add domains, check their proofs now, add and remove host names | yes | yes | yes | - | - | - |
+| `domain.remove` | Remove a domain with its host names | yes | - | - | - | - | yes |
+| `run.read` | Read runs and the signed observations in them | yes | yes | yes | yes | - | - |
+| `vantage.read` | See the vantage points of the installation and what they did for the organisation | yes | yes | yes | yes | - | - |
+| `vantage.manage` | Create enrolment tokens and revoke vantage points | - | - | - | - | yes | yes |
 | `action.approve` | Approve a proposed action (phase 6) | yes | yes | - | - | - | yes |
 | `case.accept_risk` | Accept the risk of a case (phase 5) | yes | yes | - | - | - | yes |
 | `case.attest_closure` | Attest the closure of a case (phase 5) | yes | yes | - | - | - | yes |
@@ -61,3 +67,21 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `GET /api/v1/ledger/checkpoints/{checkpointId}` | `ledger.read` |
 | `GET /api/v1/policy` | `policy.read` |
 | `PUT /api/v1/policy` | `policy.manage` |
+| `GET /api/v1/domains` | `domain.read` |
+| `POST /api/v1/domains` | `domain.manage` |
+| `GET /api/v1/domains/{domainId}` | `domain.read` |
+| `DELETE /api/v1/domains/{domainId}` | `domain.remove` |
+| `POST /api/v1/domains/{domainId}/checks` | `domain.manage` |
+| `GET /api/v1/domains/{domainId}/hostnames` | `domain.read` |
+| `POST /api/v1/domains/{domainId}/hostnames` | `domain.manage` |
+| `DELETE /api/v1/domains/{domainId}/hostnames/{hostnameId}` | `domain.manage` |
+| `GET /api/v1/runs/{runId}` | `run.read` |
+| `GET /api/v1/observations/{observationId}/envelope` | `run.read` |
+| `GET /api/v1/vantages` | `vantage.read` |
+| `POST /api/v1/vantage-enrolment-tokens` | `vantage.manage` |
+| `DELETE /api/v1/vantages/{vantageId}` | `vantage.manage` |
+| `POST /vantage/v1/enrolment-challenges` | public |
+| `POST /vantage/v1/enrolments` | public |
+| `POST /vantage/v1/leases` | credential of a vantage point |
+| `POST /vantage/v1/lease-returns` | credential of a vantage point |
+| `POST /vantage/v1/observations` | credential of a vantage point |

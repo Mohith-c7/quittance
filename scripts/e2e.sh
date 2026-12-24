@@ -84,6 +84,8 @@ fi
 binary="${work}/quittance$(go env GOEXE)"
 export QUITTANCE_LISTEN_ADDR="127.0.0.1:0"
 export QUITTANCE_LOG_LEVEL="info"
+# For the vantage point inside the server. It asks them only if the journey checks a domain.
+export QUITTANCE_DNS_RESOLVERS="${QUITTANCE_DNS_RESOLVERS:-1.1.1.1,8.8.8.8}"
 unset QUITTANCE_SETUP_TOKEN QUITTANCE_TRUSTED_PROXIES QUITTANCE_MASTER_KEY QUITTANCE_MASTER_KEY_FILE
 
 if [ -n "${QUITTANCE_E2E_ADMIN_DATABASE_URL:-}" ]; then

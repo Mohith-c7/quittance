@@ -30,6 +30,7 @@ type command struct {
 func commands() []command {
 	return append([]command{
 		{"server", "run the HTTP server", serverCommand},
+		{"vantage", "run a vantage point that takes its work from a server elsewhere", vantageCommand},
 		{"migrate", "bring the database schema up to date", migrateCommand},
 		{"version", "print version and build information", versionCommand},
 	}, devCommands()...)

@@ -1,0 +1,50 @@
+# A remote vantage point: `quittance vantage` on another machine than the server. See "A second vantage point" in
+# docs/deployment/self-hosting.md. It needs outgoing connections only, and neither the database nor the master key.
+#
+# Copy the source to that machine and put the settings into deploy/.env.vantage (ignored by Git), readable only by you:
+#
+#   QUITTANCE_VANTAGE_SERVER_URL=https://quittance.example.com
+#   QUITTANCE_VANTAGE_ENROLMENT_TOKEN=qtv_...
+#   QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8
+#
+# Then, in the directory deploy:
+#
+#   docker compose --env-file .env.vantage --file compose.vantage.yaml up --detach --build
+
+name: quittance-vantage
+
+services:
+  vantage:
+    image: "${QUITTANCE_IMAGE:-quittance:local}"
+    # Built here, never fetched: no image of Quittance is published.
+    pull_policy: never
+    build:
+      context: ..
+      args:
+        VERSION: "${QUITTANCE_VERSION:-}"
+    command: [vantage]
+    environment:
+      QUITTANCE_LOG_LEVEL: "${QUITTANCE_LOG_LEVEL:-info}"
+      QUITTANCE_VANTAGE_SERVER_URL: "${QUITTANCE_VANTAGE_SERVER_URL:?set it to the address of the server, such as https://quittance.example.com}"
+      # Needed for the first start only. An operator makes it; it works once, within an hour.
+      QUITTANCE_VANTAGE_ENROLMENT_TOKEN: "${QUITTANCE_VANTAGE_ENROLMENT_TOKEN:-}"
+      QUITTANCE_VANTAGE_STATE_FILE: /var/lib/quittance/vantage.json
+      QUITTANCE_DNS_RESOLVERS: "${QUITTANCE_DNS_RESOLVERS:-1.1.1.1,8.8.8.8}"
+      QUITTANCE_VANTAGE_CONTROL_ADDR: "${QUITTANCE_VANTAGE_CONTROL_ADDR:-}"
+    volumes:
+      # The private key and the credential. Without them the vantage point has to enrol again under a new identity.
+      - state:/var/lib/quittance
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Time to give the leases of unfinished checks back.
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+volumes:
+  state:

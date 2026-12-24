@@ -62,6 +62,11 @@ type httpMatcher struct {
 func (httpPathExposedV1) ID() string   { return "http.path_exposed" }
 func (httpPathExposedV1) Version() int { return 1 }
 
+func (httpPathExposedV1) Reasons() []Reason {
+	return append(addressReasons(), ReasonContentMatched, ReasonMarkerAbsent, ReasonAccessDenied, ReasonNotFound, ReasonRedirect,
+		ReasonStatusMismatch, ReasonRateLimited, ReasonServerError, ReasonTLSError, ReasonProtocolError)
+}
+
 func (httpPathExposedV1) parse(data []byte) (httpPathExposedParams, error) {
 	var raw struct {
 		Scheme       string       `json:"scheme"`

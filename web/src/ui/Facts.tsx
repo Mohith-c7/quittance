@@ -23,11 +23,11 @@ export function Section({ title, note, actions, children }: SectionProps) {
 }
 
 /**
- * Labels and values in two columns. The first is as wide as its longest label, up to a limit. In a panel the limit is lower,
- * because a digest there needs the room to stay on one line.
+ * Labels and values in two columns. The first is as wide as its longest label, but leaves more than half to the values. In a
+ * panel the limit is lower, because a digest there needs the room to stay on one line.
  */
 export function Facts({ inPanel = false, children }: { inPanel?: boolean; children: ReactNode }) {
-  return <dl className={`grid ${inPanel ? "grid-cols-[fit-content(7.5rem)_minmax(0,1fr)]" : "grid-cols-[fit-content(13rem)_minmax(0,1fr)]"} max-md:grid-cols-[fit-content(8.5rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5`}>{children}</dl>;
+  return <dl className={`grid ${inPanel ? "grid-cols-[fit-content(min(7.5rem,45%))_minmax(0,1fr)]" : "grid-cols-[fit-content(min(13rem,45%))_minmax(0,1fr)]"} max-md:grid-cols-[fit-content(min(8.5rem,42%))_minmax(0,1fr)] gap-x-4 gap-y-1.5`}>{children}</dl>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {

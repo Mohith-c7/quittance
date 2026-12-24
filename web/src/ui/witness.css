@@ -26,6 +26,7 @@
     line-height: var(--text-small--line-height);
     font-weight: var(--font-weight-medium);
     color: var(--color-ink-2);
+    overflow-wrap: anywhere;
   }
   & .attempts th + th {
     border-left: 1px solid var(--color-line);
@@ -42,6 +43,8 @@
     font-size: var(--text-small);
     line-height: var(--text-small--line-height);
     font-weight: var(--font-weight-medium);
+    /* The columns share the width equally, so what is wider than one would lie over the next. */
+    overflow-wrap: anywhere;
 
     & > span {
       display: block;
@@ -81,13 +84,20 @@
     border-bottom: 1px solid var(--color-line);
     font-size: var(--text-small);
     line-height: 1rem;
+    overflow-wrap: anywhere;
   }
   & .cell {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 6px;
+    gap: 2px 6px;
     min-width: 0;
-    overflow-wrap: anywhere;
+
+    /* Below the icon where larger text would have only a few letters on a line beside it. */
+    & > span {
+      flex: 1 1 2.75rem;
+      min-width: 0;
+    }
   }
   & td[data-chosen] {
     background: var(--color-sunken);
@@ -128,12 +138,21 @@
     width: 118px;
   }
   .witness tbody td {
-    padding-inline: 5px;
+    padding-inline: 4px;
   }
   .witness .cell {
-    flex-direction: column;
-    gap: 2px;
     padding-block: 5px;
+
+    & > span {
+      flex-basis: 100%;
+    }
+  }
+}
+
+/* Seven runs side by side have room for "Unreachable" on one line only in the smaller size. */
+@media (width < 64rem) {
+  .witness tbody td {
+    font-size: var(--text-key);
   }
 }
 
@@ -157,7 +176,7 @@
   }
   .witness .run {
     min-height: 52px;
-    padding: 5px 2px;
+    padding: 5px 0;
     text-align: center;
     font-size: var(--text-key);
     line-height: 1rem;
