@@ -810,7 +810,9 @@ func TestAShorterIntervalBringsRechecksForward(t *testing.T) {
 		l.check(31*time.Minute, recipes.ReasonConnectionRefused)
 		l.again()
 	}
-	for _, wait := range []time.Duration{30 * 24 * time.Hour, 5 * time.Minute, 30 * time.Minute, 4 * time.Hour} {
+	// Hosts are checked only within 48 hours after the record of the domain was seen, so that comes first after a jump of 30 days.
+	l.check(30*24*time.Hour, recipes.ReasonResolverFailure)
+	for _, wait := range []time.Duration{0, 5 * time.Minute, 30 * time.Minute, 4 * time.Hour} {
 		l.check(wait, recipes.ReasonResolverFailure)
 	}
 	rechecks := func() string {

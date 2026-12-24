@@ -212,6 +212,11 @@ func TestAnUploadOfNewCasesDoesNotStopOtherOrganisations(t *testing.T) {
 	a, admin := newOrgApp(t)
 	admin.addDomain("example.com")
 	_, busy := admin.addKey("scanner", auth.Analyst)
+	var senders []string // Each has a limit of its own for actions on cases, which nobody reaches here.
+	for i := range 60 {  // More than wait for their turn at a time.
+		_, secret := admin.addKey(fmt.Sprintf("sender %d", i), auth.Analyst)
+		senders = append(senders, secret)
+	}
 	admin.switchTo(admin.addOrganization("second"))
 	_, other := admin.addKey("reader", auth.Viewer)
 	var file strings.Builder
@@ -237,7 +242,7 @@ func TestAnUploadOfNewCasesDoesNotStopOtherOrganisations(t *testing.T) {
 		}
 	}
 	var refused, sent atomic.Int64
-	for range 60 { // More than wait for their turn at a time.
+	for _, sender := range senders {
 		wg.Go(func() {
 			for {
 				select {
@@ -245,12 +250,18 @@ func TestAnUploadOfNewCasesDoesNotStopOtherOrganisations(t *testing.T) {
 					return
 				default:
 				}
-				// The limiter is no obstacle to actions on cases, of which each needs the lock, whether the case exists or not.
-				status, _ := auditRequest("POST", a.url+"/api/v1/cases/00000000-0000-0000-0000-000000000001/work", busy, "application/json", `{"version":1}`)
+				// An action needs the lock, whether the case exists or not.
+				status, _ := auditRequest("POST", a.url+"/api/v1/cases/00000000-0000-0000-0000-000000000001/work", sender, "application/json", `{"version":1}`)
 				if sent.Add(1); status == 503 {
 					refused.Add(1)
 				} else if status != 404 {
 					t.Errorf("an action = %d", status)
+				}
+				// An answer 503 comes at once. Without a pause a sender would reach its own limit, and wait for the lock no more.
+				select {
+				case <-done:
+					return
+				case <-time.After(500 * time.Millisecond):
 				}
 			}
 		})
