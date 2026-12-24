@@ -19,7 +19,8 @@ What the research established:
   discovery, inventory, risk scoring, dark-web and leak monitoring, brand takedown, ratings and even
   shadow-AI/MCP discovery are bundled by most vendors. (`commercial_competitor_landscape.md`)
 - **ShadowMap and CloudSEK overlap almost module for module and both stop at a finding or ticket.**
-  ShadowMap: outside-in only, read-only API, no remediation, no retest, no on-prem. CloudSEK's own AI
+  ShadowMap: outside-in only, read-only API, no remediation, no on-prem; it
+  does re-check on demand (corrected, see "Correction" below). CloudSEK's own AI
   Agents page says "No auto-remediation. No auto-closure."; its "validated attack path" claim publishes
   no method or accuracy metric; reviewers complain of alert volume, false positives (especially
   credential alerts) and missing remediation steps. (`shadowmap_product_teardown.md`,
@@ -160,3 +161,18 @@ SSO/SAML, and any claim of regulator acceptance of the record format.
 
 "Quittance" is a working name (an archaic term for a document certifying that an obligation has been
 discharged). No trademark or domain search has been done.
+
+## Correction (2026-12-24)
+
+This record first said that ShadowMap has no retest. That was wrong. Its public documentation
+(https://docs.shadowmap.com/modules/threats/alerts, read on 2026-12-24) describes a re-check on demand after a fix, for
+one alert, up to 100 alerts, or the open alerts of a CVE. An alert closes only on proof, a target that cannot be
+reached never counts as fixed, and an exposure that a later scan finds again reopens the alert.
+
+What that page does not state: more than one checking location, several consecutive clean checks, a minimum time over
+which the target has to stay clean, or a record that somebody else can verify. One clean result closes the alert.
+
+The decision stands, with a narrower claim. Retesting was never claimed as new (see "What is new"), and closing on
+proof is not a difference from ShadowMap either. The difference is how strong the proof is: agreement between vantage
+points, repeated over time, recorded as signed evidence that can be checked offline. Product texts must not say
+or imply that ShadowMap does not re-check.

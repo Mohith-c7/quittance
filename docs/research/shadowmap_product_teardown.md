@@ -1,5 +1,8 @@
 # ShadowMap (Security Brigade) — module-by-module product teardown, as of December 2026
 
+> **Correction, 2026-12-24:** ShadowMap does re-check an alert on demand after a fix and closes it only on proof. See
+> "Correction" in `docs/decisions/0001-product-idea.md`. Statements below that suggest otherwise are out of date.
+
 **Product identity check (read first).** Confirmed: "ShadowMap" is the external attack surface management (EASM) / digital risk protection / external exposure management platform built and operated by Security Brigade InfoSec Pvt Ltd (Mumbai). It is a large multi-module security product (9 modules in 4 families, plus 7 named "capabilities"). It is not a different product. — [shadowmap.com](https://shadowmap.com/), [platform](https://shadowmap.com/platform/)
 
 **Research caveats.**
