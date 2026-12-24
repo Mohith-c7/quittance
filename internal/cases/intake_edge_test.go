@@ -257,7 +257,7 @@ func TestPortBoundaries(t *testing.T) {
 		}
 	}
 	for _, port := range []int{1, 65535} {
-		u := read(t, line(map[string]any{"type": "tcp", "matched-at": fmt.Sprintf("www.example.com:%d", port)}))
+		u := read(t, line(map[string]any{"type": "tcp", "template-id": "mysql-detect", "matched-at": fmt.Sprintf("www.example.com:%d", port)}))
 		if m, err := mapper.Nuclei(u.Accepted[0].Finding); err != nil || !strings.HasPrefix(string(m.Params), fmt.Sprintf(`{"port":%d,`, port)) {
 			t.Errorf("port %d: %s, %v", port, m.Params, err)
 		}
@@ -291,13 +291,13 @@ func TestLongTitles(t *testing.T) {
 // No two different checks and no two different claims share a fingerprint, and a claim never has that of a check.
 func TestFingerprintsDoNotCollide(t *testing.T) {
 	t.Parallel()
-	mapper := newMapper(t)
+	mapper := newFullMapper(t)
 	org, other := evidencetest.ID("org"), evidencetest.ID("other")
 	seen := map[evidence.Digest]string{}
 	for _, id := range []evidence.ID{org, other} {
 		for _, host := range []string{"example.com", "www.example.com", "shop.example.com"} {
-			for _, kind := range []string{"tcp", "http", "ssl"} {
-				for _, template := range []string{"git-config", "phpinfo-files", "x"} {
+			for _, kind := range []string{"tcp", "http", "ssl", "dns"} {
+				for _, template := range []string{"git-config", "phpinfo-files", "mysql-detect", "expired-ssl", "detect-dangling-cname", "x"} {
 					for _, port := range []string{"80", "443", "8443"} {
 						f := nucleiFinding(t, kind, template, "https://"+host+":"+port+"/.git/config")
 						f.Title = kind // so that claims differ where the document says they may
@@ -342,7 +342,7 @@ func TestLimitHostnamesEdges(t *testing.T) {
 // One mapper and one list of domains serve all requests.
 func TestConcurrentIntake(t *testing.T) {
 	t.Parallel()
-	mapper, content := newMapper(t), line(nil)+"\n"+line(map[string]any{"type": "tcp", "matched-at": "b\u00fccher.example:22"})+"\nx"
+	mapper, content := newMapper(t), line(nil)+"\n"+line(map[string]any{"type": "tcp", "template-id": "telnet-detect", "matched-at": "b\u00fccher.example:22"})+"\nx"
 	want := read(t, content)
 	domains := slices.Clone(ownDomains)
 	var wg sync.WaitGroup

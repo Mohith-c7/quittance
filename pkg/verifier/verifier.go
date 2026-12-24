@@ -302,7 +302,7 @@ func (v *verification) checkEntries() error {
 	allowed := evidence.SelectEntries(predicates, v.pack.FromSeq, v.pack.ToSeq)
 	for _, e := range v.entries {
 		if !allowed[e.seq-1] {
-			return v.fail(e.seq, RuleEntryNotAllowed, "a case event before the range of the pack that no verification in the range needs")
+			return v.fail(e.seq, RuleEntryNotAllowed, "a case event before the range of the pack that nothing in the range needs")
 		}
 	}
 	return nil

@@ -25,7 +25,18 @@ var ownDomains = []string{"example.com", "shop.example.com", "xn--bcher-kva.exam
 
 func newMapper(t testing.TB) *Mapper {
 	t.Helper()
-	registry, err := recipes.NewRegistry(recipes.All()...)
+	return mapperWith(t, recipes.All()...)
+}
+
+// newFullMapper returns the mapper as it will be when tls.certificate is offered.
+func newFullMapper(t testing.TB) *Mapper {
+	t.Helper()
+	return mapperWith(t, append(recipes.All(), recipes.TLSCertificateForTest())...)
+}
+
+func mapperWith(t testing.TB, offered ...recipes.Recipe) *Mapper {
+	t.Helper()
+	registry, err := recipes.NewRegistry(offered...)
 	if err != nil {
 		t.Fatal(err)
 	}

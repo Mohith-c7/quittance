@@ -1,6 +1,7 @@
 package cases
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -35,7 +36,9 @@ func Open(m Mapping) (Effect, error) {
 
 // Attach returns the effect of a further finding on a case in the given state. A finding is a claim: it can ask for a
 // new look, but it never confirms an exposure and never reopens a verified closure. Only an observation does.
-func Attach(state evidence.State) (Effect, error) {
+// attestedFrom is the state in which the closure of a closed_attested case was attested; for other states it is not
+// looked at.
+func Attach(state, attestedFrom evidence.State) (Effect, error) {
 	if !slices.Contains(evidence.States(), state) {
 		return Effect{}, fmt.Errorf("cases: a finding cannot be added to a case in the unknown state %q", string(state))
 	}
@@ -45,7 +48,14 @@ func Attach(state evidence.State) (Effect, error) {
 		effect.Steps = append(effect.Steps, Step{evidence.CaseStateChanged, state, evidence.StateNew, ReasonNewFinding})
 		effect.Run = evidence.PurposeReproduce
 	case evidence.StateClosedAttested:
-		effect.Steps = append(effect.Steps, Step{Event: evidence.CaseRecurrence, From: state, To: evidence.StateUnverifiable})
+		// The case goes back to where it was attested. One that has a recipe is then checked again.
+		if attestedFrom == "" {
+			return Effect{}, errors.New("cases: the state in which the closure was attested is not given")
+		}
+		effect.Steps = append(effect.Steps, Step{Event: evidence.CaseRecurrence, From: state, To: attestedFrom})
+		if attestedFrom == evidence.StateNew {
+			effect.Run = evidence.PurposeReproduce
+		}
 	case evidence.StateClosedVerified:
 		effect.Run = evidence.PurposeRegression
 	}

@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/Mohith-c7/quittance/internal/evidence"
+	"github.com/Mohith-c7/quittance/internal/evidence/rules"
 )
 
 // Sources of findings. A finding from the generic API has the source "api:<name>".
@@ -77,14 +78,9 @@ func cleanText(s string) string {
 	return s
 }
 
-// severities is in ascending order.
-var severities = []evidence.Severity{
-	evidence.SeverityInfo, evidence.SeverityLow, evidence.SeverityMedium, evidence.SeverityHigh, evidence.SeverityCritical,
-}
-
 // ParseSeverity reads the severity that a source gives. Values it does not know become info.
 func ParseSeverity(s string) evidence.Severity {
-	if severity := evidence.Severity(strings.ToLower(strings.TrimSpace(s))); slices.Contains(severities, severity) {
+	if severity := evidence.Severity(strings.ToLower(strings.TrimSpace(s))); slices.Contains(evidence.Severities(), severity) {
 		return severity
 	}
 	return evidence.SeverityInfo
@@ -95,9 +91,7 @@ func ParseSeverity(s string) evidence.Severity {
 func HighestSeverity(first evidence.Severity, others ...evidence.Severity) evidence.Severity {
 	highest := ParseSeverity(string(first))
 	for _, s := range others {
-		if s = ParseSeverity(string(s)); slices.Index(severities, s) > slices.Index(severities, highest) {
-			highest = s
-		}
+		highest = rules.HighestSeverity(highest, ParseSeverity(string(s)))
 	}
 	return highest
 }

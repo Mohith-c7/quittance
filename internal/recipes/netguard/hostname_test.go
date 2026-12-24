@@ -108,6 +108,33 @@ func TestMappingCanLengthenNames(t *testing.T) {
 	}
 }
 
+// The encoding must not even start for a name that is too long, before or after the mapping. Without the second check
+// those of U+FB03 and U+3316 would reach it.
+func TestLongNamesAreNotEncoded(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		label   string
+		encoded bool
+	}{
+		{"www", true},
+		{strings.Repeat("\u4e00", 63), true},
+		{strings.Repeat("\ufb03", 21), true}, // 63 characters after the mapping
+		{strings.Repeat("\u4e00", 64), false},
+		{strings.Repeat("\ufb03", 22), false}, // 66 after the mapping
+		{strings.Repeat("\u3316", 60), false},
+		{strings.Repeat("\ufdfa", 60), false},
+	} {
+		calls := 0
+		_, err := normaliseHostname(tt.label+".example", func(s string) (string, error) {
+			calls++
+			return lookupProfile.ToASCII(s)
+		})
+		if (calls > 0) != tt.encoded || (!tt.encoded && err != ErrInvalidHost) {
+			t.Errorf("%.12q, %d characters: encoded %d times, %v", tt.label, len([]rune(tt.label)), calls, err)
+		}
+	}
+}
+
 func FuzzNormaliseHostname(f *testing.F) {
 	for _, s := range []string{
 		"www.example.com", "WWW.Example.com.", "b\u00fccher.example", "XN--BCHER-KVA.example", "xn--a", "192.0.2.1",

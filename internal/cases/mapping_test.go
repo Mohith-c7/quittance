@@ -2,11 +2,17 @@ package cases
 
 import (
 	"fmt"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/miekg/dns"
+
 	"github.com/Mohith-c7/quittance/internal/evidence"
+	"github.com/Mohith-c7/quittance/internal/evidence/evidencetest"
+	"github.com/Mohith-c7/quittance/internal/evidence/rules"
 	"github.com/Mohith-c7/quittance/internal/recipes"
 	"github.com/Mohith-c7/quittance/internal/testutil/fakenet"
 )
@@ -25,7 +31,7 @@ const gitParams = `{"scheme":"https","port":443,"path":"/.git/config","expectSta
 
 func TestMapNuclei(t *testing.T) {
 	t.Parallel()
-	mapper := newMapper(t)
+	mapper := newFullMapper(t)
 	path := func(scheme string, port int, path, matcher, kind, pattern, control string) string {
 		return fmt.Sprintf(`{"scheme":%q,"port":%d,"path":%q,"expectStatus":[200],"matcher":{"id":%q,"kind":%q,"pattern":%q},"controlPorts":%s}`,
 			scheme, port, path, matcher, kind, pattern, control)
@@ -38,9 +44,20 @@ func TestMapNuclei(t *testing.T) {
 		recipe, params            string
 		cause                     Cause
 	}{
-		{"tcp", "ssh-detect", "www.example.com:22", "tcp.port_open", `{"port":22,"controlPorts":[80,443]}`, ""},
-		{"tcp", "x", "www.example.com:443", "tcp.port_open", `{"port":443,"controlPorts":[80]}`, ""},
-		{"tcp", "x", "www.example.com", "", "", CauseNoPort},
+		{"tcp", "mysql-detect", "www.example.com:3306", "tcp.port_open", `{"port":3306,"controlPorts":[80,443]}`, ""},
+		{"tcp", "rdp-detection", "www.example.com:443", "tcp.port_open", `{"port":443,"controlPorts":[80]}`, ""},
+		{"tcp", "mysql-detect", "www.example.com", "", "", CauseNoPort},
+		// An open port says nothing about what these claim.
+		{"tcp", "exposed-redis", "www.example.com:6379", "", "", CauseNoMapping},
+		{"tcp", "exposed-redis", "www.example.com", "", "", CauseNoMapping},
+		{"tcp", "unauth-psql", "www.example.com:5432", "", "", CauseNoMapping},
+		{"tcp", "pgsql-detect", "www.example.com:5432", "", "", CauseNoMapping},
+		{"tcp", "nfs-v3-exposed", "www.example.com:2049", "", "", CauseNoMapping},
+		{"tcp", "openssh-detect", "www.example.com:22", "", "", CauseNoMapping},
+		{"tcp", "x", "www.example.com:443", "", "", CauseNoMapping},
+		{"tcp", "", "www.example.com:443", "", "", CauseNoMapping},
+		{"tcp", "MySQL-Detect", "www.example.com:3306", "", "", CauseNoMapping},
+		{"http", "mysql-detect", at, "", "", CauseNoMapping},
 
 		{"http", "git-config", at + "/.git/config", "http.path_exposed", gitParams, ""},
 		{"http", "git-config", "http://www.example.com:8080/app/.git/config", "http.path_exposed",
@@ -70,11 +87,33 @@ func TestMapNuclei(t *testing.T) {
 		{"http", "git-config", at + "/.git/config%3Bx", "", "", CauseParametersRequired},
 		{"http", "git-config", at + "/" + strings.Repeat("a", 3000) + "/.git/config", "", "", CausePathTooLong},
 		{"http", "x", at + "/" + strings.Repeat("a", 3000), "", "", CauseNoMapping},
-		{"tcp", "x", at + "/a;b?c", "tcp.port_open", `{"port":443,"controlPorts":[80]}`, ""},
+		{"tcp", "mysql-detect", at + "/a;b?c", "tcp.port_open", `{"port":443,"controlPorts":[80]}`, ""},
 
 		{"http", "git-config-nginxoffbyslash", at + "/.git/config", "", "", CauseNoMapping},
 		{"http", "", at + "/.git/config", "", "", CauseNoMapping},
 		{"ssl", "ssl-issuer", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "expired-ssl", "www.example.com:8443", "tls.certificate", `{"port":8443,"defects":["expired"],"controlPorts":[80,443]}`, ""},
+		{"ssl", "mismatched-ssl-certificate", "www.example.com:443", "tls.certificate", `{"port":443,"defects":["name_mismatch"],"controlPorts":[80]}`, ""},
+		{"ssl", "self-signed-ssl", "www.example.com:443", "tls.certificate", `{"port":443,"defects":["untrusted_chain"],"controlPorts":[80]}`, ""},
+		{"ssl", "untrusted-root-certificate", "www.example.com:443", "tls.certificate", `{"port":443,"defects":["untrusted_chain"],"controlPorts":[80]}`, ""},
+		{"ssl", "expired-ssl", "www.example.com", "", "", CauseNoPort},
+		{"tcp", "expired-ssl", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "revoked-ssl-certificate", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "kubernetes-fake-certificate", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "traefik-default-certificate", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "deprecated-tls", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "tls-version", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "weak-cipher-suites", "www.example.com:443", "", "", CauseNoMapping},
+		{"ssl", "insecure-cipher-suite-detect", "www.example.com:443", "", "", CauseNoMapping},
+
+		{"dns", "detect-dangling-cname", "www.example.com", "dns.dangling_cname", `{}`, ""},
+		{"dns", "elasticbeanstalk-takeover", "www.example.com.", "dns.dangling_cname", `{}`, ""},
+		{"dns", "azure-takeover-detection", "www.example.com", "dns.dangling_cname", `{}`, ""},
+		{"http", "detect-dangling-cname", at, "", "", CauseNoMapping},
+		{"dns", "servfail-refused-hosts", "www.example.com", "", "", CauseNoMapping},
+		{"dns", "gcloud-dns-dangling-records", "www.example.com", "", "", CauseNoMapping},
+		{"http", "aws-bucket-takeover", at, "", "", CauseNoMapping},
+		{"http", "github-takeover", at, "", "", CauseNoMapping},
 		{"javascript", "git-config", at + "/.git/config", "", "", CauseNoMapping},
 		{"", "git-config", at + "/.git/config", "", "", CauseNoMapping},
 
@@ -117,7 +156,8 @@ func TestRefusedMappingDoesNotAffectOtherLines(t *testing.T) {
 
 func TestMapManual(t *testing.T) {
 	t.Parallel()
-	mapper := newMapper(t)
+	mapper := newFullMapper(t)
+	const allDefects = `"defects":["expired","name_mismatch","not_yet_valid","untrusted_chain"]`
 	git := HTTPPath{Scheme: "https", Path: "/.git/config"}
 	for _, tt := range []struct {
 		name   string
@@ -146,6 +186,14 @@ func TestMapManual(t *testing.T) {
 		{"invalid UTF-8 in the scheme", func() (Mapping, error) { return mapper.PathContaining(HTTPPath{"https\xff", 0, "/a"}, "x") }, "", "", CauseRecipe,
 			"scheme: must be https or http"},
 		{"scheme", func() (Mapping, error) { return mapper.PathContaining(HTTPPath{"ftp", 0, "/a"}, "x") }, "", "", CauseRecipe, "scheme: must be https or http"},
+		{"certificate", func() (Mapping, error) {
+			return mapper.Certificate(8443, recipes.DefectUntrustedChain, recipes.DefectNotYetValid, recipes.DefectNameMismatch, recipes.DefectExpired)
+		}, "tls.certificate", `{"port":8443,` + allDefects + `,"controlPorts":[80,443]}`, "", ""},
+		{"certificate without a defect", func() (Mapping, error) { return mapper.Certificate(443) }, "", "", CauseRecipe, "defects: must name at least one defect"},
+		{"certificate with an unknown defect", func() (Mapping, error) { return mapper.Certificate(443, "revoked") }, "", "", CauseRecipe,
+			"defects: must be expired, name_mismatch, not_yet_valid or untrusted_chain"},
+		{"certificate on port 0", func() (Mapping, error) { return mapper.Certificate(0, recipes.DefectExpired) }, "", "", CauseRecipe, "port: must be between 1 and 65535"},
+		{"alias", mapper.DanglingAlias, "dns.dangling_cname", `{}`, "", ""},
 		{"declared", func() (Mapping, error) { return Unverifiable(), nil }, "", "", CauseDeclared, ""},
 	} {
 		got, err := tt.do()
@@ -197,6 +245,117 @@ func TestNewMapperNeedsTheRecipes(t *testing.T) {
 	}
 	if _, err := NewMapper(registry); err == nil {
 		t.Error("no error for a registry without recipes")
+	}
+	// Only the certificate check may be missing. A missing one of the others is a defect of the program.
+	all := append(recipes.All(), recipes.TLSCertificateForTest())
+	for i, recipe := range all {
+		registry, err := recipes.NewRegistry(slices.Delete(slices.Clone(all), i, i+1)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		optional := slices.Contains([]string{"tls.certificate", "ownership.dns_txt"}, recipe.ID())
+		if _, err := NewMapper(registry); (err == nil) != optional {
+			t.Errorf("without %s: %v", recipe.ID(), err)
+		}
+	}
+}
+
+// finding-mapping.md, section 4.2: a finding whose recipe is not offered is unverifiable with its own cause. The same
+// finding becomes checkable when the recipe is offered, under the same mapping version, as another case.
+func TestRecipeThatIsNotOffered(t *testing.T) {
+	t.Parallel()
+	org := evidencetest.ID("org")
+	before, after := newMapper(t), newFullMapper(t)
+	f := nucleiFinding(t, "ssl", "expired-ssl", "www.example.com:443")
+	first, err := before.Nuclei(f)
+	if err != nil || first.Cause != CauseNotOffered || first.Detail != "tls.certificate version 1" || first.Verifiable() ||
+		first.Recipe != (evidence.Recipe{}) || first.Params != nil {
+		t.Fatalf("%+v, %v", first, err)
+	}
+	if effect, err := Open(first); err != nil || effect.Run != "" || effect.Steps[0].To != evidence.StateUnverifiable {
+		t.Errorf("%+v, %v", effect, err)
+	}
+	second, err := after.Nuclei(f)
+	if err != nil || !second.Verifiable() || second.Version != first.Version {
+		t.Fatalf("%+v, %v", second, err)
+	}
+	if Fingerprint(org, f, first) == Fingerprint(org, f, second) {
+		t.Error("the finding would join the unverifiable case, which has no recipe")
+	}
+
+	if m, err := before.Certificate(443, recipes.DefectExpired); err != nil || m.Cause != CauseNotOffered {
+		t.Errorf("manual finding: %+v, %v", m, err)
+	}
+	// What has no row, or no port, does not get better by offering the recipe, and says so.
+	for matchedAt, want := range map[string]struct {
+		template string
+		cause    Cause
+	}{"www.example.com:443": {"ssl-issuer", CauseNoMapping}, "www.example.com": {"expired-ssl", CauseNoPort}} {
+		if m, err := before.Nuclei(nucleiFinding(t, "ssl", want.template, matchedAt)); err != nil || m.Cause != want.cause {
+			t.Errorf("%s: %+v, %v", want.template, m, err)
+		}
+	}
+	// The recipes that are offered do not depend on it.
+	if m, err := before.Nuclei(nucleiFinding(t, "dns", "detect-dangling-cname", "www.example.com")); err != nil || !m.Verifiable() {
+		t.Errorf("%+v, %v", m, err)
+	}
+}
+
+// The table in the specification and the code name the same templates.
+func TestReachabilityTemplatesAreThoseOfTheSpecification(t *testing.T) {
+	t.Parallel()
+	doc, err := os.ReadFile("../../docs/architecture/finding-mapping.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(doc), "\n### 4.7 ")
+	section, _, foundEnd := strings.Cut(section, "\nNot in the table")
+	if !found || !foundEnd {
+		t.Fatal("the table of section 4.7 was not found")
+	}
+	var listed []string
+	for _, row := range regexp.MustCompile("(?m)^\\| `([a-z0-9-]+)` \\|").FindAllStringSubmatch(section, -1) {
+		listed = append(listed, row[1])
+	}
+	if !slices.Equal(listed, reachabilityTemplates) {
+		t.Errorf("the specification lists %q, the code %q", listed, reachabilityTemplates)
+	}
+}
+
+// A finding about an alias that leads to an existing name is never dismissed: the check cannot tell a repair from a
+// takeover. The case stays new, and an attestation is then possible.
+func TestAliasToAnExistingNameStaysNew(t *testing.T) {
+	t.Parallel()
+	network := fakenet.New(t)
+	for qtype, address := range map[uint16]string{dns.TypeA: "A 198.51.100.7", dns.TypeAAAA: "AAAA 2001:db8::7"} {
+		network.Resolver().Set("www.example.com", qtype, fakenet.Records("CNAME gone.example.org.", "gone.example.org. 60 IN "+address))
+	}
+	f := nucleiFinding(t, "dns", "detect-dangling-cname", "www.example.com")
+	mapping, err := newMapper(t).Nuclei(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := recipes.NewRegistry(recipes.All()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe, ok := registry.Lookup(mapping.Recipe.ID, mapping.Recipe.Version)
+	if !ok {
+		t.Fatal("the recipe does not exist")
+	}
+	result, err := recipe.Run(t.Context(), network.Env(fakenet.EnvOptions{}), f.Target.Hostname, mapping.Params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.OutcomeReason != recipes.ReasonAliasTargetExists {
+		t.Fatalf("%s, %s", result.Outcome, result.OutcomeReason)
+	}
+	outcome := evidence.Outcome(result.Outcome)
+	if state := rules.StateAfterReproduction(outcome); state != evidence.StateNew {
+		t.Errorf("the case becomes %s", state)
+	}
+	if err := rules.CheckAttestation(evidence.StateNew, []evidence.Outcome{outcome}); err != nil {
+		t.Error(err)
 	}
 }
 

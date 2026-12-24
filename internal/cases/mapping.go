@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -19,8 +20,10 @@ const MappingVersion = 1
 
 // The versions of the recipes that mapping version 1 leads to.
 var (
-	portRecipe = evidence.Recipe{ID: "tcp.port_open", Version: 1}
-	pathRecipe = evidence.Recipe{ID: "http.path_exposed", Version: 1}
+	portRecipe        = evidence.Recipe{ID: "tcp.port_open", Version: 1}
+	pathRecipe        = evidence.Recipe{ID: "http.path_exposed", Version: 1}
+	aliasRecipe       = evidence.Recipe{ID: "dns.dangling_cname", Version: 1}
+	certificateRecipe = evidence.Recipe{ID: "tls.certificate", Version: 1}
 )
 
 // Cause says why a finding cannot be checked. The list is closed.
@@ -29,7 +32,7 @@ type Cause string
 const (
 	CauseDeclared      Cause = "declared_unverifiable" // the analyst said so
 	CauseNoMapping     Cause = "no_mapping"            // the table has no row for the type or the template
-	CauseNoPort        Cause = "no_port"               // a tcp finding without a port
+	CauseNoPort        Cause = "no_port"               // a tcp or ssl finding without a port
 	CausePathMismatch  Cause = "path_mismatch"         // the path is not one that the template requests
 	CausePathTooLong   Cause = "path_too_long"         // only the start of the path is stored
 	CauseQueryRequired Cause = "query_required"        // matched with a query, which no recipe sends
@@ -37,6 +40,9 @@ const (
 	CauseParametersRequired Cause = "path_parameters_required"
 	CauseMatcher            Cause = "unknown_matcher"   // there is no named matcher with this id
 	CauseRecipe             Cause = "refused_by_recipe" // Detail says what the recipe refused
+	// CauseNotOffered is for a finding that has a row in the table, but no jobs may be created for the recipe yet.
+	// Detail names the recipe.
+	CauseNotOffered Cause = "recipe_not_offered"
 )
 
 // Mapping says how to check a finding. Either Recipe and Params are set, or Cause is.
@@ -45,7 +51,8 @@ type Mapping struct {
 	Recipe  evidence.Recipe
 	Params  jsontext.Value // canonical
 	Cause   Cause
-	// Detail is the parameter and the rule it breaks, in the words of the recipe, if the recipe refused.
+	// Detail is the parameter and the rule it breaks, in the words of the recipe, if the recipe refused, and the
+	// recipe if it is not offered.
 	Detail string
 }
 
@@ -84,6 +91,29 @@ func hasSuffix(suffix string) func(string) bool {
 	return func(path string) bool { return strings.HasSuffix(path, suffix) }
 }
 
+// reachabilityTemplates is finding-mapping.md, section 4.7: the network templates of nuclei that claim no more than
+// that a service can be reached on the port. That is what a check of the port tests. Any other template, such as one
+// that claims access without a password, must not be added: the open port would confirm what nobody looked at.
+var reachabilityTemplates = []string{
+	// Databases.
+	"mysql-detect", "mongodb-detect", "redis-detect", "cql-native-transport",
+	// Remote administration.
+	"rdp-detection", "vnc-service-detect", "telnet-detect", "famatech-radmin-detect", "mikrotik-routeros-winbox", "mikrotik-routeros-api",
+	// File sharing.
+	"rsyncd-service-detect", "afp-server-detect",
+}
+
+// certificateTemplates is finding-mapping.md, section 4.4. Each finding watches only the defect it claims.
+var certificateTemplates = map[string]recipes.CertificateDefect{
+	"expired-ssl":                recipes.DefectExpired,
+	"mismatched-ssl-certificate": recipes.DefectNameMismatch,
+	"self-signed-ssl":            recipes.DefectUntrustedChain,
+	"untrusted-root-certificate": recipes.DefectUntrustedChain,
+}
+
+// aliasTemplates is finding-mapping.md, section 4.5.
+var aliasTemplates = []string{"detect-dangling-cname", "elasticbeanstalk-takeover", "azure-takeover-detection"}
+
 // customMatcherID is the matcher id of a pattern that an analyst entered.
 const customMatcherID = "custom"
 
@@ -97,16 +127,28 @@ func NamedMatchers() []string {
 }
 
 // Mapper turns findings into checks. It is safe for concurrent use.
-type Mapper struct{ port, path recipes.Recipe }
+type Mapper struct {
+	port, path, alias recipes.Recipe
+	certificate       recipes.Recipe // nil as long as it is not offered
+}
 
-// NewMapper returns a mapper that lets the recipes in the registry validate the parameters.
+// NewMapper returns a mapper that lets the recipes in the registry validate the parameters. The registry has the
+// recipes for which jobs may be created. Only tls.certificate may be missing (recipes.md, section 5.3); findings that
+// need it are then unverifiable.
 func NewMapper(registry *recipes.Registry) (*Mapper, error) {
-	port, havePort := registry.Lookup(portRecipe.ID, portRecipe.Version)
-	path, havePath := registry.Lookup(pathRecipe.ID, pathRecipe.Version)
-	if !havePort || !havePath {
-		return nil, errors.New("cases: the recipe registry lacks a recipe of the mapping table")
+	m := &Mapper{}
+	for _, r := range []struct {
+		recipe   evidence.Recipe
+		into     *recipes.Recipe
+		optional bool
+	}{{portRecipe, &m.port, false}, {pathRecipe, &m.path, false}, {aliasRecipe, &m.alias, false}, {certificateRecipe, &m.certificate, true}} {
+		recipe, offered := registry.Lookup(r.recipe.ID, r.recipe.Version)
+		if !offered && !r.optional {
+			return nil, fmt.Errorf("cases: the recipe registry lacks %s version %d of the mapping table", r.recipe.ID, r.recipe.Version)
+		}
+		*r.into = recipe
 	}
-	return &Mapper{port: port, path: path}, nil
+	return m, nil
 }
 
 // Nuclei maps a finding of nuclei by finding-mapping.md, section 4.2.
@@ -114,10 +156,27 @@ func (m *Mapper) Nuclei(f Finding) (Mapping, error) {
 	at := f.MatchedAt
 	switch f.Type {
 	case "tcp":
-		if at.Port == 0 {
+		switch {
+		case !slices.Contains(reachabilityTemplates, f.SourceRuleID):
+			return unverifiable(CauseNoMapping), nil
+		case at.Port == 0:
 			return unverifiable(CauseNoPort), nil
 		}
 		return m.Port(at.Port)
+	case "ssl":
+		defect, mapped := certificateTemplates[f.SourceRuleID]
+		switch {
+		case !mapped:
+			return unverifiable(CauseNoMapping), nil
+		case at.Port == 0:
+			return unverifiable(CauseNoPort), nil
+		}
+		return m.Certificate(at.Port, defect)
+	case "dns":
+		if !slices.Contains(aliasTemplates, f.SourceRuleID) {
+			return unverifiable(CauseNoMapping), nil
+		}
+		return m.DanglingAlias()
 	case "http":
 		for _, named := range namedMatchers {
 			switch {
@@ -144,6 +203,23 @@ func (m *Mapper) Port(port int) (Mapping, error) {
 		Port int `json:"port"`
 	}{port})
 }
+
+// Certificate maps a manual finding to a check of the certificate on a port for the given defects. While the recipe is
+// not offered, the finding is unverifiable whatever the parameters are.
+func (m *Mapper) Certificate(port int, defects ...recipes.CertificateDefect) (Mapping, error) {
+	if m.certificate == nil {
+		mapping := unverifiable(CauseNotOffered)
+		mapping.Detail = fmt.Sprintf("%s version %d", certificateRecipe.ID, certificateRecipe.Version)
+		return mapping, nil
+	}
+	return validate(m.certificate, struct {
+		Port    int                         `json:"port"`
+		Defects []recipes.CertificateDefect `json:"defects"`
+	}{port, append([]recipes.CertificateDefect{}, defects...)}) // not null if there are none, so that the recipe says so
+}
+
+// DanglingAlias maps a manual finding to a check for an alias that leads nowhere.
+func (m *Mapper) DanglingAlias() (Mapping, error) { return validate(m.alias, struct{}{}) }
 
 // HTTPPath is the place that an analyst wants checked. Port 0 means the default port of the scheme.
 type HTTPPath struct {

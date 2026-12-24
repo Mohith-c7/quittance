@@ -21,7 +21,7 @@ var transitions = map[Transition]bool{
 	{evidence.CaseReproductionVerdict, evidence.StateNew, evidence.StateConfirmed}:     true,
 	{evidence.CaseReproductionVerdict, evidence.StateNew, evidence.StateNotReproduced}: true,
 	{evidence.CaseReproductionVerdict, evidence.StateNew, evidence.StateNew}:           true, // inconclusive
-	{evidence.CaseStateChanged, evidence.StateNew, evidence.StateUnverifiable}:         true, // no recipe
+	{evidence.CaseStateChanged, evidence.StateNew, evidence.StateUnverifiable}:         true, // see CheckRecipe
 	{evidence.CaseStateChanged, evidence.StateNotReproduced, evidence.StateNew}:        true, // new finding
 
 	{evidence.CaseStateChanged, evidence.StateConfirmed, evidence.StateRemediating}: true,
@@ -34,7 +34,9 @@ var transitions = map[Transition]bool{
 	{evidence.CaseRegression, evidence.StateClosedVerified, evidence.StateConfirmed}:     true,
 
 	{evidence.CaseClosureAttested, evidence.StateUnverifiable, evidence.StateClosedAttested}: true,
-	{evidence.CaseRecurrence, evidence.StateClosedAttested, evidence.StateUnverifiable}:      true,
+	{evidence.CaseClosureAttested, evidence.StateNew, evidence.StateClosedAttested}:          true, // see CheckAttestation
+	{evidence.CaseRecurrence, evidence.StateClosedAttested, evidence.StateUnverifiable}:      true, // see CheckRecurrence
+	{evidence.CaseRecurrence, evidence.StateClosedAttested, evidence.StateNew}:               true,
 
 	{evidence.CaseRiskAccepted, evidence.StateConfirmed, evidence.StateRiskAccepted}:    true,
 	{evidence.CaseRiskAccepted, evidence.StateRemediating, evidence.StateRiskAccepted}:  true,
@@ -50,6 +52,15 @@ func CheckTransition(event evidence.CaseEventType, from, to evidence.State) erro
 	return violation(IllegalTransition, "event %s cannot move a case from %q to %q", event, from, to)
 }
 
+// CheckRecipe returns a *Violation if an event moves a case that has a recipe into or out of unverifiable. That state says
+// that Quittance cannot check the case. Whether a case has a recipe is decided when it is created and never changes.
+func CheckRecipe(hasRecipe bool, from, to evidence.State) error {
+	if hasRecipe && (from == evidence.StateUnverifiable || to == evidence.StateUnverifiable) {
+		return violation(IllegalTransition, "the case has a recipe, so it cannot be %q", evidence.StateUnverifiable)
+	}
+	return nil
+}
+
 // StateAfterReproduction returns where a reproduction verdict moves a new case.
 func StateAfterReproduction(verdict evidence.Outcome) evidence.State {
 	switch verdict {
@@ -60,6 +71,42 @@ func StateAfterReproduction(verdict evidence.Outcome) evidence.State {
 	default:
 		return evidence.StateNew
 	}
+}
+
+// CheckAttestation returns a *Violation unless a person may attest the closure of a case in the state from.
+// reproductions are the verdicts of the reproduction runs since the case last became new. An attestation must not
+// stand in for a check that was not tried, or contradict one that decided. The server also requires that the retries
+// are exhausted, which the ledger does not show.
+func CheckAttestation(from evidence.State, reproductions []evidence.Outcome) error {
+	if from != evidence.StateNew {
+		return nil // CheckTransition says which other states are possible.
+	}
+	if len(reproductions) == 0 {
+		return violation(AttestationUnsupported, "the case is new and no reproduction run was recorded since it last became so")
+	}
+	for _, verdict := range reproductions {
+		if verdict != evidence.Inconclusive {
+			return violation(AttestationUnsupported, "a reproduction run since the case last became new had the verdict %s", verdict)
+		}
+	}
+	return nil
+}
+
+// CheckRecurrence returns a *Violation unless a case whose closure was attested in the state attestedFrom returns to
+// the state to: the one it was attested in.
+func CheckRecurrence(attestedFrom, to evidence.State) error {
+	if to != attestedFrom {
+		return violation(IllegalTransition, "the closure was attested when the case was %q, so a recurrence returns it there, not to %q", attestedFrom, to)
+	}
+	return nil
+}
+
+// HighestSeverity returns the higher of two severities. An empty one, which stands for none stated, is below all others.
+func HighestSeverity(a, b evidence.Severity) evidence.Severity {
+	if slices.Index(evidence.Severities(), b) > slices.Index(evidence.Severities(), a) {
+		return b
+	}
+	return a
 }
 
 // RequiredState returns the state a case must be in for an event that does not change the state, or false

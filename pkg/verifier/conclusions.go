@@ -17,7 +17,19 @@ type caseTrack struct {
 	lastSeq     uint64
 	state       evidence.State // empty when the disclosed entries do not show it
 	check       *rules.Check   // from the created event, when it is disclosed
+	hasRecipe   *bool          // whether the case can be checked; nil if the disclosed entries do not show it
 	newAt       time.Time      // when the case last became new, as far as disclosed
+
+	// The attempts to reproduce the case since newSeq, the entry that last made it new; 0 if that is not disclosed or an
+	// attestation has used them. newGap is set when the pack leaves out entries since.
+	newSeq        uint64
+	newGap        bool
+	reproductions []evidence.Outcome
+	attestedFrom  evidence.State // where the closure that is in effect was attested, if disclosed
+
+	// The highest severity stated so far. severityGap is set when entries that may state another are not disclosed.
+	severity    evidence.Severity
+	severityGap bool
 
 	// The current verification. gap is set when the pack leaves out entries since the fix was claimed.
 	snapshot      *evidence.PolicySnapshot
@@ -271,14 +283,18 @@ func (v *verification) checkCaseEvent(seq uint64, e *evidence.CaseEvent, runStar
 			return v.fail(seq, RuleCaseHistory, "case %s is about %q, but an earlier action on it names %q", e.CaseID, e.Hostname, hostname)
 		}
 		v.hostnames[e.CaseID] = e.Hostname
-		c = &caseTrack{id: e.CaseID, hostname: e.Hostname, fingerprint: e.Fingerprint}
+		c = &caseTrack{id: e.CaseID, hostname: e.Hostname, fingerprint: e.Fingerprint, severityGap: !created}
 		v.cases[e.CaseID] = c
 		v.caseOrder = append(v.caseOrder, e.CaseID)
 	case c.lastSeq < runStart:
 		// Entries in between are not disclosed and may belong to this case.
 		c.state, c.gap, c.streakUnknown, c.mustReturn = "", true, true, false
+		c.newGap, c.attestedFrom, c.severityGap = true, "", true
 	}
 	c.lastSeq = seq
+	if created || e.Verdict != nil {
+		c.hasRecipe = new(e.Recipe != nil || e.Verdict != nil) // Only a recipe makes a run possible.
+	}
 
 	if err := v.applyTransition(seq, e, c); err != nil {
 		return err
@@ -286,9 +302,11 @@ func (v *verification) checkCaseEvent(seq uint64, e *evidence.CaseEvent, runStar
 	if err := v.applyCaseEvent(seq, e, c); err != nil {
 		return err
 	}
-	if e.To == evidence.StateNew && e.From != evidence.StateNew {
+	if e.BecomesNew() {
 		c.newAt = e.RecordedAt.Time()
+		c.newSeq, c.newGap, c.reproductions = seq, false, nil
 	}
+	c.severity = rules.HighestSeverity(c.severity, e.Severity) // only created and finding_added state one
 	// A verification and a closure end when the case leaves their state. A later event that needs one must not
 	// be judged by the previous one when the entry that started its own is withheld.
 	if c.state != "" && c.state != evidence.StateVerifying {
@@ -321,6 +339,9 @@ func (v *verification) applyTransition(seq uint64, e *evidence.CaseEvent, c *cas
 	if err := rules.CheckTransition(e.Event, e.From, e.To); err != nil {
 		return v.broken(seq, err)
 	}
+	if err := rules.CheckRecipe(c.hasRecipe != nil && *c.hasRecipe, e.From, e.To); err != nil {
+		return v.broken(seq, err)
+	}
 	c.state = e.To
 	return nil
 }
@@ -351,6 +372,7 @@ func (v *verification) applyCaseEvent(seq uint64, e *evidence.CaseEvent, c *case
 		if e.Confirms() {
 			c.confirmedBy = &run
 		}
+		c.reproductions = append(c.reproductions, run.Verdict)
 
 	case evidence.CaseFixClaimed:
 		if v.policy == nil || *e.PolicySnapshot != v.policy.Snapshot() {
@@ -401,9 +423,36 @@ func (v *verification) applyCaseEvent(seq uint64, e *evidence.CaseEvent, c *case
 		return v.checkPerson(seq, e.Actor, "a risk acceptance")
 
 	case evidence.CaseClosureAttested:
-		return v.checkPerson(seq, e.Actor, "a closure attestation")
+		return v.checkAttestation(seq, e, c)
+
+	case evidence.CaseRecurrence:
+		if c.attestedFrom == "" {
+			return nil // The attestation is not disclosed. The signed state is taken over, like any other.
+		}
+		if err := rules.CheckRecurrence(c.attestedFrom, e.To); err != nil {
+			return v.broken(seq, err)
+		}
 	}
 	return nil
+}
+
+func (v *verification) checkAttestation(seq uint64, e *evidence.CaseEvent, c *caseTrack) error {
+	if e.From == evidence.StateNew {
+		if c.newSeq == 0 {
+			return v.fail(seq, RuleEntryMissing, "the entry that last made the case new was left out")
+		}
+		if err := rules.CheckAttestation(e.From, c.reproductions); err != nil {
+			return v.broken(seq, err)
+		}
+		if c.newGap && seq >= v.pack.FromSeq {
+			v.result.UnseenReproductions = append(v.result.UnseenReproductions, c.id)
+		}
+	} else if c.hasRecipe == nil && seq >= v.pack.FromSeq && !slices.Contains(v.result.UnseenRecipes, c.id) {
+		v.result.UnseenRecipes = append(v.result.UnseenRecipes, c.id)
+	}
+	c.attestedFrom = e.From
+	c.newSeq, c.reproductions = 0, nil // Another attestation needs its own attempts.
+	return v.checkPerson(seq, e.Actor, "a closure attestation")
 }
 
 // checkWatchVerdict checks the verdict of a re-check of a closed case, which means nothing without the closure.

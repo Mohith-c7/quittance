@@ -18,7 +18,12 @@ var lookupProfile = idna.New(idna.MapForLookup(), idna.BidiRule(), idna.StrictDo
 // NormaliseHostname turns a host name as people and tools write it into the form that ValidHostname accepts:
 // A-labels, lowercase, without the trailing dot. The error is ErrInvalidHost or ErrIPAddress and never contains
 // the input.
-func NormaliseHostname(s string) (string, error) {
+func NormaliseHostname(s string) (string, error) { return normaliseHostname(s, lookupProfile.ToASCII) }
+
+// normaliseHostname takes the conversion to A-labels as a parameter so that a test can see which names reach it. The
+// conversion would refuse a name that is too long in the end, so the result alone does not show that the length was
+// checked before the time was spent.
+func normaliseHostname(s string, toASCII func(string) (string, error)) (string, error) {
 	if !plausibleLength(s) {
 		return "", ErrInvalidHost
 	}
@@ -31,7 +36,7 @@ func NormaliseHostname(s string) (string, error) {
 	if err != nil || !plausibleLength(mapped) {
 		return "", ErrInvalidHost
 	}
-	name, err := lookupProfile.ToASCII(s)
+	name, err := toASCII(s)
 	if err != nil {
 		return "", ErrInvalidHost
 	}

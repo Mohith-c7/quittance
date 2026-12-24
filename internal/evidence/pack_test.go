@@ -98,6 +98,34 @@ func TestBuildPackSelectsWhatTheRangeNeeds(t *testing.T) {
 	}
 }
 
+// An attestation of a case that is new rests on the attempts to reproduce it since it last became so.
+func TestBuildPackDisclosesWhatAnAttestationRestsOn(t *testing.T) {
+	l := evidencetest.NewReady(t, "attested")
+	c := l.NewCase(evidencetest.PortCheck("db.example.com", `{"port":5432}`)) // 6
+	c.Reproduce(evidencetest.C, evidencetest.C, evidencetest.C)
+	becameNew := c.Change(evidence.StateNew, "new_finding") // 8
+	c.Reproduce(evidencetest.I, evidencetest.I, evidencetest.I)
+	other := l.NewUnverifiableCase("old.example.com") // 10
+	c.Reproduce()
+	c.Attest() // 12
+	other.Attest()
+	c.Recur()
+	for _, tt := range []struct {
+		name     string
+		from, to uint64
+		want     []uint64
+	}{
+		{"attestation of a new case", 12, 12, slices.Concat(span(1, 5), []uint64{becameNew, 9, 11, 12})},
+		{"range that begins at an attempt", 11, 13, slices.Concat(span(1, 5), []uint64{becameNew, 9, 11, 12, 13})},
+		{"attestation of an unverifiable case", 13, 13, slices.Concat(span(1, 5), []uint64{13})},
+		{"recurrence", 14, 14, slices.Concat(span(1, 5), []uint64{14})},
+	} {
+		if got := seqs(l.Pack(tt.from, tt.to)); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: entries = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestBuildPackRejects(t *testing.T) {
 	l, _ := evidencetest.FullScenario(t)
 	head, _ := l.Head()

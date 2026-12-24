@@ -50,7 +50,8 @@ func TestOpen(t *testing.T) {
 
 var added = Step{Event: evidence.CaseFindingAdded}
 
-// The dedupe branches of section 5, for every state.
+// The dedupe branches of section 5, for every state. That of a case whose closure was attested depends on the state in
+// which that happened, see recurrenceTable.
 var attachTable = map[evidence.State]Effect{
 	evidence.StateNew:         {Steps: []Step{added}},
 	evidence.StateConfirmed:   {Steps: []Step{added}},
@@ -59,23 +60,33 @@ var attachTable = map[evidence.State]Effect{
 	evidence.StateNotReproduced: {
 		[]Step{added, {evidence.CaseStateChanged, evidence.StateNotReproduced, evidence.StateNew, "new_finding"}}, evidence.PurposeReproduce,
 	},
-	evidence.StateUnverifiable: {Steps: []Step{added}},
-	evidence.StateClosedAttested: {
-		Steps: []Step{added, {evidence.CaseRecurrence, evidence.StateClosedAttested, evidence.StateUnverifiable, ""}},
-	},
+	evidence.StateUnverifiable:   {Steps: []Step{added}},
 	evidence.StateClosedVerified: {[]Step{added}, evidence.PurposeRegression},
 	evidence.StateRiskAccepted:   {Steps: []Step{added}},
+}
+
+// A case goes back to the state in which its closure was attested. One that has a recipe is checked again.
+var recurrenceTable = map[evidence.State]Effect{
+	evidence.StateUnverifiable: {
+		Steps: []Step{added, {evidence.CaseRecurrence, evidence.StateClosedAttested, evidence.StateUnverifiable, ""}},
+	},
+	evidence.StateNew: {
+		[]Step{added, {evidence.CaseRecurrence, evidence.StateClosedAttested, evidence.StateNew, ""}}, evidence.PurposeReproduce,
+	},
 }
 
 func TestAttach(t *testing.T) {
 	t.Parallel()
 	for _, state := range evidence.States() {
+		if state == evidence.StateClosedAttested {
+			continue
+		}
 		want, ok := attachTable[state]
 		if !ok {
 			t.Errorf("no expectation for the state %s", state)
 			continue
 		}
-		got, err := Attach(state)
+		got, err := Attach(state, "")
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v, %v, want %+v", state, got, err, want)
 		}
@@ -86,8 +97,18 @@ func TestAttach(t *testing.T) {
 		}
 	}
 	for _, state := range []evidence.State{"", "closed"} {
-		if got, err := Attach(state); err == nil {
+		if got, err := Attach(state, ""); err == nil {
 			t.Errorf("%q: %+v", state, got)
+		}
+	}
+}
+
+func TestAttachToAnAttestedCase(t *testing.T) {
+	t.Parallel()
+	for _, from := range append([]evidence.State{"", "closed"}, evidence.States()...) {
+		got, err := Attach(evidence.StateClosedAttested, from)
+		if want, possible := recurrenceTable[from]; (err == nil) != possible || !reflect.DeepEqual(got, want) {
+			t.Errorf("attested from %q: %+v, %v, want %+v", from, got, err, want)
 		}
 	}
 }
@@ -117,11 +138,13 @@ func TestStepsAreValidLedgerEntries(t *testing.T) {
 		effects = append(effects, e)
 	}
 	for _, state := range evidence.States() {
-		e, err := Attach(state)
-		if err != nil {
-			t.Fatal(err)
+		for _, attestedFrom := range []evidence.State{evidence.StateUnverifiable, evidence.StateNew} {
+			e, err := Attach(state, attestedFrom)
+			if err != nil {
+				t.Fatal(err)
+			}
+			effects = append(effects, e)
 		}
-		effects = append(effects, e)
 	}
 	events := map[evidence.CaseEventType]bool{}
 	for _, effect := range effects {
@@ -135,10 +158,9 @@ func TestStepsAreValidLedgerEntries(t *testing.T) {
 				},
 			}
 			if slices.Contains([]evidence.CaseEventType{evidence.CaseCreated, evidence.CaseFindingAdded}, s.Event) {
-				entry.Source = SourceNuclei
+				entry.Source, entry.Severity = SourceNuclei, evidence.SeverityLow
 			}
 			if s.Event == evidence.CaseCreated {
-				entry.Severity = evidence.SeverityLow
 				if s.To == evidence.StateNew {
 					entry.Recipe, entry.Params = &mapping.Recipe, jsontext.Value(mapping.Params)
 				}

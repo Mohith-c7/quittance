@@ -153,6 +153,7 @@ func randomLedger(t *testing.T, seed uint64) (*evidencetest.Ledger, []*evidencet
 	l := evidencetest.NewReady(t, fmt.Sprint("random ", seed))
 	var cases []*evidencetest.Case
 	clean := map[*evidencetest.Case]int{}
+	undecided := map[*evidencetest.Case]bool{} // there was an attempt since the case became new
 	enrolled := 0
 	for step := 0; len(l.Entries) < 130; step++ {
 		l.Now = l.Now.Add(time.Duration(rnd.IntN(3600)) * time.Second)
@@ -197,8 +198,12 @@ func randomLedger(t *testing.T, seed uint64) (*evidencetest.Ledger, []*evidencet
 		case evidence.StateNew:
 			if c.Check == nil {
 				c.Change(evidence.StateUnverifiable, "no_recipe")
+			} else if undecided[c] && rnd.IntN(2) == 0 {
+				c.Attest()
+				undecided[c] = false
 			} else {
 				c.Reproduce([][]evidence.Outcome{{E, E, E}, {E, E, E}, {C, C, C}, {E, C, I}, {}}[rnd.IntN(5)]...)
+				undecided[c] = c.State == evidence.StateNew
 			}
 		case evidence.StateNotReproduced:
 			c.Change(evidence.StateNew, "new_finding")
@@ -245,8 +250,8 @@ func randomLedger(t *testing.T, seed uint64) (*evidencetest.Ledger, []*evidencet
 		case evidence.StateUnverifiable:
 			c.Attest()
 		case evidence.StateClosedAttested:
-			c.State = evidence.StateUnverifiable
-			c.Append(&evidence.CaseEvent{Event: evidence.CaseRecurrence, From: evidence.StateClosedAttested, To: evidence.StateUnverifiable})
+			c.AddFinding(evidence.Severities()[rnd.IntN(5)])
+			c.Recur()
 		case evidence.StateRiskAccepted:
 			c.State = evidence.StateNew
 			c.Append(&evidence.CaseEvent{Event: evidence.CaseRiskAcceptanceEnded, From: evidence.StateRiskAccepted, To: evidence.StateNew, Reason: evidence.ReasonExpired})
@@ -258,10 +263,19 @@ func randomLedger(t *testing.T, seed uint64) (*evidencetest.Ledger, []*evidencet
 // What an honest server writes must verify, whatever the interleaving and wherever the range is cut, and the
 // reported states must be the real ones.
 func TestRandomHonestLedgersVerify(t *testing.T) {
-	closures := 0
+	closures, attested := 0, 0
 	for seed := range uint64(5) {
 		l, cases := randomLedger(t, seed)
 		head, _ := l.Head()
+		for _, env := range l.Entries {
+			p, err := env.Statement()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e, ok := p.(*evidence.CaseEvent); ok && e.Event == evidence.CaseClosureAttested && e.From == evidence.StateNew {
+				attested++
+			}
+		}
 		rnd := rand.New(rand.NewPCG(seed, 2))
 		opts := trust(l)
 		for i := range 12 {
@@ -292,8 +306,8 @@ func TestRandomHonestLedgersVerify(t *testing.T) {
 			}
 		}
 	}
-	if closures < 5 {
-		t.Errorf("the random ledgers had only %d closures; the test proves little", closures)
+	if closures < 5 || attested < 3 {
+		t.Errorf("the random ledgers had only %d closures and %d attestations of new cases; the test proves little", closures, attested)
 	}
 }
 

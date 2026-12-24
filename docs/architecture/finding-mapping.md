@@ -1,7 +1,7 @@
-# Finding mapping, version 2
+# Finding mapping, version 1
 
-Status: version 1 is binding for implementation (entry condition for Phase 4); version 2 is binding for Phase 5
-(ADR 0009, accepted 2026-12-24). Package: `internal/cases`. ADR 0011 records what the implementation settled.
+Status: binding for implementation (entry condition for Phase 4). Package: `internal/cases`. ADR 0011 records what the
+implementation settled, ADR 0009 the rows for certificates and aliases.
 
 A finding is a claim from an outside source. This document defines what is kept from a finding, how its
 target is normalised, how it becomes a case, and which findings can be turned into a check recipe so that
@@ -10,12 +10,13 @@ Quittance can reproduce them. Anything not mapped here is `unverifiable`.
 The mapping table is versioned. A change to it is a new version recorded in this file; the version in
 force is stored on each case at creation (`mappingVersion`).
 
-| Version | Change |
+| Version | Content |
 |---|---|
-| 1 | Ports and named HTTP matchers |
-| 2 | Adds §4.4 (`tls.certificate`) and §4.5 (`dns.dangling_cname`) and the choices for them in §4.1. Every row of version 1 is unchanged. Must not be put in force before both recipes are registered |
+| 1 | Network templates that claim reachability (§4.7), named HTTP matchers (§4.3), certificate templates (§4.4), alias templates (§4.5), and the manual choices for the four recipes (§4.1) |
 
-What a new version means for existing cases is in §4.6.
+Until 2026-12-24 this document had a version 2 for the certificate and alias rows. No version had been released and no
+case existed, so the two were merged into version 1. From the first release on, every change is a new version. What a
+new version means for existing cases is in §4.6.
 
 ## 1. Sources
 
@@ -93,34 +94,50 @@ number of lines is refused whole; a line that is too long is rejected on its own
 ### 4.1 Manual findings
 
 The analyst chooses one of: a port (`tcp.port_open`), a path with a matcher (`http.path_exposed`, using
-one of the named matchers in §4.3 or a custom `contains` pattern), from version 2 on also a certificate
-(`tls.certificate`, with a port and at least one defect; the form preselects all four) or an alias that leads nowhere
-(`dns.dangling_cname`), or "cannot be checked by Quittance" (`unverifiable`). The path rules of §4.3 are about what
-nuclei templates request and do not apply. A custom pattern has the matcher id `custom`; like all parameters it becomes
+one of the named matchers in §4.3 or a custom `contains` pattern), a certificate
+(`tls.certificate`, with a port and at least one defect; the form preselects all four), an alias that leads nowhere
+(`dns.dangling_cname`), or "cannot be checked by Quittance" (`unverifiable`). The form offers a choice only while its recipe
+is offered (§4.2). An analyst can ask for the check of any port: then the claim is that the port accepts connections. The
+path rules of §4.3 are about what nuclei templates request and do not apply. A custom pattern has the matcher id `custom`; like all parameters it becomes
 part of the ledger, so it must not be a secret. `expectStatus` is `[200]`. The analyst states the path to check
 separately; that of `matchedAt` is only a record of what was entered as the target.
 
 ### 4.2 nuclei findings
 
+A finding is mapped only if the recipe tests what the finding claims.
+
 | Condition | Recipe and parameters |
 |---|---|
-| `type` is `tcp` and `matchedAt` has a port | `tcp.port_open` with that port |
+| `type` is `tcp`, `template-id` is in §4.7, and `matchedAt` has a port | `tcp.port_open` with that port |
 | `type` is `http`, `template-id` is in §4.3, the path of `matchedAt` satisfies that row's path rule, and `matchedAt` had no query and no path parameters and was not cut | `http.path_exposed` with scheme, port and path from `matchedAt`, `expectStatus` `[200]`, and that row's matcher |
-| `type` is `ssl`, `template-id` is in §4.4, and `matchedAt` has a port (version 2) | `tls.certificate` with that port and that row's defect |
-| `type` is `dns` and `template-id` is in §4.5 (version 2) | `dns.dangling_cname` with `{}` |
+| `type` is `ssl`, `template-id` is in §4.4, and `matchedAt` has a port | `tls.certificate` with that port and that row's defect |
+| `type` is `dns` and `template-id` is in §4.5 | `dns.dangling_cname` with `{}` |
 | anything else | `unverifiable` |
 
 The query matters because no recipe sends one. `phpinfo-files` also requests `/l.php?act=phpinfo`; a check of `/l.php`
 would look at something else and could record the exposure as not reproduced. The same holds for a path without its
 parameters and for the start of a path.
 
-**Limit of the `tcp` row.** `tcp.port_open` tests that the port accepts connections, not what the template claims about the
-service. A finding such as `exposed-redis` (access without a password) is therefore reproduced as soon as the port is
-open, and cannot reach `closed_verified` by switching on authentication, only by closing the port to the vantage points.
-All `tcp` findings on a port of a host name share one case, whatever their templates. Whatever shows such a case MUST
-say that "the port accepts connections" is what was confirmed or closed, and MUST NOT present the claim in the
-title as confirmed. Whether templates with another claim should be `unverifiable` instead is open for the architect; it has
-to be decided before cases exist under mapping version 1, because later it is a new version.
+**Why most `tcp` findings are not mapped.** `tcp.port_open` tests that a port accepts connections. That is the claim of a
+template that reports a service as reachable, and of no other. `exposed-redis` claims access without a password: an open
+port would confirm that although nobody looked, and switching on authentication, which fixes it, would never close the
+case. So a `tcp` finding is mapped only if its template is in the verified table of §4.7. Every other one is `unverifiable` with the
+cause `no_mapping`, `exposed-redis` included.
+
+All mapped findings on a port of a host name share one case, whatever service their templates name. Which service
+answers is not checked. Whatever shows such a case MUST say that "the port accepts connections" is what was confirmed or
+closed, and MUST NOT present the name of the service in the title as confirmed.
+
+**A recipe that is not offered.** A row can lead to a recipe for which no jobs may be created yet, because it is not in
+`recipes.All()`. At present that is `tls.certificate` (recipes.md, section 5.3). A finding with such a row is `unverifiable`
+with the cause `recipe_not_offered`, and the detail names the recipe. The same holds for a manual finding; its endpoint
+SHOULD answer with a validation error instead of creating the case. A missing row or a missing port is reported before
+this cause, because offering the recipe would not help there.
+
+Offering the recipe later does not change the table and needs no new mapping version. From then on every finding with such
+a row is mapped. An existing case is not mapped again (§4.6): it has the fingerprint of an unverifiable finding, so
+the next finding of the same kind creates a second case, with the recipe, beside it. The mapper refuses to start if one of the
+other three recipes of the table is missing, because that is a defect of the program.
 
 The recipe validates the parameters and returns their canonical form. If it refuses them, the finding is
 `unverifiable`; it is not an error, and the other lines are not affected. Every unverifiable finding has a cause
@@ -130,15 +147,16 @@ from a closed list, which is stored on the case:
 |---|---|
 | `declared_unverifiable` | the analyst chose "cannot be checked by Quittance" |
 | `no_mapping` | no row for the type or the template |
-| `no_port` | a `tcp` finding without a port |
+| `no_port` | a `tcp` or `ssl` finding whose template has a row, without a port |
 | `path_too_long` | the path of `matchedAt` was cut |
 | `path_mismatch` | the path rule is not satisfied |
 | `path_parameters_required` | `matchedAt` had path parameters |
 | `query_required` | `matchedAt` had a query |
 | `unknown_matcher` | a manual finding names a matcher that does not exist |
 | `refused_by_recipe` | the recipe refused a parameter; the detail names it and the rule, not the value |
+| `recipe_not_offered` | the finding has a row, but no jobs may be created for its recipe yet; the detail names the recipe |
 
-### 4.3 Named HTTP matchers (version 1)
+### 4.3 Named HTTP matchers
 
 Template ids, paths and match conditions were read from the `projectdiscovery/nuclei-templates`
 repository on 2026-12-24. Each matcher is a simplification of the template's conditions into one
@@ -156,7 +174,7 @@ That direction is safe: the result is still an observed match of the stated patt
 
 (The `\|` above is a literal `|` escaped for the table.)
 
-### 4.4 Certificate templates (version 2)
+### 4.4 Certificate templates
 
 Read on 2026-12-24 from `projectdiscovery/nuclei-templates` (MIT) at commit
 `3f130a3796fd5cccfddc640a7177ef9e90a493df`. The templates only name a field; what it means was read in the source
@@ -184,7 +202,7 @@ a certificate usually has a mismatch and an untrusted chain too, for which the t
 separately); `deprecated-tls`, `tls-version`, `weak-cipher-suites` and `insecure-cipher-suite-detect` (protocol
 settings); all other templates below `ssl/`.
 
-### 4.5 Alias templates (version 2)
+### 4.5 Alias templates
 
 Same date and commit as §4.4. All three query A records. nuclei writes `dns` as `type` and the host name without
 port as `matched-at` (`pkg/protocols/dns`).
@@ -197,8 +215,9 @@ port as `matched-at` (`pkg/protocols/dns`).
 
 If the name exists by the time of the check, the recipe is `inconclusive` (`alias_target_exists`), and the finding is
 not dismissed as not reproduced: the name may have been repaired, or taken by a stranger, and nobody can see which
-(recipes.md, section 6.6). The case stays `new` until the alias is removed. That is also so for a finding that was wrong from
-the start.
+(recipes.md, section 6.6). The case stays `new`. That is also so for a finding that was wrong from the start. If the alias
+is removed, the check can decide. Otherwise, once automatic reproduction has ended without a result, an approver or
+admin may attest the closure (ARCHITECTURE.md, section 4); that never counts as verified.
 
 The title of a finding ("… Takeover Detection") is the claim of its source. The interface shows the reason of the
 observation next to it.
@@ -221,13 +240,54 @@ Not mapped, and therefore `unverifiable`:
   parameters and `mappingVersion`. Recipe and parameters are in its signed `created` event, and the closure rule
   compares every later observation with those that reproduced the case (evidence-spec.md, sections 4.6 and 7.2). No
   case is mapped again.
-- The version is not part of the fingerprint (§5). For findings that both versions map in the same way nothing
+- The version is not part of the fingerprint (§5). For findings that two versions map in the same way nothing
   changes: a new one joins the existing case.
-- A finding that version 1 left `unverifiable` and version 2 maps has a different fingerprint now. If the same scan
-  is uploaded again, a new case with a recipe is created beside the old one, which stays `unverifiable`. This is
-  intended: the old case may carry a risk acceptance or an attestation that was made without a check. Somebody with
+- A finding that was left `unverifiable`, and that a later version maps or whose recipe is offered now (§4.2), has a
+  different fingerprint now. If the same scan is uploaded again, a new case with a recipe is created beside the old
+  one, which stays `unverifiable`. This is intended: the old case may carry a risk acceptance or an attestation that was made without a check. Somebody with
   the permission can end the old case with a closure attestation that names the new one.
-- Later versions follow the same rule. A row is never removed or given a new meaning in place.
+- A row is never removed or given a new meaning in place.
+
+### 4.7 Network templates that claim reachability
+
+Same date and commit as §4.4. Each template was read by itself, and each has the type `tcp`. A template is in the table
+only if its claim is that the service is reachable or present on the port, and only for services that seldom have a
+reason to be on the internet: databases, remote administration and file sharing. The templates give all of them the
+severity `info`.
+
+| nuclei `template-id` | What it matches | Why the claim is reachability |
+|---|---|---|
+| `mysql-detect` | after an empty line, an answer with `mysql` | "MySQL instance was detected." No login is tried |
+| `mongodb-detect` | an answer to `isMaster` with `logicalSessionTimeout` or `localTime` | "MongoDB service was detected." No database is read; access without a password is another template, `mongodb-unauth` |
+| `redis-detect` | an answer to `info` with `DENIED Redis`, `CONFIG REWRITE` or `NOAUTH Authentication` | "Redis service was detected." These are refusals: the server is there and does not let the scanner in. Access without a password is another template, `exposed-redis` |
+| `cql-native-transport` | the error `valid or unsupported protocol` | "CQL Native Transport Detect": the protocol of Cassandra answers on the port. The request is not valid, so nothing but an error can come back |
+| `rdp-detection` | one of nine confirmations of an RDP connection request, each known from a version of Windows (see below) | "Windows Remote Desktop Protocol was detected." The exchange is before any login. That the matcher names Windows versions is not part of the claim |
+| `vnc-service-detect` | `RFB`, the greeting of the protocol | "A Virtual Network Computing (VNC) service was detected." |
+| `telnet-detect` | `Telnet` and `Login authentication` | "Telnet Detection". What it matches is the login prompt |
+| `famatech-radmin-detect` | the start of the answer to a Radmin handshake | "Detected the Famatech Radmin service" |
+| `mikrotik-routeros-winbox` | an answer of 35 or 51 bytes in the framing of WinBox | "Detected MikroTik WinBox management service" |
+| `mikrotik-routeros-api` | the message `not logged in` in the framing of the API | "MikroTik RouterOS API was detected." The message is a refusal |
+| `rsyncd-service-detect` | `RSYNCD: ` and `ERROR: protocol startup error` | "Rsyncd service was detected." No module is listed or read |
+| `afp-server-detect` | `AFP` and `DHCAST` in the answer to a status request | "AFP Server Detect". The status is what a server tells every client before a login |
+
+Some templates declare words as hexadecimal that are not. nuclei v3.11.1 then looks for the word as it is written
+(`pkg/operators/matchers/compile.go`). In `rdp-detection` this concerns the first matcher, whose word has 11 digits: it
+looks for these digits as text, which no confirmation contains. The other nine words are valid, and one of them is enough. So the template
+misses servers that answer in another way, but its claim, and what is mapped, stay the same.
+
+Not in the table, although they are `tcp` templates on such services:
+
+- Templates that claim more than reachability. `exposed-redis`, `mongodb-unauth`, `unauth-psql`, `clickhouse-unauth` and
+  `exposed-zookeeper` claim access without authentication; `mysql-native-password` claims a weak login method, and
+  `memcached-stats` that statistics are disclosed. The recipe tests none of this.
+- `pgsql-detect`. Its description claims "authentication error messages which could reveal information", not only
+  that the server is there.
+- `nfs-v3-exposed`. It claims that version 3 of the protocol is served, which can end while the port stays open.
+- `ibm-db2-database-server`. Its text claims that a "panel" was detected, which is something else than the database service on the
+  port. Its matcher is not the reason: its words are not hexadecimal either, and nuclei looks for them as text.
+- `openssh-detect` and `ftp-detect`. The claim would fit, but such servers are often public on purpose.
+- Everything else, because it was not verified. An analyst who wants any of these ports checked can enter that by hand
+  (§4.1).
 
 ## 5. Fingerprint and dedupe
 
@@ -242,13 +302,20 @@ defined by the recipe (defaults filled in). `normalised_title` is the stored tit
 character, with runs of whitespace collapsed to one space and none at the ends. `matched_port` is the port of `matchedAt` as a decimal number, `0` if there is none: another
 port is another service, and an attestation or a risk acceptance for one must not cover the other. Scheme and path are not
 part of the fingerprint, since one weakness is often reported for many paths; whoever attests or accepts a case MUST be
-shown the `matchedAt` of all its findings. Test vectors computed without the Go
-code are in `internal/cases/testdata/fingerprints.json`.
+shown the `matchedAt` of all its findings.
+
+One consequence: the same title entered for `www.example.com` and for `https://www.example.com` gives two cases, because the
+first has no port and the second has port 443. `www.example.com:443` and `https://www.example.com/login` belong to the
+second. This is accepted. A bare host name does not say which service was meant, and taking it for port 443 would put a
+claim into the finding that nobody made. Two cases for one weakness cost a second statement by a person. One case for two
+weaknesses would let a statement about one silently cover the other, and that error cannot be seen afterwards.
+
+Test vectors computed without the Go code are in `internal/cases/testdata/fingerprints.json`.
 
 A finding whose fingerprint matches an existing case is attached to it (`finding_added`). If that case
-is `not_reproduced` it returns to `new`; if `closed_attested` it becomes `unverifiable` and a recurrence
-is recorded; if `closed_verified` an immediate regression run is scheduled (the finding itself never
-reopens a verified case — only an observation does).
+is `not_reproduced` it returns to `new`; if `closed_attested` it returns to the state in which the closure was
+attested, `unverifiable` or `new`, and a recurrence is recorded; if `closed_verified` an immediate regression run
+is scheduled (the finding itself never reopens a verified case — only an observation does).
 
 In full, with the ledger events in the order in which they are appended:
 
@@ -257,19 +324,23 @@ In full, with the ledger events in the order in which they are appended:
 | none, mapped | `created` to `new` | `reproduce` |
 | none, unverifiable | `created` to `unverifiable` | none |
 | `not_reproduced` | `finding_added`, `state_changed` to `new` (reason `new_finding`) | `reproduce` |
-| `closed_attested` | `finding_added`, `recurrence` to `unverifiable` | none |
+| `closed_attested`, attested from `unverifiable` | `finding_added`, `recurrence` to `unverifiable` | none |
+| `closed_attested`, attested from `new` | `finding_added`, `recurrence` to `new` | `reproduce` |
 | `closed_verified` | `finding_added` | `regression` |
 | `new`, `confirmed`, `remediating`, `verifying`, `unverifiable`, `risk_accepted` | `finding_added` | none |
 
 ## 6. Severity
 
-The case takes the highest severity among its findings. Severity never affects verification; it affects
-the SLA due date and ordering only.
+The case takes the highest severity among its findings. `created` records that of the first finding and `finding_added` that of
+each further one (evidence-spec.md, section 4.6), so the ledger shows when and by which entry it rose. Severity never affects
+verification; it affects the SLA due date and ordering only.
 
 ## 7. Required tests
 
-Every row of §3's reason list; every branch of §4.2, including an `ssl` finding without a port and each template id that §4.4 and §4.5 name as not mapped; for
-version 2, the uploads of §4.6 (a case from version 1 keeps its recipe and gets the finding; an `unverifiable` one stays and a second case appears), and a finding of §4.5 whose alias leads to an existing name, which stays `new` and never becomes `not_reproduced`; each matcher in §4.3 against a fixture body that
+Every row of §3's reason list; every branch of §4.2, including an `ssl` finding without a port, each template id that
+§4.4 and §4.5 name as not mapped, and the ids of §4.7 against the code; a recipe that is not offered, and the second case
+that appears once it is; a finding of §4.5 whose alias leads to an existing name, which stays `new` and never
+becomes `not_reproduced`; each matcher in §4.3 against a fixture body that
 should match and one that should not; that discarded nuclei members are absent from the database, logs
 and ledger after an upload containing a canary secret in `response`, `request`, `curl-command` and
 `extracted-results`; fingerprint stability and field-separation (two inputs that differ only in where a

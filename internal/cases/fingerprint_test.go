@@ -133,6 +133,22 @@ func TestFingerprintOfFindings(t *testing.T) {
 	if fingerprint(with("matched-at", "https://www.example.com/a")) != unverifiable {
 		t.Error("another path on the same port changes the fingerprint")
 	}
+	// The same for what an analyst enters. A bare host name has no port, and a URL has that of its scheme.
+	declared := func(target string) evidence.Digest {
+		t.Helper()
+		f, reason := NewManualFinding(target, "Weak password policy", "low", ownDomains)
+		if reason != "" {
+			t.Fatalf("%q: %s", target, reason)
+		}
+		return Fingerprint(org, f, Unverifiable())
+	}
+	bare, url := declared("www.example.com"), declared("https://www.example.com")
+	if bare == url {
+		t.Error("a host name and a URL with a port have the same fingerprint")
+	}
+	if declared("www.example.com:443") != url || declared("https://www.example.com/login") != url {
+		t.Error("the scheme or the path changes the fingerprint of an unverifiable finding")
+	}
 	for name, other := range map[string]map[string]any{
 		"host": {"matched-at": "https://example.com/.git/config"}, "scheme": {"matched-at": "http://www.example.com:443/.git/config"},
 		"port": {"matched-at": "https://www.example.com:8443/.git/config"}, "path": {"matched-at": "https://www.example.com/a/.git/config"},

@@ -184,8 +184,9 @@ func VerdictOf(p Predicate) *Verdict {
 }
 
 // SelectEntries applies section 8 of the specification: the range, every key and policy event, and what is
-// needed to check a verification or closure that began before the range. predicates[i] is entry i+1. The
-// verifier passes nil for the entries that a pack does not disclose, and learns which of the others belong.
+// needed to check a verification, a closure or an attestation in the range that rests on earlier entries.
+// predicates[i] is entry i+1. The verifier passes nil for the entries that a pack does not disclose, and learns
+// which of the others belong.
 func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 	selected := make([]bool, len(predicates))
 	history := map[ID][]int{} // indexes of the events of each case so far
@@ -204,6 +205,13 @@ func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 					complete[e.CaseID] = true
 					for _, j := range verificationHistory(predicates, history[e.CaseID]) {
 						selected[j] = true
+					}
+				case CaseClosureAttested:
+					if e.From == StateNew {
+						complete[e.CaseID] = true
+						for _, j := range historySinceNew(predicates, history[e.CaseID]) {
+							selected[j] = true
+						}
 					}
 				}
 			}
@@ -229,6 +237,20 @@ func verificationHistory(predicates []Predicate, history []int) []int {
 	}
 	return history
 }
+
+// historySinceNew returns the events from the one that last made the case new to the end of the given history. They
+// show what an attestation of a case in this state rests on.
+func historySinceNew(predicates []Predicate, history []int) []int {
+	for k := len(history) - 1; k >= 0; k-- {
+		if predicates[history[k]].(*CaseEvent).BecomesNew() {
+			return history[k:]
+		}
+	}
+	return history
+}
+
+// BecomesNew reports whether the event moves the case to new from another state, or creates it there.
+func (e *CaseEvent) BecomesNew() bool { return e.To == StateNew && e.From != StateNew }
 
 // Confirms reports whether the event is an observation-based step into the confirmed state: the kind of
 // entry that a closure names as reproducedBy.

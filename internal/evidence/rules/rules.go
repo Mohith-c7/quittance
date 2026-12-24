@@ -15,16 +15,17 @@ import (
 type Code string
 
 const (
-	InvalidPolicy        Code = "invalid-policy"
-	DuplicateVantage     Code = "duplicate-vantage"
-	TooManyObservations  Code = "too-many-observations"
-	IllegalTransition    Code = "illegal-transition"
-	ClosureTooFewRuns    Code = "closure-too-few-runs"
-	ClosureOverlap       Code = "closure-overlapping-observations"
-	ClosureInterval      Code = "closure-interval-too-short"
-	ClosureCheckMismatch Code = "closure-check-mismatch"
-	ObservationTime      Code = "observation-time"
-	IllegalActionStep    Code = "illegal-action-step"
+	InvalidPolicy          Code = "invalid-policy"
+	DuplicateVantage       Code = "duplicate-vantage"
+	TooManyObservations    Code = "too-many-observations"
+	IllegalTransition      Code = "illegal-transition"
+	ClosureTooFewRuns      Code = "closure-too-few-runs"
+	ClosureOverlap         Code = "closure-overlapping-observations"
+	ClosureInterval        Code = "closure-interval-too-short"
+	ClosureCheckMismatch   Code = "closure-check-mismatch"
+	ObservationTime        Code = "observation-time"
+	IllegalActionStep      Code = "illegal-action-step"
+	AttestationUnsupported Code = "attestation-unsupported"
 )
 
 // Violation is a broken rule.
