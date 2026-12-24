@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"os/exec"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -145,27 +148,51 @@ func checkLargePack(tb testing.TB, name string, n int, data []byte, opts verifie
 
 // A small pack must not keep the verifier busy for minutes. The time is measured by BenchmarkVerifyLargeParts. This
 // test looks at the memory that is allocated, which does not depend on how busy the machine is: working through
-// a large part again needs a new copy of it.
+// a large part again needs a new copy of it. Go counts allocations for the process as a whole, so each kind of pack is
+// measured in a process of its own. That way they, and the other tests, can run at the same time.
 func TestLargePartsAreNotWorkedThroughForEveryEntry(t *testing.T) {
-	for name, shape := range largePacks {
+	const few, many = 40, 240
+	if name := os.Getenv(measuredPack); name != "" {
+		fmt.Printf("%s%d\n", measuredPack, (allocatedFor(t, name, many)-allocatedFor(t, name, few))/(many-few))
+		return
+	}
+	t.Parallel()
+	for name := range largePacks {
 		t.Run(name, func(t *testing.T) {
-			allocated := func(n int) uint64 {
-				l := evidencetest.NewReady(t, "large")
-				data, opts := marshal(t, shape.build(t, l, n)), trust(l)
-				var before, after runtime.MemStats
-				runtime.ReadMemStats(&before)
-				checkLargePack(t, name, n, data, opts)
-				runtime.ReadMemStats(&after)
-				return after.TotalAlloc - before.TotalAlloc
+			t.Parallel()
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestLargePartsAreNotWorkedThroughForEveryEntry$")
+			cmd.Env = append(os.Environ(), measuredPack+"="+name)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
 			}
-			const few, many = 40, 240
-			perEntry := (int64(allocated(many)) - int64(allocated(few))) / (many - few)
+			_, measured, _ := strings.Cut(string(out), measuredPack)
+			line, _, _ := strings.Cut(measured, "\n")
+			perEntry, err := strconv.ParseInt(strings.TrimSpace(line), 10, 64)
+			if err != nil {
+				t.Fatalf("no measurement: %v\n%s", err, out)
+			}
 			t.Logf("%d bytes for each further entry", perEntry)
 			if perEntry > largePart/4 {
 				t.Errorf("each further entry makes the verifier allocate %d bytes; the large part has about %d", perEntry, largePart)
 			}
 		})
 	}
+}
+
+// measuredPack is the environment variable that names the pack to measure, and what the measurement is printed after.
+const measuredPack = "QUITTANCE_TEST_MEASURED_PACK"
+
+// allocatedFor returns how many bytes this process allocates while it verifies a pack of largePacks.
+func allocatedFor(t *testing.T, name string, n int) int64 {
+	t.Helper()
+	l := evidencetest.NewReady(t, "large")
+	data, opts := marshal(t, largePacks[name].build(t, l, n)), trust(l)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	checkLargePack(t, name, n, data, opts)
+	runtime.ReadMemStats(&after)
+	return int64(after.TotalAlloc - before.TotalAlloc)
 }
 
 // BenchmarkVerifyLargeParts measures small hostile packs:

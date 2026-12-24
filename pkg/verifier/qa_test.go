@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -263,8 +264,10 @@ func randomLedger(t *testing.T, seed uint64) (*evidencetest.Ledger, []*evidencet
 // What an honest server writes must verify, whatever the interleaving and wherever the range is cut, and the
 // reported states must be the real ones.
 func TestRandomHonestLedgersVerify(t *testing.T) {
-	closures, attested := 0, 0
-	for seed := range uint64(5) {
+	t.Parallel()
+	var closures, attested atomic.Int64
+	inParallel(t, "seed", 5, func(t *testing.T, i int) {
+		seed := uint64(i)
 		l, cases := randomLedger(t, seed)
 		head, _ := l.Head()
 		for _, env := range l.Entries {
@@ -273,7 +276,7 @@ func TestRandomHonestLedgersVerify(t *testing.T) {
 				t.Fatal(err)
 			}
 			if e, ok := p.(*evidence.CaseEvent); ok && e.Event == evidence.CaseClosureAttested && e.From == evidence.StateNew {
-				attested++
+				attested.Add(1)
 			}
 		}
 		rnd := rand.New(rand.NewPCG(seed, 2))
@@ -302,41 +305,43 @@ func TestRandomHonestLedgersVerify(t *testing.T) {
 				}
 			}
 			if from == 1 {
-				closures += len(r.Closures)
+				closures.Add(int64(len(r.Closures)))
 			}
 		}
-	}
-	if closures < 5 || attested < 3 {
-		t.Errorf("the random ledgers had only %d closures and %d attestations of new cases; the test proves little", closures, attested)
+	})
+	if closures.Load() < 5 || attested.Load() < 3 {
+		t.Errorf("the random ledgers had only %d closures and %d attestations of new cases; the test proves little", closures.Load(), attested.Load())
 	}
 }
 
 // Dropping any one observation or any one entry of a pack with every unsigned list kept consistent fails,
 // and so does putting back an entry of another position.
 func TestEveryEntryAndObservationIsNeeded(t *testing.T) {
+	t.Parallel()
 	l, _ := evidencetest.FullScenario(t)
 	opts := trust(l)
 	head, _ := l.Head()
-	for i := range int(head) {
-		p := l.Pack(1, 0)
+	pack := l.Pack(1, 0)
+	inParallel(t, "entry", int(head), func(t *testing.T, i int) {
+		p := clone(pack)
 		p.Entries = slices.Delete(p.Entries, i, i+1)
 		if f := failure(t, p, opts); f.Rule != verifier.RuleEntryMissing || f.Seq != uint64(i+1) {
 			t.Errorf("entry %d dropped: %v", i+1, f)
 		}
-		p = l.Pack(1, 0)
+		p = clone(pack)
 		other := (i + 7) % int(head)
 		p.Entries[i].Envelope, p.Chain[i] = p.Entries[other].Envelope, p.Chain[other]
 		if f := failure(t, p, opts); f.Rule != verifier.RuleChainPosition || f.Seq != uint64(i+1) {
 			t.Errorf("entry %d replaced by entry %d: %v", i+1, other+1, f)
 		}
-	}
-	for i := range l.Pack(1, 0).Observations {
-		p := l.Pack(1, 0)
+	})
+	inParallel(t, "observation", len(pack.Observations), func(t *testing.T, i int) {
+		p := clone(pack)
 		p.Observations = slices.Delete(p.Observations, i, i+1)
 		if f := failure(t, p, opts); f.Rule != verifier.RuleObservationMissing || f.Seq == 0 || f.Observation.IsZero() {
 			t.Errorf("observation %d dropped: %v", i, f)
 		}
-	}
+	})
 }
 
 // The verifier must accept a pack in any JSON layout and either base64 alphabet, and ignore members it does
@@ -398,6 +403,7 @@ func TestPackLayouts(t *testing.T) {
 // Random damage to the text of a pack must give an ordinary failure or leave the verified content alone,
 // never a panic.
 func TestRandomDamageNeverPanics(t *testing.T) {
+	t.Parallel()
 	l := evidencetest.NewReady(t, "damage")
 	c := l.NewCase(evidencetest.PortCheck("db.example.com", `{"port":5432}`))
 	c.Reproduce(E, E, E)
@@ -407,6 +413,11 @@ func TestRandomDamageNeverPanics(t *testing.T) {
 	data, opts := marshal(t, l.Pack(1, 0)), trust(l)
 	infoAt := bytes.LastIndex(data, []byte(`"info"`))
 	rnd := rand.New(rand.NewPCG(1, 1))
+	type damaged struct {
+		at      int
+		changed []byte
+	}
+	var packs []damaged
 	for range 500 {
 		changed := bytes.Clone(data)
 		at := rnd.IntN(infoAt)
@@ -418,6 +429,10 @@ func TestRandomDamageNeverPanics(t *testing.T) {
 		case 2:
 			changed = slices.Insert(changed, at, data[at:min(at+1+rnd.IntN(200), infoAt)]...)
 		}
+		packs = append(packs, damaged{at, changed})
+	}
+	inParallel(t, "damage", len(packs), func(t *testing.T, i int) {
+		at, changed := packs[i].at, packs[i].changed
 		r, err := verifier.Verify(changed, opts)
 		if err == nil {
 			// Only encodings that decode to the same bytes may pass: the closure must be untouched.
@@ -427,7 +442,7 @@ func TestRandomDamageNeverPanics(t *testing.T) {
 		} else if f := (*verifier.Failure)(nil); !errors.As(err, &f) || f.Rule == "" || f.Step < 1 || f.Step > 8 {
 			t.Fatalf("damage at byte %d: %v", at, err)
 		}
-	}
+	})
 }
 
 func TestConcurrentVerificationsDoNotInterfere(t *testing.T) {

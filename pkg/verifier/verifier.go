@@ -49,7 +49,7 @@ const (
 	RuleEarlierCheckpoint  Rule = "earlier-checkpoint"
 	RuleObservationMissing Rule = "observation-missing"
 	RuleObservationUnused  Rule = "observation-unreferenced"
-	RuleObservationContent Rule = "observation-mismatch"
+	RuleObservationContent Rule = Rule(rules.ObservationMismatch)
 	RuleObservationTime    Rule = "observation-time"
 	RuleVerdict            Rule = "verdict-mismatch"
 	RulePolicy             Rule = "policy-mismatch"

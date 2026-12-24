@@ -184,13 +184,14 @@ func VerdictOf(p Predicate) *Verdict {
 }
 
 // SelectEntries applies section 8 of the specification: the range, every key and policy event, and what is
-// needed to check a verification, a closure or an attestation in the range that rests on earlier entries.
+// needed to check a run, a closure or an attestation in the range that rests on earlier entries.
 // predicates[i] is entry i+1. The verifier passes nil for the entries that a pack does not disclose, and learns
 // which of the others belong.
 func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 	selected := make([]bool, len(predicates))
 	history := map[ID][]int{} // indexes of the events of each case so far
 	complete := map[ID]bool{}
+	created := map[ID]int{} // index of the created event of each case
 	for i, p := range predicates {
 		seq := uint64(i + 1)
 		inRange := seq >= from && seq <= to
@@ -198,6 +199,12 @@ func SelectEntries(predicates []Predicate, from, to uint64) []bool {
 		case *KeyEvent, *PolicyEvent:
 			selected[i] = true
 		case *CaseEvent:
+			if e.Event == CaseCreated {
+				created[e.CaseID] = i
+			}
+			if j, ok := created[e.CaseID]; ok && inRange && e.NeedsCreated() {
+				selected[j] = true
+			}
 			if inRange && !complete[e.CaseID] {
 				switch e.Event {
 				case CaseClosedVerified, CaseVerificationRun, CaseRecheckClean, CaseRegression:
@@ -247,6 +254,12 @@ func historySinceNew(predicates []Predicate, history []int) []int {
 		}
 	}
 	return history
+}
+
+// NeedsCreated reports whether the event can be judged only together with the created event of its case: a run, a
+// verified closure and an attestation depend on whether the case has a recipe, and a run on which.
+func (e *CaseEvent) NeedsCreated() bool {
+	return e.Verdict != nil || e.Event == CaseClosedVerified || e.Event == CaseClosureAttested
 }
 
 // BecomesNew reports whether the event moves the case to new from another state, or creates it there.

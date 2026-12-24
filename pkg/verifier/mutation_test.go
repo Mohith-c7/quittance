@@ -85,12 +85,14 @@ func flips(t *testing.T, raw []byte, step int) [][]byte {
 }
 
 func TestFlippedBytesInEveryEnvelope(t *testing.T) {
+	t.Parallel()
 	l, _ := evidencetest.FullScenario(t)
 	opts := trust(l)
 	const step = 211 // a few bytes of the payload and one of the signature of every envelope
-	for i := range l.Entries {
+	pack := l.Pack(1, 0)
+	inParallel(t, "entry", len(l.Entries), func(t *testing.T, i int) {
 		for _, changed := range flips(t, l.Entries[i].Bytes(), step) {
-			p := l.Pack(1, 0)
+			p := clone(pack)
 			p.Entries[i].Envelope = changed
 			wantFailure(t, p, opts, verifier.RuleEntryDigest, uint64(i+1))
 
@@ -101,50 +103,56 @@ func TestFlippedBytesInEveryEnvelope(t *testing.T) {
 				t.Errorf("entry %d with the chain recomputed: %v", i+1, f)
 			}
 		}
-	}
-	pack := l.Pack(1, 0)
-	for i := range pack.Observations {
+	})
+	inParallel(t, "observation", len(pack.Observations), func(t *testing.T, i int) {
 		for _, changed := range flips(t, pack.Observations[i], step) {
-			p := l.Pack(1, 0)
+			p := clone(pack)
 			p.Observations[i] = changed
 			f := failure(t, p, opts)
 			if f.Rule != verifier.RuleObservationMissing && f.Rule != verifier.RuleStatement || f.Step != 7 {
 				t.Errorf("observation %d: %v", i, f)
 			}
 		}
-	}
+	})
 }
 
 // Every single byte, in the places where nothing after the envelope could reveal the change.
 func TestEveryFlippedByteOfTheLastEntryAndTheCheckpoint(t *testing.T) {
+	t.Parallel()
 	l := evidencetest.NewReady(t, "flip")
 	opts := trust(l)
 	last := len(l.Entries) - 1
-	for n, changed := range flips(t, l.Entries[last].Bytes(), 1) {
-		p := l.Pack(1, 0)
-		p.Entries[last].Envelope, p.Chain[last] = changed, evidence.DigestOf(changed)
+	pack := l.Pack(1, 0)
+	entries := flips(t, l.Entries[last].Bytes(), 1)
+	inParallel(t, "last entry", len(entries), func(t *testing.T, n int) {
+		p := clone(pack)
+		p.Entries[last].Envelope, p.Chain[last] = entries[n], evidence.DigestOf(entries[n])
 		if f := failure(t, p, opts); f.Seq != uint64(last+1) || f.Step > 5 {
 			t.Errorf("change %d of the last entry: %v", n, f)
 		}
-	}
-	for n, changed := range flips(t, l.Checkpoint().Bytes(), 1) {
-		p := l.Pack(1, 0)
-		p.Checkpoint = changed
+	})
+	checkpoints := flips(t, l.Checkpoint().Bytes(), 1)
+	inParallel(t, "checkpoint", len(checkpoints), func(t *testing.T, n int) {
+		p := clone(pack)
+		p.Checkpoint = checkpoints[n]
 		if f := failure(t, p, opts); f.Rule != verifier.RuleCheckpoint {
 			t.Errorf("change %d of the checkpoint: %v", n, f)
 		}
-	}
-	early := l.Checkpoint().Bytes()
+	})
+	early := flips(t, l.Checkpoint().Bytes(), 7)
 	l.SetPolicy(evidencetest.DefaultPolicy())
-	for n, changed := range flips(t, early, 7) {
-		opts.EarlierCheckpoint = changed
-		if f := failure(t, l.Pack(1, 0), opts); f.Rule != verifier.RuleEarlierCheckpoint {
+	pack = l.Pack(1, 0)
+	inParallel(t, "earlier checkpoint", len(early), func(t *testing.T, n int) {
+		opts := opts
+		opts.EarlierCheckpoint = early[n]
+		if f := failure(t, pack, opts); f.Rule != verifier.RuleEarlierCheckpoint {
 			t.Errorf("change %d of the earlier checkpoint: %v", n, f)
 		}
-	}
+	})
 }
 
 func TestStructuralMutations(t *testing.T) {
+	t.Parallel()
 	l, m := evidencetest.FullScenario(t)
 	genesis := evidence.Fingerprint(evidencetest.Public(evidencetest.Key("acme ledger 1")))
 	opts := verifier.Options{TrustedKey: &genesis} // known also when the rotation is cut off
@@ -280,9 +288,11 @@ func TestStructuralMutations(t *testing.T) {
 			p.Entries = slices.DeleteFunc(p.Entries, func(e evidence.PackEntry) bool { return e.Seq == m.FixClaimed })
 		}, verifier.RuleEntryMissing, m.FixClaimed + 1},
 	}
+	pack := l.Pack(1, 0)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := l.Pack(1, 0)
+			t.Parallel()
+			p := clone(pack)
 			tt.change(p)
 			wantFailure(t, p, opts, tt.rule, tt.seq)
 		})
@@ -342,6 +352,7 @@ func TestForeignKey(t *testing.T) {
 }
 
 func TestKeyMutations(t *testing.T) {
+	t.Parallel()
 	is := func(p evidence.LedgerPredicate, event evidence.KeyEventType) bool {
 		k, ok := p.(*evidence.KeyEvent)
 		return ok && k.Event == event
@@ -467,6 +478,7 @@ func TestKeyMutations(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			l := evidencetest.NewReady(t, "keys")
 			seq := tt.build(l)
 			wantFailure(t, l.Pack(1, 0), trust(l), tt.rule, seq)
@@ -505,6 +517,7 @@ func onCase(l *evidencetest.Ledger, event evidence.CaseEventType, f func(e *evid
 // Conclusions that the evidence does not support, signed by the genuine keys: what a faulty or dishonest
 // server would produce.
 func TestUnsupportedConclusions(t *testing.T) {
+	t.Parallel()
 	check := evidencetest.PortCheck("db.example.com", `{"port":5432}`)
 	confirmed := func(l *evidencetest.Ledger) *evidencetest.Case {
 		c := l.NewCase(check)
@@ -646,19 +659,22 @@ func TestUnsupportedConclusions(t *testing.T) {
 		}, verifier.Rule(rules.ClosureOverlap)},
 		{"closure with another recipe", func(l *evidencetest.Ledger) uint64 {
 			c := verifying(l)
-			onVerifyRun(l, c, func(o *evidence.Observation) { o.Recipe.ID = "http.path_exposed" })
-			return c.Close()
-		}, verifier.Rule(rules.ClosureCheckMismatch)},
+			seq := onVerifyRun(l, c, func(o *evidence.Observation) { o.Recipe.ID = "http.path_exposed" })
+			c.Close()
+			return seq
+		}, verifier.RuleObservationContent},
 		{"closure with another recipe version", func(l *evidencetest.Ledger) uint64 {
 			c := verifying(l)
-			onVerifyRun(l, c, func(o *evidence.Observation) { o.Recipe.Version = 2 })
-			return c.Close()
-		}, verifier.Rule(rules.ClosureCheckMismatch)},
+			seq := onVerifyRun(l, c, func(o *evidence.Observation) { o.Recipe.Version = 2 })
+			c.Close()
+			return seq
+		}, verifier.RuleObservationContent},
 		{"closure with other parameters", func(l *evidencetest.Ledger) uint64 {
 			c := verifying(l)
-			onVerifyRun(l, c, func(o *evidence.Observation) { o.Params = []byte(`{"port":5433}`) })
-			return c.Close()
-		}, verifier.Rule(rules.ClosureCheckMismatch)},
+			seq := onVerifyRun(l, c, func(o *evidence.Observation) { o.Params = []byte(`{"port":5433}`) })
+			c.Close()
+			return seq
+		}, verifier.RuleObservationContent},
 		{"closure with another target", func(l *evidencetest.Ledger) uint64 {
 			return onVerifyRun(l, verifying(l), func(o *evidence.Observation) { o.Target = "db2.example.com" })
 		}, verifier.RuleObservationContent},
@@ -823,6 +839,7 @@ func TestUnsupportedConclusions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			l := evidencetest.NewReady(t, "conclusions")
 			seq := tt.build(l)
 			wantFailure(t, l.Pack(1, 0), trust(l), tt.rule, seq)

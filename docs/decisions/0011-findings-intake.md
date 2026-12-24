@@ -82,9 +82,8 @@ after that source; it is not the output of a run.
   retries were exhausted is known to the server only. Rejected: moving such a case to `unverifiable` first,
   because it has a recipe, and the ledger would say something untrue. The verifier enforces that too: `state_changed` from `new`
   to `unverifiable` was legal for every case, so this detour would have led to an attestation without an attempt, even after a
-  confirmed exposure. It is now legal only for a case without a recipe, which needs it when a risk acceptance ends. A
-  pack that does not show whether the case has a recipe still verifies, because packs need not contain the `created` entry, and the
-  report says that this is not established.
+  confirmed exposure. It is now legal only for a case without a recipe, which needs it when a risk acceptance ends. (A
+  pack that did not show whether the case has a recipe still verified at this point. See "Decided after the gate".)
 - **A recurrence goes back to where the closure was attested.** `recurrence` says so in `to`, which was always
   `unverifiable` before. A case attested from `new` is checked again. The state is not a free choice of the server: the
   verifier compares it with the attestation if that is disclosed. `Attach` therefore needs to be told the state, and the table
@@ -101,6 +100,22 @@ after that source; it is not the output of a run.
   specified, implemented and tested. Adding the path would be a change of the fingerprint, which the architect would have to decide.
 - **The second length check of `NormaliseHostname`** changes no result, only the time that a hostile name costs, so no test
   noticed its removal. The encoding is now a parameter of an internal function, and a test sees which names reach it.
+
+## Decided after the gate
+
+- **A case without a recipe can never be verified** (E5.3). The verifier enforced only the other direction: it took any run as
+  proof of a recipe, so a case created as `unverifiable` could be risk-accepted, become `new`, be reproduced and end as
+  `closed_verified`. A run of such a case is now refused (`run-without-recipe`), and so are the states that only a run
+  leads to. The rule is `rules.CheckWithoutRecipe`, for the server to use as well.
+- **Every run is compared with the `created` event.** This was the case only for reproductions, and only when `created` happened to be
+  disclosed. Re-checks were compared with the confirming run, and verification runs only when they counted toward a closure, so
+  a run with another check went unnoticed when no closure followed. `rules.CheckRun` now covers all four kinds. As a result, a run
+  with another check is reported at its own entry as `observation-mismatch`, before a closure can be reported as `closure-check-mismatch`.
+- **A pack discloses `created` with every run, verified closure and attestation**, wherever its range begins. Without it neither rule can
+  be checked. This makes partial packs from earlier builds invalid. None had been released, and the golden pack, which has the full range,
+  verifies unchanged. The entry adds the source of the finding, and its severity, time and actor, to what is shared.
+- **A withheld "became new" entry is reported and no longer refused if `created` made the case `new` too.** The verifier cannot tell which of the two an
+  attempt followed. Whoever made the pack could get the same result before by including `created`.
 
 ## Consequences to know about
 

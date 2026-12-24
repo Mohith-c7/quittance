@@ -54,9 +54,35 @@ func CheckTransition(event evidence.CaseEventType, from, to evidence.State) erro
 
 // CheckRecipe returns a *Violation if an event moves a case that has a recipe into or out of unverifiable. That state says
 // that Quittance cannot check the case. Whether a case has a recipe is decided when it is created and never changes.
+// CheckWithoutRecipe is the counterpart for the other cases.
 func CheckRecipe(hasRecipe bool, from, to evidence.State) error {
 	if hasRecipe && (from == evidence.StateUnverifiable || to == evidence.StateUnverifiable) {
 		return violation(IllegalTransition, "the case has a recipe, so it cannot be %q", evidence.StateUnverifiable)
+	}
+	return nil
+}
+
+// statesAfterRuns are the states that a case can reach only through a run.
+var statesAfterRuns = []evidence.State{evidence.StateConfirmed, evidence.StateNotReproduced, evidence.StateRemediating,
+	evidence.StateVerifying, evidence.StateClosedVerified}
+
+// CheckWithoutRecipe returns a *Violation unless the event is possible for a case that was created without a recipe.
+// Nothing says what a run of such a case would have to check, so it has none and can never be verified. The other
+// conditions follow from that. They matter to a verifier that does not see every entry of the case.
+func CheckWithoutRecipe(event evidence.CaseEventType, from, to evidence.State) error {
+	switch event {
+	case evidence.CaseReproductionVerdict, evidence.CaseVerificationRun, evidence.CaseRecheckClean, evidence.CaseRegression:
+		return violation(RunWithoutRecipe, "the case was created without a recipe, so it cannot have a run, but this %s records one", event)
+	}
+	for _, state := range []evidence.State{from, to} {
+		if slices.Contains(statesAfterRuns, state) {
+			return violation(IllegalTransition, "the case was created without a recipe, so it has no runs, and only a run leads to %q", state)
+		}
+	}
+	// An attestation from new rests on runs, and a recurrence to new follows only such an attestation.
+	if event == evidence.CaseClosureAttested && from == evidence.StateNew || event == evidence.CaseRecurrence && to == evidence.StateNew {
+		return violation(IllegalTransition, "the case was created without a recipe, so its closure can be attested only from %q",
+			evidence.StateUnverifiable)
 	}
 	return nil
 }

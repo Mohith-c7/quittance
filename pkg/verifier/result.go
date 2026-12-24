@@ -50,8 +50,8 @@ type Result struct {
 	// UnseenReproductions are cases whose closure was attested in the range after attempts to reproduce them, where the
 	// pack leaves out entries between those attempts. One of them may be a run that decided.
 	UnseenReproductions []evidence.ID
-	// UnseenRecipes are cases whose closure was attested in the range as unverifiable, where no disclosed entry shows
-	// whether the case has a recipe. If it has one, the state was wrong and the closure needed attempts to reproduce it.
+	// UnseenRecipes are cases with events in the range whose created entry is not disclosed, so that nothing shows whether
+	// they have a recipe. None of these events is a run, a verified closure or an attestation: those need that entry.
 	UnseenRecipes []evidence.ID
 
 	Observations int
@@ -142,6 +142,9 @@ func (v *verification) summarise() *Result {
 		if c.eventsInRange == 0 {
 			continue
 		}
+		if !c.created {
+			r.UnseenRecipes = append(r.UnseenRecipes, id)
+		}
 		later := lastUndisclosed > c.lastSeq
 		if c.closure != nil {
 			c.closure.MayHaveEnded = later
@@ -220,7 +223,7 @@ func (r *Result) NotEstablished() []string {
 		out = append(out, fmt.Sprintf("That no run decided case %s between the time it last became new and the attestation of its closure. The pack leaves out entries in between.", id))
 	}
 	for _, id := range r.UnseenRecipes {
-		out = append(out, fmt.Sprintf("That case %s could not be checked. Its closure was attested as that of an unverifiable case, but the entry that created it is not disclosed.", id))
+		out = append(out, fmt.Sprintf("Whether case %s was created with a recipe, and so whether it can have been in the states that its entries name. The entry that created it is not disclosed.", id))
 	}
 	return append(out,
 		"That the holder of the ledger key did not rewrite the ledger before the checkpoint was handed over.",

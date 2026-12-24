@@ -71,6 +71,10 @@ func TestBuildPackSelectsWhatTheRangeNeeds(t *testing.T) {
 		}
 		return out
 	}
+	created := historyFrom(1, m.Reproduced-1) // needed with every run and closure
+	if len(created) != 1 {
+		t.Fatalf("the case has the entries %v before it was reproduced", created)
+	}
 	tests := []struct {
 		name     string
 		from, to uint64
@@ -79,11 +83,13 @@ func TestBuildPackSelectsWhatTheRangeNeeds(t *testing.T) {
 		{"everything", 1, head, span(1, head)},
 		{"no case event in the range", 6, 7, slices.Concat(span(1, 7), []uint64{m.Rotation})},
 		{"closure only", m.FirstClosure, m.FirstClosure,
-			slices.Concat(keysAndPolicy, historyFrom(m.Reproduced, m.FirstClosure), []uint64{m.Rotation})},
+			slices.Concat(keysAndPolicy, created, historyFrom(m.Reproduced, m.FirstClosure), []uint64{m.Rotation})},
 		{"re-check only", m.Recheck, m.Recheck,
-			slices.Concat(keysAndPolicy, historyFrom(m.Reproduced, m.Recheck), []uint64{m.Rotation})},
+			slices.Concat(keysAndPolicy, created, historyFrom(m.Reproduced, m.Recheck), []uint64{m.Rotation})},
+		{"fix claim only", m.FixClaimed, m.FixClaimed, slices.Concat(keysAndPolicy, []uint64{m.FixClaimed, m.Rotation})},
+		{"reproduction only", m.Reproduced, m.Reproduced, slices.Concat(keysAndPolicy, created, []uint64{m.Reproduced, m.Rotation})},
 		{"second closure only", m.SecondClosure, m.SecondClosure,
-			slices.Concat(keysAndPolicy, span(m.Regression, m.SecondClosure))},
+			slices.Concat(keysAndPolicy, created, span(m.Regression, m.SecondClosure))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,7 +104,8 @@ func TestBuildPackSelectsWhatTheRangeNeeds(t *testing.T) {
 	}
 }
 
-// An attestation of a case that is new rests on the attempts to reproduce it since it last became so.
+// An attestation rests on the created entry, and that of a case that is new also on the attempts to reproduce it since it
+// last became so.
 func TestBuildPackDisclosesWhatAnAttestationRestsOn(t *testing.T) {
 	l := evidencetest.NewReady(t, "attested")
 	c := l.NewCase(evidencetest.PortCheck("db.example.com", `{"port":5432}`)) // 6
@@ -115,9 +122,9 @@ func TestBuildPackDisclosesWhatAnAttestationRestsOn(t *testing.T) {
 		from, to uint64
 		want     []uint64
 	}{
-		{"attestation of a new case", 12, 12, slices.Concat(span(1, 5), []uint64{becameNew, 9, 11, 12})},
-		{"range that begins at an attempt", 11, 13, slices.Concat(span(1, 5), []uint64{becameNew, 9, 11, 12, 13})},
-		{"attestation of an unverifiable case", 13, 13, slices.Concat(span(1, 5), []uint64{13})},
+		{"attestation of a new case", 12, 12, slices.Concat(span(1, 5), []uint64{6, becameNew, 9, 11, 12})},
+		{"range that begins at an attempt", 11, 13, slices.Concat(span(1, 5), []uint64{6, becameNew, 9, 10, 11, 12, 13})},
+		{"attestation of an unverifiable case", 13, 13, slices.Concat(span(1, 5), []uint64{10, 13})},
 		{"recurrence", 14, 14, slices.Concat(span(1, 5), []uint64{14})},
 	} {
 		if got := seqs(l.Pack(tt.from, tt.to)); !slices.Equal(got, tt.want) {

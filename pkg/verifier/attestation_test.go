@@ -41,6 +41,7 @@ func verified(t *testing.T, l *evidencetest.Ledger, p *evidence.Pack, opts verif
 
 // A person closes a case that nobody could reproduce. That is a legal end, and never a verified one.
 func TestAttestationOfACaseThatStaysNew(t *testing.T) {
+	t.Parallel()
 	l := evidencetest.NewReady(t, "attested")
 	c := newCase(l)
 	c.Reproduce(I, I, I)
@@ -75,13 +76,14 @@ func TestAttestationOfACaseThatStaysNew(t *testing.T) {
 
 	// The pack for any part of it has what the verifier needs.
 	head, _ := l.Head()
-	for from := uint64(1); from <= head; from++ {
+	inParallel(t, "from", int(head), func(t *testing.T, i int) {
+		from := uint64(i + 1)
 		for to := from; to <= head; to++ {
 			if _, err := verifier.Verify(marshal(t, l.Pack(from, to)), opts); err != nil {
 				t.Errorf("range %d to %d: %v", from, to, err)
 			}
 		}
-	}
+	})
 }
 
 func TestUnsupportedAttestations(t *testing.T) {
@@ -173,7 +175,12 @@ func TestWithheldAttemptsBeforeAnAttestation(t *testing.T) {
 
 	p = l.Pack(attested, attested)
 	withhold(t, l, p, becameNew)
-	wantFailure(t, p, trust(l), verifier.RuleEntryMissing, attested)
+	// The created entry made the case new too, so nothing disclosed contradicts it. The result says what may be missing.
+	if r, _ = verified(t, l, p, trust(l)); !slices.Equal(r.UnseenReproductions, []evidence.ID{c.ID}) {
+		t.Errorf("unseen = %v", r.UnseenReproductions)
+	}
+	withhold(t, l, p, created)
+	wantFailure(t, p, trust(l), verifier.RuleEntryMissing, first)
 
 	// With the older history in its place, the run that saw the exposure counts against the attestation.
 	for _, seq := range []uint64{exposed, created} {
@@ -192,9 +199,9 @@ func TestWithheldAttemptsBeforeAnAttestation(t *testing.T) {
 	}
 	wantFailure(t, p, trust(l), ruleAttestation, attested)
 
-	// The history of an unverifiable case is not needed, and so does not belong in the pack.
+	// The history of an unverifiable case is not needed, except for its created entry, and so does not belong in the pack.
 	seq := other.Attest()
-	if p := l.Pack(seq, seq); slices.ContainsFunc(p.Entries, func(e evidence.PackEntry) bool { return e.Seq > 5 && e.Seq < seq }) {
+	if p := l.Pack(seq, seq); slices.ContainsFunc(p.Entries, func(e evidence.PackEntry) bool { return e.Seq > 5 && e.Seq < seq && e.Seq != first+1 }) {
 		t.Error("the pack for the attestation of an unverifiable case has older case events")
 	}
 }
@@ -280,13 +287,16 @@ func TestCaseWithARecipeIsNeverUnverifiable(t *testing.T) {
 	attested := c.Attest()
 	recurred := c.Recur()
 	wantFailure(t, l.Pack(1, 0), trust(l), illegal, moved)
-	// Without the created entry, the run shows that the case has a recipe.
 	wantFailure(t, l.Pack(created+1, 0), trust(l), illegal, moved)
-	// Without both, nothing disclosed shows it, and the result says so.
-	for _, from := range []uint64{ended, moved, attested} {
-		r, out := verified(t, l, l.Pack(from, recurred), trust(l))
-		if !slices.Equal(r.UnseenRecipes, []evidence.ID{c.ID}) || !strings.Contains(out, "That case "+c.ID.String()+" could not be checked.") {
-			t.Errorf("range from %d: unseen = %v, output:\n%s", from, r.UnseenRecipes, out)
+	// The pack for the attestation has the created entry, wherever the range begins.
+	for from, at := range map[uint64]uint64{ended: moved, moved: moved, attested: attested} {
+		wantFailure(t, l.Pack(from, recurred), trust(l), illegal, at)
+	}
+	// A pack without the attestation need not have it. Then nothing disclosed shows the recipe, and the result says so.
+	for from, to := range map[uint64]uint64{ended: moved, moved: moved, recurred: recurred} {
+		r, out := verified(t, l, l.Pack(from, to), trust(l))
+		if !slices.Equal(r.UnseenRecipes, []evidence.ID{c.ID}) || !strings.Contains(out, "Whether case "+c.ID.String()+" was created with a recipe") {
+			t.Errorf("range %d to %d: unseen = %v, output:\n%s", from, to, r.UnseenRecipes, out)
 		}
 	}
 
@@ -319,18 +329,21 @@ func TestCaseWithoutARecipeReturnsToUnverifiable(t *testing.T) {
 	c.Change(evidence.StateUnverifiable, "no_recipe")
 	attested := c.Attest()
 	r, out := verified(t, l, l.Pack(created, 0), trust(l))
-	if r.Cases[0].State != evidence.StateClosedAttested || len(r.UnseenRecipes) != 0 || strings.Contains(out, "could not be checked") {
+	if r.Cases[0].State != evidence.StateClosedAttested || len(r.UnseenRecipes) != 0 || strings.Contains(out, "was created with a recipe") {
 		t.Errorf("cases = %+v, unseen = %v, output:\n%s", r.Cases, r.UnseenRecipes, out)
 	}
-	// An attestation before the range is not a statement of this pack.
+	// The pack for the attestation alone shows it as well. One for what comes after need not, and says so.
+	if r, _ = verified(t, l, l.Pack(attested, attested), trust(l)); len(r.UnseenRecipes) != 0 {
+		t.Errorf("unseen = %v", r.UnseenRecipes)
+	}
 	c.Recur()
-	if r, _ = verified(t, l, l.Pack(attested+1, 0), trust(l)); len(r.UnseenRecipes) != 0 {
+	if r, _ = verified(t, l, l.Pack(attested+1, 0), trust(l)); !slices.Equal(r.UnseenRecipes, []evidence.ID{c.ID}) {
 		t.Errorf("unseen = %v", r.UnseenRecipes)
 	}
 }
 
-// Entries that are not disclosed may hold another attestation, so a recurrence after a gap is not compared with the one
-// before it. This pack fails for what it withholds, and not at the recurrence, which the disclosed entries do not contradict.
+// Entries that are not disclosed may hold another attestation, so a recurrence after them is taken over as signed. The
+// created entry settles it all the same: a case without a recipe cannot have been attested from new.
 func TestRecurrenceAfterAGapIsTakenOver(t *testing.T) {
 	l := evidencetest.NewReady(t, "recurrence after a gap")
 	c := l.NewUnverifiableCase("db.example.com")
@@ -343,7 +356,7 @@ func TestRecurrenceAfterAGapIsTakenOver(t *testing.T) {
 	c.Check = &check
 	c.Reproduce(I, I, I)
 	second := c.Attest() // from new
-	c.Recur()
+	recurred := c.Recur()
 	c.Reproduce(E, E, E)
 	fix := c.ClaimFix()
 	run := c.Verify(C, C, C)
@@ -354,5 +367,10 @@ func TestRecurrenceAfterAGapIsTakenOver(t *testing.T) {
 		withhold(t, l, p, seq)
 	}
 	withhold(t, l, p, fix)
-	wantFailure(t, p, trust(l), verifier.RuleEntryMissing, run)
+	wantFailure(t, p, trust(l), verifier.Rule(rules.IllegalTransition), recurred)
+
+	r, _ := verified(t, l, l.Pack(recurred, recurred), trust(l))
+	if r.Cases[0].State != evidence.StateNew || !slices.Equal(r.UnseenRecipes, []evidence.ID{c.ID}) {
+		t.Errorf("cases = %+v, unseen = %v", r.Cases, r.UnseenRecipes)
+	}
 }

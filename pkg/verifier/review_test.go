@@ -24,6 +24,18 @@ func closedCase(l *evidencetest.Ledger) *evidencetest.Case {
 	return c
 }
 
+// closedCaseWithFinding is the same with a further finding, entry created+1, before the exposure was confirmed. Nothing
+// later rests on it.
+func closedCaseWithFinding(l *evidencetest.Ledger) (c *evidencetest.Case, finding uint64) {
+	c = newCase(l)
+	finding = c.AddFinding("")
+	c.Reproduce(E, E, E)
+	c.ClaimFix()
+	c.VerifyClean(3)
+	c.Close()
+	return c, finding
+}
+
 // rewraps are changes to an envelope that need no key and leave its signature valid.
 func rewraps(t *testing.T) map[string]func(raw []byte) []byte {
 	edit := func(raw []byte, f func(env map[string]any)) []byte {
@@ -217,16 +229,15 @@ func TestCaseHistoryThatTheRangeDoesNotNeedIsRejected(t *testing.T) {
 	p.FromSeq = last
 	wantFailure(t, p, trust(l), verifier.RuleEntryNotAllowed, 6)
 
-	// The created entry is older than the confirming one, where the needed history starts.
-	c := closedCase(l)
+	// The finding is older than the confirming entry, where the needed history starts, and is not the created entry.
+	c, finding := closedCaseWithFinding(l)
 	seq := c.Recheck()
 	p = l.Pack(seq, seq)
-	i := slices.IndexFunc(p.Entries, func(e evidence.PackEntry) bool { return e.Seq > last })
-	p.Entries = slices.Insert(p.Entries, i, evidence.PackEntry{Seq: last + 1, Envelope: l.Entries[last].Bytes()})
-	wantFailure(t, p, trust(l), verifier.RuleEntryNotAllowed, last+1)
+	i := slices.IndexFunc(p.Entries, func(e evidence.PackEntry) bool { return e.Seq > finding })
+	p.Entries = slices.Insert(p.Entries, i, evidence.PackEntry{Seq: finding, Envelope: l.Entries[finding-1].Bytes()})
+	wantFailure(t, p, trust(l), verifier.RuleEntryNotAllowed, finding)
 }
 
-// The created entry, which names the check of the case, is not part of the pack for a later range.
 func TestRecheckWithAnotherCheckInAPartialPack(t *testing.T) {
 	for name, act := range map[string]func(c *evidencetest.Case) uint64{
 		"re-check": (*evidencetest.Case).Recheck, "regression": (*evidencetest.Case).Regress,
@@ -334,7 +345,7 @@ func TestCaseCreatedAfterAnActionOnIt(t *testing.T) {
 // disclosed ones, and the result says so for that case, with and without --as-of.
 func TestLaterEntriesOfACaseMayBeUndisclosed(t *testing.T) {
 	l := evidencetest.NewReady(t, "later")
-	c := closedCase(l)
+	c, _ := closedCaseWithFinding(l) // The pack for the closure alone leaves out the finding.
 	closure, _ := l.Head()
 	opts := trust(l)
 	asOf := l.Now.Add(1000 * 24 * time.Hour)

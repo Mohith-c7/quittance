@@ -189,7 +189,8 @@ four-eyes setting. From `new` the server also requires that automatic reproducti
 (`reproduce_status` is `exhausted`), and the ledger that at least one attempt since the case last became `new` was undecided and none
 saw the exposure (`docs/architecture/evidence-spec.md`, section 4.6). `closed_attested` never counts as verified, in
 no list, metric or pack. A case that has a recipe never becomes `unverifiable`, so an attestation from there cannot stand in
-for the attempts.
+for the attempts. A case that was created without one has no runs, so it never reaches `confirmed` or any state after it and can
+never be `closed_verified`.
 
 Rules: a verdict is applied only if the case is still in the state its run was created for; otherwise the
 run is recorded and ignored. A transition not in the table is rejected with 409. Every transition and its
