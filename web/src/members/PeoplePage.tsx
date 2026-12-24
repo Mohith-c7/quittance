@@ -188,13 +188,16 @@ function useUpdateMember({ member, onClose }: MemberDialogProps, onSuccess: (upd
   const listKey = useOrganizationKey("members");
   return useMutation({
     mutationFn: (change: UpdateMemberRequest) => updateMember(member.userId, change),
-    onSuccess: async (updated) => {
+    onSuccess: (updated) => {
       onSuccess(updated);
       onClose();
-      await client.invalidateQueries({ queryKey: listKey });
+      void client.invalidateQueries({ queryKey: listKey });
     },
-    // The server may have done it without the answer arriving, or somebody else has changed the person.
-    onError: () => client.invalidateQueries({ queryKey: listKey }),
+    // The server may have done it without the answer arriving, or somebody else has changed the person. The failure is
+    // shown at once and does not wait for the list, so the promise is not returned.
+    onError: () => {
+      void client.invalidateQueries({ queryKey: listKey });
+    },
   });
 }
 
@@ -208,7 +211,7 @@ function ChangeRoleDialog(props: MemberDialogProps) {
   return (
     <Dialog
       title={`Change the role of ${member.displayName}`}
-      description={`Their sessions end now, and they sign in again with the new role.${keysThatRemain(member)}`}
+      description={`Their sessions in this organisation end now, and they sign in again with the new role.${keysThatRemain(member)}`}
       persistent={update.isPending}
       onClose={onClose}
     >
@@ -251,7 +254,7 @@ function DisableDialog(props: MemberDialogProps & { disable: boolean }) {
       title={`${disable ? "Disable" : "Enable"} ${member.displayName}?`}
       description={
         disable
-          ? `They are signed out and lose access to this organisation. They keep access to other organisations.${keysThatRemain(member)}`
+          ? `Their sessions in this organisation end, and they lose access to it. They keep access to other organisations.${keysThatRemain(member)}`
           : "They can sign in to this organisation again, with the role they had."
       }
       action={disable ? "Disable" : "Enable"}

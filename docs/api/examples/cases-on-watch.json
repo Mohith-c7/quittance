@@ -1,0 +1,169 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listCases",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b439f-5e1a-7736-8296-a41ddff78d99",
+        "version": 2084,
+        "title": "FTP port open to the internet",
+        "severity": "medium",
+        "state": "closed_verified",
+        "stateChange": {
+          "entry": 1823,
+          "at": "2026-12-17T13:30:12Z",
+          "event": "closed_verified",
+          "runId": "019b4043-5e5e-7a63-8911-0bd3e2eac9e8"
+        },
+        "hostname": "ftp.example.com",
+        "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+        "sources": [
+          "manual"
+        ],
+        "findings": 1,
+        "mapping": {
+          "verifiable": true,
+          "mappingVersion": 1,
+          "check": {
+            "recipe": "tcp.port_open",
+            "version": 1,
+            "target": "ftp.example.com",
+            "params": {
+              "port": 21,
+              "controlPorts": [
+                80,
+                443
+              ]
+            }
+          }
+        },
+        "overdue": false,
+        "createdAt": "2026-12-14T09:58:00Z",
+        "chain": [
+          {
+            "link": "claim",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1720,
+            "at": "2026-12-14T09:58:00Z"
+          },
+          {
+            "link": "ownership",
+            "state": "recorded",
+            "holds": true,
+            "entry": 2109,
+            "at": "2026-12-24T04:10:12Z"
+          },
+          {
+            "link": "reproduction",
+            "state": "exposed",
+            "holds": true,
+            "entry": 1722,
+            "at": "2026-12-14T10:00:12Z"
+          },
+          {
+            "link": "action",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1755,
+            "at": "2026-12-15T13:20:00Z"
+          },
+          {
+            "link": "verification",
+            "state": "recorded",
+            "holds": true,
+            "entry": 1822,
+            "at": "2026-12-17T13:30:12Z"
+          },
+          {
+            "link": "closure",
+            "state": "closed_verified",
+            "holds": true,
+            "entry": 1823,
+            "at": "2026-12-17T13:30:12Z"
+          }
+        ],
+        "lastRun": {
+          "id": "019b4841-d36a-7872-89c6-3af6bf9e5846",
+          "purpose": "regression",
+          "attempt": 1,
+          "state": "concluded",
+          "createdAt": "2026-12-23T13:30:00Z",
+          "concludedAt": "2026-12-23T13:30:12Z",
+          "policy": {
+            "m": 2,
+            "n": 3
+          },
+          "eligibleVantages": 3,
+          "verdict": "not_exposed",
+          "reason": "quorum",
+          "applied": true,
+          "entry": 2084,
+          "netguard": "enforced",
+          "results": [
+            {
+              "vantage": {
+                "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+                "name": "core",
+                "class": "built_in"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "connection_refused"
+            },
+            {
+              "vantage": {
+                "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+                "name": "vp-frankfurt",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "connection_refused"
+            },
+            {
+              "vantage": {
+                "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+                "name": "vp-mumbai",
+                "class": "operator"
+              },
+              "state": "observed",
+              "outcome": "not_exposed",
+              "outcomeReason": "connection_refused"
+            }
+          ]
+        },
+        "fixAttempts": 1,
+        "nextStep": {
+          "actor": "check",
+          "purpose": "regression",
+          "running": false,
+          "at": "2026-12-24T13:30:00Z"
+        },
+        "actions": [
+          {
+            "action": "start_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "withdraw_work",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "claim_fix",
+            "allowed": false,
+            "reason": "illegal_transition"
+          },
+          {
+            "action": "check_again",
+            "allowed": false,
+            "reason": "illegal_transition"
+          }
+        ]
+      }
+    ]
+  }
+}

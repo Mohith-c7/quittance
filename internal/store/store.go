@@ -81,6 +81,10 @@ func TransportWarning(databaseURL string) string {
 	return warning
 }
 
+// readCommitted is the isolation level of every transaction, whatever the default of the database, the role or the URL
+// is. ledger.Lock relies on it: a statement after the lock must see what the previous holder committed.
+var readCommitted = pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
+
 // Close waits for transactions in progress to finish and closes all connections.
 func (s *Store) Close() { s.pool.Close() }
 
@@ -99,7 +103,7 @@ func (s *Store) TenantTx(ctx context.Context, orgID uuid.UUID, fn func(context.C
 	if orgID == uuid.Nil() {
 		return errors.New("tenant transaction needs an organisation id")
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return pgx.BeginTxFunc(ctx, s.pool, readCommitted, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `select set_config('app.org_id', $1, true)`, orgID.String()); err != nil {
 			return fmt.Errorf("set organisation context: %w", err)
 		}
@@ -111,7 +115,7 @@ func (s *Store) TenantTx(ctx context.Context, orgID uuid.UUID, fn func(context.C
 // security hides every row of the tenant tables. The empty context is set explicitly, so that a value left
 // in the session by an earlier user of the connection has no effect.
 func (s *Store) SystemTx(ctx context.Context, fn func(context.Context, Tx) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return pgx.BeginTxFunc(ctx, s.pool, readCommitted, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `select set_config('app.org_id', '', true)`); err != nil {
 			return fmt.Errorf("clear organisation context: %w", err)
 		}

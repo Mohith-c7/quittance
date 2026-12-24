@@ -156,6 +156,45 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     return password;
   });
 
+  await test.step("neither Back nor a reload loses a temporary password that may be in use", async () => {
+    await page.route("**/api/v1/members", (route) =>
+      route.request().method() === "POST" ? route.abort("connectionreset") : route.fallback(),
+    );
+    await page.getByRole("button", { name: "Add a person" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name").fill("Lou Lost");
+    await dialog.getByLabel("Email").fill("lou@example.com");
+    await dialog.getByRole("button", { name: "Add the person" }).click();
+    const secret = dialog.getByLabel("Temporary password for lou@example.com");
+    const password = (await secret.textContent()) ?? "";
+    expect(password).toHaveLength(24);
+
+    await page.evaluate(() => {
+      history.back();
+    });
+    await expect(dialog.getByText("cannot be shown again")).toBeVisible();
+    await inspect(page, "the question before closing");
+    const question = page.waitForEvent("dialog");
+    await page.evaluate(() => {
+      // Later, because the page stands still while the browser asks.
+      setTimeout(() => {
+        location.reload();
+      });
+    });
+    expect((await question).type()).toBe("beforeunload");
+    await (await question).dismiss();
+    await expect(secret).toHaveText(password);
+    expect(new URL(page.url()).pathname).toBe("/members");
+
+    await dialog.getByRole("button", { name: "Close and lose the password" }).click();
+    await expect(dialog).toBeHidden();
+    await page.unroute("**/api/v1/members");
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "Audit log" })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole("row", { name: member.name })).toBeVisible();
+  });
+
   await test.step("the last admin can be neither demoted nor disabled", async () => {
     await page.getByRole("button", { name: `Actions for ${admin.name}` }).click();
     await inspect(page, "menu");
@@ -238,7 +277,9 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await dialog.getByLabel("I have stored the key").check();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("row", { name: "CI import" })).toContainText("Active");
-    expect(await page.content()).not.toContain(value);
+    // The list shows how the key begins, as the server stores it, and not one character more.
+    await expect(page.getByRole("row", { name: "CI import" })).toContainText(value.slice(0, 12));
+    expect(await page.content()).not.toContain(value.slice(0, 13));
 
     const answer = await callWith(value);
     expect(answer.status).toBe(200);
@@ -275,8 +316,6 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
       await expect(row).toContainText(concerns);
     }
     await inspect(page, "audit log");
-    // The start of a key is a part of a secret.
-    await expect(events).not.toContainText("qtn_");
 
     // The same with the keyboard: a filter, a row, its panel, the next one, and back.
     const total = await events.getByRole("row").count();
@@ -284,6 +323,8 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.keyboard.press("Enter");
     const panel = page.getByRole("complementary", { name: "Selected event" });
     await expect(panel.getByRole("heading", { name: "API key revoked" })).toBeVisible();
+    await expect(panel).toContainText(`Begins with${secret.slice(0, 12)}`);
+    expect(await page.content()).not.toContain(secret.slice(0, 13));
     await page.keyboard.press("j");
     await expect(panel.getByRole("heading", { name: "API key created" })).toBeVisible();
     await inspect(page, "an event");

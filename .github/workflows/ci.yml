@@ -40,7 +40,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Formatting
-        run: test -z "$(gofmt -l cmd internal web/*.go | tee /dev/stderr)"
+        run: test -z "$(gofmt -l cmd docs internal pkg web/*.go | tee /dev/stderr)"
       - name: Vet
         run: go vet ./...
       - name: Vet with the dev tag

@@ -35,6 +35,12 @@ const (
 	OrganizationList   Permission = "organization.list"
 	OrganizationCreate Permission = "organization.create"
 
+	LedgerRead            Permission = "ledger.read"
+	LedgerIssueCheckpoint Permission = "ledger.issue_checkpoint"
+	LedgerRotateKey       Permission = "ledger.rotate_key"
+	PolicyRead            Permission = "policy.read"
+	PolicyManage          Permission = "policy.manage"
+
 	// The endpoints of these three arrive in later phases. They are defined now so that no API key can be
 	// issued under rules that would let it hold them.
 	ActionApprove     Permission = "action.approve"
@@ -63,6 +69,10 @@ type Grant struct {
 // Accounts are shared by all organisations, and whoever creates one chooses its first password without proving
 // whose address it is. So an admin alone may not bring an existing account into an organisation: the operator,
 // whom all organisations trust, must have checked whose it is.
+//
+// Every member may ask for a checkpoint. It protects against whoever can rewrite the ledger, so nobody should need
+// their permission. Rotating the key and changing the policy are session-only: a leaked key must not be able to lower
+// the quorum or switch four eyes off, and the ledger names the person who did.
 var grants = []Grant{
 	{Permission: MemberRead, Description: "List the members of the organisation", Roles: []Role{Admin}},
 	{Permission: MemberManage, Description: "Add members with a new account, change their role, disable and enable them", Roles: []Role{Admin}, SessionOnly: true},
@@ -72,6 +82,11 @@ var grants = []Grant{
 	{Permission: AuditRead, Description: "Read the audit log of the organisation", Roles: []Role{Admin}},
 	{Permission: OrganizationList, Description: "List all organisations of the installation", Operator: true, SessionOnly: true},
 	{Permission: OrganizationCreate, Description: "Create an organisation", Operator: true, SessionOnly: true},
+	{Permission: LedgerRead, Description: "Read the ledger, its keys and issued checkpoints", Roles: roles},
+	{Permission: LedgerIssueCheckpoint, Description: "Issue a signed checkpoint of the ledger", Roles: roles},
+	{Permission: LedgerRotateKey, Description: "Replace the ledger key", Roles: []Role{Admin}, SessionOnly: true},
+	{Permission: PolicyRead, Description: "Read the policy of the organisation", Roles: roles},
+	{Permission: PolicyManage, Description: "Change the policy of the organisation", Roles: []Role{Admin}, SessionOnly: true},
 	{Permission: ActionApprove, Description: "Approve a proposed action (phase 6)", Roles: []Role{Admin, Approver}, SessionOnly: true},
 	{Permission: CaseAcceptRisk, Description: "Accept the risk of a case (phase 5)", Roles: []Role{Admin, Approver}, SessionOnly: true},
 	{Permission: CaseAttestClosure, Description: "Attest the closure of a case (phase 5)", Roles: []Role{Admin, Approver}, SessionOnly: true},

@@ -172,7 +172,7 @@ func TestRefusedAttemptsAreInTheAuditLog(t *testing.T) {
 
 func TestUnreadableQueryIsRefusedByEveryList(t *testing.T) {
 	_, admin := newOrgApp(t)
-	for _, path := range []string{"/api/v1/members", "/api/v1/api-keys", "/api/v1/organizations", "/api/v1/audit-events"} {
+	for _, path := range []string{"/api/v1/members", "/api/v1/api-keys", "/api/v1/organizations", "/api/v1/audit-events", "/api/v1/ledger/entries", "/api/v1/ledger/keys"} {
 		for _, query := range []string{"limit=1%", "limit=1;cursor=x"} {
 			if got := admin.do("GET", path+"?"+query, nil).want(422, "validation_failed").fields(); !slices.Contains(got, "query") {
 				t.Errorf("%s?%s: errors for %q", path, query, got)

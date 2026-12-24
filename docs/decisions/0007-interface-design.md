@@ -25,6 +25,16 @@ screenshots of the built product.
    the Content-Security-Policy blocks and has to be worked around. This changes the technology table in `ARCHITECTURE.md`.
 5. **Colour themes.** Two plain sets of colour values, one for each theme, so the minimum browser versions do not rise.
 
+## Decisions after the first screens (CTO, 2026-12-24)
+
+1. **How an API key begins is shown.** The list of keys and the details of an audit event show the beginning that the server
+   stores in clear (`prefix`), so that a leaked key can be found and revoked. This changes section 6.14, which allowed no part
+   of a secret. Never more than the stored beginning, which leaves 208 random bits unknown.
+2. **Sign-in tells a disabled person nothing more than anyone else.** The one sentence for every refused sign-in stays. The reason
+   is in the audit log, for an admin.
+3. **Missing data for section 7.1 is work for the server in phase 5:** a person's sessions with "End session", the last sign-in
+   and the operator flag in the list of people, and removing a person. `IMPLEMENTATION_PLAN.md` has the acceptance criteria.
+
 ## What is not claimed
 
 That the interface is better than both products is a judgement against their public screenshots and documents. Nobody has

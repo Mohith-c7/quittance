@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { ApiError, listAuditEvents, type AuditEvent, type AuditFilter } from "../api/client";
@@ -71,6 +71,19 @@ export function AuditPage() {
   const table = useRef<HTMLDivElement>(null);
   const opener = (event: AuditEvent) => table.current?.querySelector<HTMLElement>(`[data-event="${event.id}"]`) ?? null;
 
+  // Which event has been in front of the person: one they have pressed, or one that has been scrolled to.
+  const seen = useRef<string | null>(null);
+  // The address can name an event far down the list. Its row comes into sight once; after that the person scrolls.
+  const reveal = useEffectEvent(() => {
+    if (selected === undefined || selected.id === seen.current) return;
+    seen.current = selected.id;
+    opener(selected)?.closest("tr")?.scrollIntoView({ block: "center" });
+  });
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (selectedId !== undefined) reveal();
+  }, [selectedId]);
+
   // Choosing a filter is a step that Back undoes. The panel is none: opening, moving and closing it replace the entry
   // of the history, or Back would go through every event that somebody has looked at.
   const change = (edit: (next: URLSearchParams) => void, replace = false) => {
@@ -92,11 +105,13 @@ export function AuditPage() {
   };
   const select = (event: AuditEvent) => {
     setSlide(true);
+    seen.current = event.id;
     change((next) => {
       next.set(selectedParam, event.id);
     }, true);
   };
   const close = () => {
+    seen.current = null;
     change((next) => {
       next.delete(selectedParam);
     }, true);
@@ -162,7 +177,7 @@ export function AuditPage() {
     <>
       <PageHeader
         title="Audit log"
-        description="Every sign-in, and every change to people, keys and organisations, the newest first. Nobody can change or delete an entry here."
+        description="Every sign-in, every change to people, API keys, organisations and the policy, and every new key and checkpoint of the ledger, the newest first. Nobody can change or delete an entry here."
       />
       <AuditFilters
         chosen={chosen}
@@ -230,7 +245,8 @@ export function AuditPage() {
                 </NoMatch>
               ) : (
                 <EmptyState Icon={RecordIcon} title="No events yet">
-                  Every sign-in and every change to people, keys and organisations will be listed here.
+                  Every sign-in, every change to people, API keys, organisations and the policy, and every new key and
+                  checkpoint of the ledger will be listed here.
                 </EmptyState>
               )
             }
@@ -262,9 +278,13 @@ function EventDetails({ event }: { event: AuditEvent }) {
       <Facts>
         <Fact label="Person">{person(event)}</Fact>
         <Fact label="Target">{concerned(event)}</Fact>
-        {details(event).map(({ label, value }) => (
+        {details(event).map(({ label, value, kind }) => (
           <Fact key={label} label={label}>
-            {value}
+            {kind === "digest" ? (
+              <Digest label={label.charAt(0).toLowerCase() + label.slice(1)} value={value} />
+            ) : (
+              <span className={kind === "data" ? "data" : ""}>{value}</span>
+            )}
           </Fact>
         ))}
         <Fact label="Address">{address(event)}</Fact>

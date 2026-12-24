@@ -100,6 +100,9 @@ const recorded = [
   { action: "api_key.revoked", actor: by(1), target: { type: "api_key", id: id(32) }, details: { name: "Scanner upload", prefix: "qtn_sampleon" } },
   { action: "session.signed_out", actor: by(2), target: person(2), details: {} },
   { action: "organization.created", actor: by(0), target: { type: "organization", id: example.id }, details: { name: "Example Corp", slug: "example-corp" } },
+  { action: "ledger.key_rotated", actor: by(0), target: { type: "organization", id: example.id }, details: { seq: "2101", from: `ed25519:${"9320c6e3".repeat(8)}`, to: `ed25519:${"5a02af6a".repeat(8)}` } },
+  { action: "ledger.checkpoint_issued", target: { type: "organization", id: example.id }, details: { seq: "2102", checkpointId: id(40), apiKeyId: id(30) } },
+  { action: "policy.changed", actor: by(5), target: { type: "organization", id: example.id }, details: { seq: "2103", "policy.quorumN": "3 -> 5", "policy.verificationWindowSeconds": "604800 -> 1209600", "policy.fourEyes": "false -> true" } },
 ];
 
 export const events = Array.from({ length: 40 }, (_, i) => ({

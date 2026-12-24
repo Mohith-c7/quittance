@@ -151,6 +151,41 @@ describe("dialogs", () => {
     expect(screen.getByRole<HTMLDialogElement>("dialog").open).toBe(true);
   });
 
+  test("a question that is open goes away when the dialog must stay, and the focus is not lost with it", async () => {
+    const close = vi.fn();
+    const dialog = (persistent: boolean) => (
+      <Dialog title="Add a team" persistent={persistent} onClose={close}>
+        <TextField name="name" label="Name" />
+        <CancelButton />
+      </Dialog>
+    );
+    const { rerender } = render(dialog(false));
+    await userEvent.type(screen.getByLabelText("Name"), "Platform");
+    await userEvent.keyboard("{Escape}");
+    screen.getByRole("button", { name: "Keep editing" }).focus();
+    rerender(dialog(true));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    // Now there is no way out, so nothing asks about one.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("dialog"));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    screen.getByRole<HTMLDialogElement>("dialog").close();
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLDialogElement>("dialog").open).toBe(true);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    // The question belongs to the attempt before. It is asked again only at another attempt to close.
+    rerender(dialog(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // A browser puts the focus into a dialog that it opens again; jsdom does not.
+    await userEvent.click(screen.getByLabelText("Name"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   test("Ctrl Enter presses the main button", async () => {
     const submit = vi.fn();
     render(<Opener>{(close) => form(close, submit)}</Opener>);

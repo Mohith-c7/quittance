@@ -19,7 +19,7 @@ fail() {
   exit 1
 }
 
-secrets=(QUITTANCE_DB_SUPERUSER_PASSWORD QUITTANCE_DB_OWNER_PASSWORD QUITTANCE_DB_APP_PASSWORD)
+secrets=(QUITTANCE_DB_SUPERUSER_PASSWORD QUITTANCE_DB_OWNER_PASSWORD QUITTANCE_DB_APP_PASSWORD QUITTANCE_MASTER_KEY)
 unset "${secrets[@]}"
 env_file="$(mktemp)"
 trap 'rm -f "${env_file}"' EXIT
@@ -29,11 +29,11 @@ compose_config() {
   docker compose --env-file "${env_file}" --file deploy/compose.yaml config --quiet
 }
 
-echo "=== compose.yaml: valid with all passwords set ==="
+echo "=== compose.yaml: valid with all secrets set ==="
 printf '%s=placeholder\n' "${secrets[@]}" > "${env_file}"
 compose_config
 
-echo "=== compose.yaml: refused while a password is missing ==="
+echo "=== compose.yaml: refused while a secret is missing ==="
 for missing in "${secrets[@]}"; do
   printf '%s=placeholder\n' "${secrets[@]}" | grep -v "^${missing}=" > "${env_file}"
   if output="$(compose_config 2>&1)"; then
@@ -53,8 +53,9 @@ grep -q "^FROM golang:${go_version}-" Dockerfile || fail "Dockerfile does not us
 node_version="$(sed -n 's/^ *node-version: //p' .github/workflows/ci.yml)"
 grep -q "^FROM node:${node_version}-" Dockerfile || fail "Dockerfile does not use Node.js ${node_version} as ci.yml does"
 
-echo "=== bootstrap script ==="
+echo "=== scripts of the stack ==="
 bash -n deploy/bootstrap-roles.sh
+bash -n scripts/stack-journey.sh
 
 echo "=== workflows ==="
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

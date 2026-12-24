@@ -1,0 +1,105 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b4fdd-24fc-7ea2-8bd7-d63f1904a86c",
+      "purpose": "reproduce",
+      "attempt": 1,
+      "state": "running",
+      "createdAt": "2026-12-24T07:41:00Z",
+      "policy": {
+        "m": 2,
+        "n": 3
+      },
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "not_exposed",
+          "outcomeReason": "not_found",
+          "observation": {
+            "id": "019b4fae-6834-7de2-8f2d-669ca481f4d3",
+            "startedAt": "2026-12-24T07:41:03Z",
+            "finishedAt": "2026-12-24T07:41:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "addresses": [
+                "203.0.113.20"
+              ],
+              "perAddress": [
+                {
+                  "address": "203.0.113.20",
+                  "outcome": "not_exposed",
+                  "reason": "not_found",
+                  "http": {
+                    "status": 404,
+                    "contentType": "text/html",
+                    "contentLength": "1204",
+                    "server": "nginx",
+                    "tls": {
+                      "version": "TLS 1.3",
+                      "leafSha256": "8bd97286290e91126fac8811fb7f99aeecdc56f04d3717323ba57172a1d78747",
+                      "chainValidated": true
+                    }
+                  }
+                }
+              ]
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "10f1c089cdd25b5733afe2622f8b15184328ea10ac37a56f0f12e6a9137f35cf",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "waiting"
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "waiting"
+        }
+      ]
+    },
+    "check": {
+      "recipe": "http.path_exposed",
+      "version": 1,
+      "target": "files.example.com",
+      "params": {
+        "scheme": "https",
+        "port": 443,
+        "path": "/backup/",
+        "expectStatus": [
+          200
+        ],
+        "matcher": {
+          "id": "custom",
+          "kind": "contains",
+          "pattern": "backup.tar.gz"
+        },
+        "controlPorts": [
+          80
+        ]
+      }
+    },
+    "caseId": "019b455d-1ab4-79fc-81de-bb24705c9593"
+  }
+}

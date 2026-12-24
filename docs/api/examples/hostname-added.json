@@ -1,0 +1,20 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "addHostname",
+  "request": {
+    "name": "www.example.com"
+  },
+  "status": 201,
+  "body": {
+    "id": "019b4a0b-b867-77f5-86e5-2d4792924c1a",
+    "name": "www.example.com",
+    "origin": "manual",
+    "addedBy": {
+      "type": "user",
+      "id": "019b4fef-11d7-70a6-8e3e-84e379550736",
+      "name": "Asha Rao"
+    },
+    "addedAt": "2026-12-24T07:41:10Z",
+    "openCases": 0
+  }
+}

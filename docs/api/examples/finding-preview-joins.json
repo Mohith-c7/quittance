@@ -1,0 +1,59 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "previewFinding",
+  "request": {
+    "target": "https://shop.example.com/.git/config",
+    "title": "Git configuration readable",
+    "severity": "medium",
+    "check": {
+      "kind": "path_with_matcher",
+      "scheme": "https",
+      "path": "/.git/config",
+      "matcher": "git-config"
+    }
+  },
+  "status": 200,
+  "body": {
+    "acceptable": true,
+    "hostname": "shop.example.com",
+    "newHostname": false,
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "mapping": {
+      "verifiable": true,
+      "mappingVersion": 1,
+      "check": {
+        "recipe": "http.path_exposed",
+        "version": 1,
+        "target": "shop.example.com",
+        "params": {
+          "scheme": "https",
+          "port": 443,
+          "path": "/.git/config",
+          "expectStatus": [
+            200
+          ],
+          "matcher": {
+            "id": "git-config",
+            "kind": "regex",
+            "pattern": "\\[(core|credentials)\\]"
+          },
+          "controlPorts": [
+            80
+          ]
+        }
+      }
+    },
+    "existingCase": {
+      "id": "019b4257-8227-7994-8a71-630196e2b1b5",
+      "title": "Git Config File - Detect",
+      "state": "verifying"
+    }
+  }
+}

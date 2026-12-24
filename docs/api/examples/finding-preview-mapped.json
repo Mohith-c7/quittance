@@ -1,0 +1,43 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "previewFinding",
+  "request": {
+    "target": "mail.example.com:25",
+    "title": "Mail server reachable from everywhere",
+    "severity": "low",
+    "check": {
+      "kind": "port",
+      "port": 25
+    }
+  },
+  "status": 200,
+  "body": {
+    "acceptable": true,
+    "hostname": "mail.example.com",
+    "newHostname": true,
+    "ownership": {
+      "domainId": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:10:09Z",
+      "entry": 2109
+    },
+    "mapping": {
+      "verifiable": true,
+      "mappingVersion": 1,
+      "check": {
+        "recipe": "tcp.port_open",
+        "version": 1,
+        "target": "mail.example.com",
+        "params": {
+          "port": 25,
+          "controlPorts": [
+            80,
+            443
+          ]
+        }
+      }
+    }
+  }
+}

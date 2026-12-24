@@ -147,7 +147,7 @@ const conditions: readonly Condition[] = [
   },
   { view: "people no permission", path: "/members", answers: { "GET /api/v1/session": json(sample.viewer) }, shows: "You cannot open this page" },
   { view: "add a person", path: "/members", act: (page) => button(page, "Add a person").click(), shows: "This person" },
-  { view: "change role", path: "/members", act: (page) => openMemberForm(page, "Change role…"), shows: "Their sessions end now" },
+  { view: "change role", path: "/members", act: (page) => openMemberForm(page, "Change role…"), shows: "Their sessions in this organisation end now" },
   {
     view: "last admin",
     path: "/members",
@@ -178,6 +178,8 @@ const conditions: readonly Condition[] = [
   { view: "audit log", path: "/audit-log", shows: "40 events." },
   { view: "audit log more", path: "/audit-log", answers: { "GET /api/v1/audit-events": list(sample.events, "next") }, shows: "The first 40 events." },
   { view: "audit log panel", path: `/audit-log?event=${sample.events[5]?.id ?? ""}`, shows: "The server log has the same ID." },
+  { view: "audit log ledger key", path: `/audit-log?event=${sample.events[12]?.id ?? ""}`, shows: "Old key" },
+  { view: "audit log policy", path: `/audit-log?event=${sample.events[14]?.id ?? ""}`, shows: "Vantage points in a run" },
   { view: "audit log no match", path: "/audit-log?action=api_key.revoked&from=2026-12-01", answers: { "GET /api/v1/audit-events": list([]) }, shows: "No event matches these filters" },
   {
     view: "audit log refused",
@@ -250,6 +252,29 @@ for (const { view, path, answers = {}, act, shows } of conditions) {
     expect(problems, "errors and violations of the policy").toEqual([]);
   });
 }
+
+test("a link to an event far down the list brings its row into sight, and then leaves the page to the person", async ({ page, baseURL }) => {
+  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answer(page, healthy);
+  const event = sample.events[37];
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${baseURL ?? ""}/audit-log?event=${event?.id ?? ""}`);
+    await expect(page.getByRole("complementary", { name: "Selected event" })).toBeVisible();
+    const row = page.getByRole("row").filter({ has: page.locator(`[data-event="${event?.id ?? ""}"]`) });
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    // Coming back to the window loads the list again.
+    const loaded = page.waitForResponse(/audit-events/);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await loaded;
+    await expect(row).not.toBeInViewport();
+  }
+});
 
 test("every page fits when the browser is set to text of twice the size", async ({ playwright, baseURL }) => {
   // The setting of the person, and not a style of the page: the widths at which the layout changes follow it too.

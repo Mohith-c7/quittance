@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 
@@ -42,7 +42,17 @@ test("shows that the events are loading", async () => {
   expect((await screen.findByText("Loading events…")).closest("[role=status]")).not.toBeNull();
 });
 
-test("lists who did what to whom, without any part of a key", async () => {
+test("says what is recorded, the ledger and the policy too, above the list and while it is empty", async () => {
+  start({ "GET /api/v1/audit-events": json({ items: [] }) });
+  const empty = await screen.findByText(/will be listed here/);
+  for (const text of [empty, screen.getByText(/Nobody can change or delete an entry here/)]) {
+    for (const kind of ["sign-in", "people", "API keys", "organisations", "policy", "ledger"]) {
+      expect(text.textContent).toContain(kind);
+    }
+  }
+});
+
+test("lists who did what to whom; how a key begins is left to the panel", async () => {
   start();
   const created = within(await screen.findByRole("row", { name: /API key created/ }));
   expect(created.getByText("ada@example.com")).toBeTruthy();
@@ -206,7 +216,7 @@ test("the panel shows all of an event, follows the keys, and gives the focus bac
   expect(panel().getByRole("heading", { name: "API key created" })).toBeTruthy();
   expect(panel().getByRole("button", { name: /Copy request ID/ }).textContent).toContain("r");
   expect(panel().getByText("The server log has the same ID.")).toBeTruthy();
-  expect(document.body.textContent).not.toContain("qtn_");
+  expect(panel().getByText("Begins with").nextSibling?.textContent).toBe("qtn_abcdefgh");
 
   await userEvent.keyboard("j");
   expect(address()).toBe("?event=2");
@@ -252,6 +262,70 @@ test("a row opens at a click anywhere in it, and an address with an event opens 
   await screen.findByRole("complementary", { name: "Selected event" });
   await userEvent.click(screen.getByRole("cell", { name: "CI import" }));
   expect(address()).toBe("?event=1");
+});
+
+test("an address with an event brings its row into sight once, and a press does not", async () => {
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  const { client } = start({}, "?event=2");
+  await screen.findByRole("complementary", { name: "Selected event" });
+  const row = screen.getByRole("row", { name: /Sign-in failed/ });
+  expect(scroll.mock.contexts).toEqual([row]);
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "center" });
+
+  // The list is loaded again whenever the person comes back to the window. That must not move the page.
+  await act(() => client.refetchQueries({ queryKey: ["data"] }));
+  await userEvent.click(screen.getByRole("cell", { name: "CI import" }));
+  expect(address()).toBe("?event=1");
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+test("an event on a later page is brought into sight once its page is there", async () => {
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  start(
+    {
+      "GET /api/v1/audit-events": (request) =>
+        Response.json(
+          new URL(request.url).searchParams.has("cursor")
+            ? { items: events.slice(1) }
+            : { items: events.slice(0, 1), nextCursor: "c2" },
+        ),
+    },
+    "?event=2",
+  );
+  await screen.findByRole("complementary", { name: "Selected event" });
+  expect(scroll.mock.contexts).toEqual([screen.getByRole("row", { name: /Sign-in failed/ })]);
+});
+
+test("explains what the ledger and the policy record, also when an API key did it", async () => {
+  const organization = { type: "organization", id: "o" } as const;
+  const [older, newer] = ["ed25519:" + "a".repeat(64), "ed25519:" + "b".repeat(64)];
+  start({
+    "GET /api/v1/audit-events": json({
+      items: [
+        { ...base, id: "3", action: "ledger.key_rotated", actor: { userId: "u", email: "ada@example.com" }, target: organization, details: { seq: "7", from: older, to: newer } },
+        { ...base, id: "4", action: "ledger.checkpoint_issued", target: organization, details: { seq: "8", checkpointId: "c", apiKeyId: "k" } },
+        { ...base, id: "5", action: "policy.changed", target: organization, details: { seq: "9", "policy.quorumM": "2 -> 3", "policy.fourEyes": "false -> true" } },
+      ],
+    }),
+  });
+  const panel = () => within(screen.getByRole("complementary", { name: "Selected event" }));
+  const fact = (label: string) => panel().getByText(label).nextSibling?.textContent;
+
+  const rotated = within(await screen.findByRole("row", { name: /Ledger key replaced/ }));
+  expect(rotated.getByText("Entry #7")).toBeTruthy();
+  await userEvent.click(rotated.getByRole("button"));
+  expect(fact("Ledger entry")).toBe("#7");
+  expect(fact("Old key")).toContain("ed25519:aaaaaaaa…aaaaaa");
+  expect(fact("New key")).toContain("ed25519:bbbbbbbb…bbbbbb");
+  expect(panel().queryByText("Old role")).toBeNull();
+
+  const issued = within(screen.getByRole("row", { name: /Ledger checkpoint issued/ }));
+  expect(issued.getByText("An API key")).toBeTruthy();
+  expect(issued.queryByText("Not signed in")).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Policy changed" }));
+  expect(fact("Vantage points that must agree")).toBe("2 to 3");
+  expect(fact("Approval by another person")).toBe("no to yes");
 });
 
 test("a command on the server is not somebody who was not signed in", async () => {

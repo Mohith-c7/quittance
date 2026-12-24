@@ -21,6 +21,11 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `audit.read` | Read the audit log of the organisation | yes | - | - | - | - | - |
 | `organization.list` | List all organisations of the installation | - | - | - | - | yes | yes |
 | `organization.create` | Create an organisation | - | - | - | - | yes | yes |
+| `ledger.read` | Read the ledger, its keys and issued checkpoints | yes | yes | yes | yes | - | - |
+| `ledger.issue_checkpoint` | Issue a signed checkpoint of the ledger | yes | yes | yes | yes | - | - |
+| `ledger.rotate_key` | Replace the ledger key | yes | - | - | - | - | yes |
+| `policy.read` | Read the policy of the organisation | yes | yes | yes | yes | - | - |
+| `policy.manage` | Change the policy of the organisation | yes | - | - | - | - | yes |
 | `action.approve` | Approve a proposed action (phase 6) | yes | yes | - | - | - | yes |
 | `case.accept_risk` | Accept the risk of a case (phase 5) | yes | yes | - | - | - | yes |
 | `case.attest_closure` | Attest the closure of a case (phase 5) | yes | yes | - | - | - | yes |
@@ -48,3 +53,11 @@ Generated from `internal/auth/permissions.go` and the route table. Do not edit. 
 | `GET /api/v1/organizations` | `organization.list` |
 | `POST /api/v1/organizations` | `organization.create` |
 | `GET /api/v1/audit-events` | `audit.read` |
+| `GET /api/v1/ledger/entries` | `ledger.read` |
+| `GET /api/v1/ledger/entries/{seq}` | `ledger.read` |
+| `GET /api/v1/ledger/keys` | `ledger.read` |
+| `POST /api/v1/ledger/keys` | `ledger.rotate_key` |
+| `POST /api/v1/ledger/checkpoints` | `ledger.issue_checkpoint` |
+| `GET /api/v1/ledger/checkpoints/{checkpointId}` | `ledger.read` |
+| `GET /api/v1/policy` | `policy.read` |
+| `PUT /api/v1/policy` | `policy.manage` |

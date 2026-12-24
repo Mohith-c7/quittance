@@ -59,7 +59,19 @@ QUITTANCE_MIGRATE_DATABASE_URL='postgres://quittance_owner:...@db.example:5432/q
 
 ## 3. Start the server
 
+The server also needs the master key, which encrypts the private keys of the ledgers in this database. Make it once,
+before the first start, and keep a copy apart from the database backups; `docs/operations/runbook.md` says why.
+
 ```sh
+sudo install -d -m 700 /etc/quittance
+sudo sh -c 'umask 077; set -C; openssl rand -base64 32 > /etc/quittance/master-key'
+```
+
+`set -C` keeps the second command from replacing a key that is there. The user that runs the server must be able to read
+the file.
+
+```sh
+QUITTANCE_MASTER_KEY_FILE=/etc/quittance/master-key \
 QUITTANCE_DATABASE_URL='postgres://quittance_app:...@db.example:5432/quittance?sslmode=verify-full' \
   quittance server
 ```
@@ -72,8 +84,12 @@ At start the server examines its role and refuses to run if the role, or any rol
   around the permission checks of the database, or
 - owns the application schema (`public`), the database, or a table in that schema.
 
-`GET /readyz` repeats this check, and also verifies that the database answers and that exactly the expected
-migrations are applied. It returns `503` with the name of the failed check; the reason is in the log.
+It then opens the ledger key of every organisation with the master key, and refuses to run if it cannot. An organisation
+that was created by a version without ledgers gets its ledger at this point. If the migrations are applied only after the
+start, the server does this before it becomes ready, and stops if the key is wrong.
+
+`GET /readyz` repeats the check of the role, and also verifies that the database answers and that exactly the expected
+migrations are applied and the ledgers are prepared. It returns `503` with the name of the failed check; the reason is in the log.
 
 ## First-run setup
 
@@ -98,8 +114,9 @@ back in for the only admin, and for someone whose temporary password was lost be
 
 Run these as a superuser; row-level security hides the rows from `quittance_owner`.
 
-Lock a person out of the whole installation. An admin can only disable them in one organisation. The sessions end at
-once, and the API keys that the person created stop working in every organisation.
+Lock a person out of the whole installation. An admin can only disable them in one organisation, which leaves their
+sessions in others alone. This ends all sessions at once, and the API keys that the person created stop working in
+every organisation.
 
 ```sql
 update users set disabled_at = now() where lower(email) = lower('person@example.com');
@@ -126,6 +143,11 @@ The migrations grant `quittance_runtime` only what the server uses, for some tab
 an operator, delete users or organisations, or change or delete audit events. `audit_events` also has triggers that
 reject UPDATE, DELETE and TRUNCATE by any role, so that nobody changes it by mistake; its owner could remove them.
 
+The same holds for `ledger_entries` and `ledger_checkpoints`. A new ledger entry must also have the next number and the right
+hash. A row of `signing_keys` can be changed once, when the key is retired. Restore a dump as described in
+`docs/deployment/self-hosting.md`: `pg_restore` creates the triggers after it has loaded the rows. A restore of data only
+into existing tables would run into them.
+
 ## Connection URLs
 
 Use the `postgres://` form and percent-encode special characters in the password. When the database is on
@@ -140,7 +162,8 @@ The server and the migration command never print these URLs.
 
 - `quittance dev` exists only in binaries built with the `dev` tag:
   `. scripts/env.sh && go run -tags dev ./cmd/quittance dev`. Stop it with Ctrl+C. Its data stays in
-  `.cache/embedded-postgres/dev`, or in `QUITTANCE_DEV_DIR`; delete that directory to start afresh.
+  `.cache/embedded-postgres/dev`, or in `QUITTANCE_DEV_DIR`; delete that directory to start afresh. The master key of the
+  development data is there too, in `master-key`. It is made at the first start.
 - The first start downloads PostgreSQL from the GitHub releases of `theseus-rs/postgresql-binaries` and
   verifies the SHA-256 checksum that the embedded-postgres Go module contains. It also compiles the small
   supervisor program of that module, so the `go` command must be available and the working directory must be

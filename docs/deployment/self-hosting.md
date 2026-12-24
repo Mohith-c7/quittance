@@ -5,10 +5,11 @@ the reverse proxy, upgrades, backup and restore. For running it day to day see `
 
 ## What exists today
 
-Only the foundation is built: the server, the migrations, the health endpoints, and a web page that shows
-the version and whether the server is ready. **Not yet built:** sign-in, organisations, findings, checks,
-the evidence ledger, vantage points, connectors. An installation is useful now only to prepare and test a
-deployment. `PROJECT_STATUS.md` says what works.
+Built: the server, the migrations, the health endpoints, the first-run setup, signing in, organisations, members with
+roles, API keys, the audit log, and the web application for these; and, in the API only, the signed ledger of each
+organisation with its keys and policy. **Not yet built:** domains, findings, cases, checks, vantage points, connectors,
+evidence packs, and signing in through another system (SSO). The server sends no email. An installation is useful now only to
+prepare and test a deployment. `PROJECT_STATUS.md` says what works.
 
 No release, binary or container image is published. Every installation is built from the source.
 
@@ -16,11 +17,13 @@ No release, binary or container image is published. Every installation is built 
 
 | Claim | How | Result |
 |---|---|---|
-| `deploy/compose.yaml` is valid, and refused while any password is missing | `scripts/lint-deploy.sh` (`docker compose config`, no engine) on the development machine | Passed 2026-12-24 |
+| `deploy/compose.yaml` is valid, and refused while any password or the master key is missing | `scripts/lint-deploy.sh` (`docker compose config`, no engine) on the development machine | Passed 2026-12-24 |
 | The build steps of the `Dockerfile` work with only the files that `.dockerignore` lets through | The same `pnpm` and `go build` commands run by hand on Windows on a filtered copy of the source; the Linux binary was compiled but not run | Passed 2026-12-24 |
 | `deploy/bootstrap-roles.sh` creates the roles and can run again; `quittance migrate` and `quittance server` work with them; the server refuses the owner role | Run against PostgreSQL 16.15 on Windows, without containers | Passed 2026-12-24 |
 | The backup and restore commands keep data, owners, grants and row-level security | The same `pg_dump`, rename, bootstrap and `pg_restore` steps, without containers, with one test table | Passed 2026-12-24 |
-| The image builds, the stack starts, and the restrictions on the containers are in force | `.github/workflows/container.yml` | **Not verified when this was written.** The development machine has no Docker engine. Look at the latest run of that workflow |
+| The image builds, the stack starts, the restrictions on the containers are in force, and backup and restore work in it | `.github/workflows/container.yml` on a GitHub runner; the development machine has no Docker engine | Passed on `main` on 2026-12-24 |
+| Setup with the token from the log, signing in, the token chosen in `QUITTANCE_SETUP_TOKEN`, `QUITTANCE_TRUSTED_PROXIES`, session timeouts, `quittance reset-password` | Go tests against the server and PostgreSQL 16.15 on Windows, without containers, among them `TestStackJourney` with the script that the workflow runs | Passed 2026-12-24 |
+| The same in the compose stack: setup, signing in, data after a restart and after `docker compose down`, the address of a proxy on the host, resetting a password, accounts after a restore | New steps of `.github/workflows/container.yml` | **Not verified when this was written.** Look at the latest run of that workflow |
 | Installation on a Linux host without containers, the systemd unit, the nginx and Caddy examples, a real TLS certificate | — | **Not verified** |
 | Upgrade from one version to a later one | — | **Not verified**: there is only one version |
 | Memory, CPU and disk needs | — | **Not measured** |
@@ -30,7 +33,7 @@ No release, binary or container image is published. Every installation is built 
 - A 64-bit Linux host. CI tests x86-64 only.
 - PostgreSQL 16, one server instance (cluster) for each installation. `docs/deployment/database.md` explains
   why two installations must not share one. The compose file brings its own.
-- A domain name, a TLS certificate and a reverse proxy, if anyone will use Quittance from another machine.
+- A domain name, a TLS certificate and a reverse proxy. Signing in needs HTTPS.
 - With containers: Docker Engine 28.0.0 or later with BuildKit and the Compose plugin, and internet access while
   building. **Do not use an older engine:** it lets other hosts on the same network segment reach ports that are
   published on `127.0.0.1`, and so use the server without TLS and without the proxy
@@ -64,9 +67,9 @@ The server image contains the binary and CA certificates, and no shell or other 
    cd quittance/deploy
    ```
 
-2. Create the settings file and put a different password on each of the three empty lines.
-   `openssl rand -hex 32` generates one. There are no defaults: Compose stops with
-   `required variable ... is missing a value` until all three are set.
+2. Create the settings file. Put a different password on each of the three empty password lines; `openssl rand -hex 32`
+   generates one. Put the output of `openssl rand -base64 32` on the line of `QUITTANCE_MASTER_KEY`. There are no defaults:
+   Compose stops with `required variable ... is missing a value` until all four are set.
 
    ```sh
    cp .env.example .env
@@ -91,20 +94,25 @@ The server image contains the binary and CA certificates, and no shell or other 
    `bootstrap` and `migrate` must show `Exited (0)`, `server-health` must become `healthy`, and `/readyz` must
    answer `{"status":"ready",...}`. Otherwise see the runbook.
 
-5. Put a reverse proxy in front (below).
+5. Copy the master key to a safe place that is not on this machine and not with the database backups. Nobody can recover
+   it, and without it no ledger can continue. See "The master key" in `docs/operations/runbook.md`.
+
+6. Put a reverse proxy in front and set `QUITTANCE_TRUSTED_PROXIES` ("Reverse proxy and TLS" below).
+
+7. Set the installation up ("First sign-in" below).
 
 The server logs one warning at start, `the connection to the database can be unencrypted`. That is expected
 here: the connection stays on the internal network of this one machine. If you move the database to another
 machine, use `sslmode=verify-full`.
 
-Anyone who may use Docker on the host can read the passwords with `docker inspect`. Treat that right as
+Anyone who may use Docker on the host can read the passwords and the master key with `docker inspect`. Treat that right as
 administrator access.
 
 ### A second installation on the same machine
 
 `compose.yaml` fixes the project name `quittance`, so a second clone, for example for staging, would replace the
 containers of the first and work on its database. Before the first `docker compose` command in the second clone,
-set three things in its `deploy/.env` that differ from the first, besides new passwords:
+set three things in its `deploy/.env` that differ from the first, besides new passwords and a new master key:
 
 ```sh
 COMPOSE_PROJECT_NAME=quittance-staging
@@ -149,7 +157,11 @@ passwords.) The network `quittance_web` and the volume
    QUITTANCE_ENV=production
    QUITTANCE_LISTEN_ADDR=127.0.0.1:8080
    QUITTANCE_DATABASE_URL="postgres://quittance_app:PASSWORD@localhost:5432/quittance?sslmode=disable"
+   QUITTANCE_MASTER_KEY=KEY
    ```
+
+   Replace `KEY` with the output of `openssl rand -base64 32`, once and for good, and keep a copy apart from this machine
+   and from the database backups. See "The master key" in `docs/operations/runbook.md`.
 
    `/etc/quittance/migrate.env`:
 
@@ -196,27 +208,93 @@ passwords.) The network `quittance_web` and the volume
    curl http://127.0.0.1:8080/readyz
    ```
 
+7. Put a reverse proxy in front, set `QUITTANCE_TRUSTED_PROXIES`, and set the installation up, as described below.
+
+## First sign-in
+
+A new installation has no users. Whoever knows the setup token creates the first organisation and its first admin, who is
+also the operator of the installation: the person who may create further organisations.
+
+1. Read the token. As long as there is no organisation, the server writes a new one to its log at every start, so take
+   the last:
+
+   ```sh
+   docker compose logs --no-log-prefix server | grep setup_token | tail -n 1    # with containers, in deploy
+   sudo journalctl --unit=quittance --output=cat | grep setup_token | tail -n 1  # without
+   ```
+
+   The value of `"setup_token"` is the token. The record has the level `WARN`, so it is missing with
+   `QUITTANCE_LOG_LEVEL=error`.
+
+2. Open the address of the installation, `https://quittance.example.com`. It asks for the token, a name and a
+   short name for the organisation, and your name, email address and password (12 to 256 characters).
+
+3. The setup signs you in. Under "People" add the others: each gets a temporary password, which is shown
+   once, which you must pass on yourself, and which they replace when they first sign in.
+
+The setup works once. Afterwards the server logs no token, and an old one has no effect.
+
+**To choose the token yourself,** for example if the log goes to people who must not set the installation up, set
+`QUITTANCE_SETUP_TOKEN` to at least 32 characters before the first start (`openssl rand -hex 32`): in `deploy/.env`, or in
+`/etc/quittance/server.env`. The log then only says that this token is to be used. Remove the variable after the
+setup and restart the server.
+
+Do the setup soon after the first start, and before you open the installation to others. Attempts are limited to ten per
+address and then one every six seconds, and wrong tokens are recorded.
+
+## Lost password
+
+Quittance sends no email, and an admin cannot reset the password of somebody else, because an account can belong to
+several organisations. Whoever runs the host can:
+
+```sh
+docker compose exec server /quittance reset-password person@example.com    # with containers, in deploy
+```
+
+```sh
+sudo sh -c 'set -a; . /etc/quittance/server.env; set +a; exec /usr/local/bin/quittance reset-password person@example.com'
+```
+
+The command prints a temporary password, which must be replaced at the next sign-in, and ends all sessions of the person.
+`docs/deployment/database.md` has more, and how to lock somebody out of the installation.
+
 ## Configuration
 
 Environment variables are the only configuration. `.env.example` in the root of the repository documents every
 variable that the program reads, with its default. The program does not read that file.
 
 `deploy/.env` is something else: it holds the settings of the compose file, documented in
-`deploy/.env.example`. The compose file builds the connection URLs from it. To pass another variable to the
-server, add it under `environment` of the `server` service.
+`deploy/.env.example`. The compose file builds the connection URLs from it and passes the variables below to the
+server. To pass another one, add it under `environment` of the `server` service. After a change run
+`docker compose up --detach`, or restart the service without containers.
 
-The specification names more variables, among them `QUITTANCE_MASTER_KEY`, `QUITTANCE_SETUP_TOKEN` and
-`QUITTANCE_TRUSTED_PROXIES`. They belong to features that are not yet built and have no effect today.
+| Variable | Default | Meaning |
+|---|---|---|
+| `QUITTANCE_TRUSTED_PROXIES` | none | Addresses or CIDR ranges, separated by commas, whose `X-Forwarded-For` is believed. See "The address of the client" |
+| `QUITTANCE_SESSION_IDLE_TIMEOUT` | `30m` | A session ends when it has not been used for this time. At least `1m`, at most the next one |
+| `QUITTANCE_SESSION_ABSOLUTE_TIMEOUT` | `12h` | A session ends after this time even if it is in use. At most `720h` |
+| `QUITTANCE_SETUP_TOKEN` | random, in the log | See "First sign-in" |
+| `QUITTANCE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+
+A new idle timeout applies at once, also to sessions that exist. A new absolute timeout applies to sessions that begin
+afterwards.
+
+The compose file passes the master key as `QUITTANCE_MASTER_KEY`. To give it as a file instead, mount the file into the
+`server` service, set `QUITTANCE_MASTER_KEY_FILE` to its path there and remove `QUITTANCE_MASTER_KEY`: the server accepts exactly
+one of the two. User 65532 must be able to read the file.
+
+The specification names more variables, among them `QUITTANCE_DNS_RESOLVERS`. They belong to features that are not yet
+built and have no effect today.
 
 ## Reverse proxy and TLS
 
 The server speaks plain HTTP and both installations bind it to `127.0.0.1`. Do not publish that port to a
 network. With containers the binding protects the port only on Docker Engine 28.0.0 or later. Let a reverse proxy on the same machine accept HTTPS and pass requests on.
 
-**HTTPS will be required, not optional.** Sign-in is not yet built, but its design is fixed: the session cookie
-is named `__Host-quittance_session` and has the `Secure` attribute. Browsers store and send such a cookie only
-over HTTPS, so over plain HTTP nobody could stay signed in. (Some browsers make an exception for `localhost`.)
-Without TLS, passwords and session tokens would also be readable on the network.
+**HTTPS is required, not optional.** The session cookie is named `__Host-quittance_session` and has the `Secure`
+attribute. Browsers store and send such a cookie only over HTTPS, so over plain HTTP nobody can stay signed in. (Some
+browsers make an exception for `localhost`.) Without TLS, passwords and session tokens would also be readable on the
+network. `QUITTANCE_ENV=development` gives up this protection and is not for an installation that others can reach.
 
 In production mode the server already sends `Strict-Transport-Security` for one year. After a browser has seen
 it over HTTPS, it refuses plain HTTP for that host name, so use a name that you intend to keep on HTTPS.
@@ -224,11 +302,11 @@ it over HTTPS, it refuses plain HTTP for that host name, so use a name that you 
 What the proxy must do:
 
 - Redirect HTTP to HTTPS.
-- Pass the original `Host` header. The planned same-origin check for state-changing requests depends on it.
+- Pass the original `Host` header. The server compares it with `Origin` in browsers that do not send `Sec-Fetch-Site`,
+  and if they differ refuses the setup, signing in and every change with `cross_origin_request`.
 - Serve Quittance at the root of its own host name, not below a path.
 - Keep the security headers that the server sets.
-- Set `X-Forwarded-For` to the address of the client and discard what the client sent. **The server does not
-  use this header yet**: `remote_addr` in its log is the address of the proxy. Keep an access log in the proxy.
+- Append the address of the client to `X-Forwarded-For`, or replace the header with it. See "The address of the client".
 - Consider blocking `/readyz` from outside. It reveals which check failed, though not why.
 
 The server accepts bodies up to 1 MiB and ends requests that take longer than 30 seconds to arrive or 60
@@ -272,6 +350,30 @@ server {
 A proxy that runs in a container cannot reach `127.0.0.1` of the host. Attach it to the Docker network
 `quittance_web` and use `http://server:8080`.
 
+### The address of the client
+
+The server limits attempts to sign in per client address, and records that address in the audit log. Behind a proxy every
+request comes from the proxy, so by default **everybody shares one limit**: twenty attempts and then one every six
+seconds, successful ones included. Somebody who guesses passwords then keeps all others from signing in, and the audit log
+always shows the same address.
+
+`QUITTANCE_TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For` the server believes. It must be the address from
+which the proxy reaches the server:
+
+| Installation | Value |
+|---|---|
+| Without containers, proxy on the same machine | `127.0.0.1` |
+| With containers, proxy on the host | The gateway of the network: `docker network inspect quittance_web --format '{{(index .IPAM.Config 0).Gateway}}'` |
+| With containers, proxy attached to `quittance_web` | The subnet of the network: `docker network inspect quittance_web --format '{{(index .IPAM.Config 0).Subnet}}'` |
+
+With several proxies in a row name all of them: the server goes back through the header until it meets an address that is
+not in the list. Name nothing else, because whoever can connect from a listed address can claim any client address. The
+server refuses ranges that contain every address.
+
+Check it: open the installation through the proxy and look at the last `http request` in the log. `remote_addr` is
+the address that belongs into the variable (without the port), and `client_ip` must be the address of your browser.
+Docker chooses the addresses of the network when it creates it, so check again after `docker compose down`.
+
 ## Upgrade
 
 Migrations only go forward: there is no command that undoes one. The way back is the backup, so make one
@@ -305,12 +407,13 @@ restore the backup and then start the old version. Everything recorded since the
 
 ## Backup and restore
 
-Back up with the PostgreSQL superuser. A dump made as `quittance_owner` will fail as soon as there are
-tables with tenant data, because row-level security applies to the owner too:
+Back up with the PostgreSQL superuser. A dump made as `quittance_owner` fails, because row-level security applies to
+the owner too:
 `query would be affected by row-level security policy`.
 
-A dump of the database does not contain the roles or their passwords. Also keep a copy of `deploy/.env`, or of
-the files in `/etc/quittance`, in a place for secrets and apart from the dumps.
+A dump of the database does not contain the roles, their passwords or the master key. Also keep a copy of `deploy/.env`, or of
+the files in `/etc/quittance`, in a place for secrets and apart from the dumps. **The passwords can be replaced, the master
+key cannot:** the server does not start with a restored database and another key.
 
 ### Back up
 
@@ -333,8 +436,9 @@ sudo -u postgres pg_dump --format=custom quittance \
 ```
 
 Check the exit status: a failed dump leaves an incomplete file. Copy the dump to another machine, and practise
-the restore. Nothing schedules backups for you. A dump will contain all data of every organisation, so
-protect it like the database. Never write one into the clone of the repository, where it could end up in a commit.
+the restore. Nothing schedules backups for you. A dump contains all data of every organisation, with the hashes of
+passwords, API keys and sessions, so protect it like the database. Never write one into the clone of the repository,
+where it could end up in a commit.
 
 ### Restore
 
@@ -351,8 +455,12 @@ docker compose exec -T database pg_restore --username=postgres \
 docker compose up --detach
 ```
 
+The master key must be the one that the backed-up installation used. A ledger that has grown since the backup is cut off
+by the restore. Whoever holds a later checkpoint can tell, so say openly what was lost.
+
 `bootstrap` creates an empty database with the right owner and privileges. `up` applies migrations that are
-newer than the backup. On a new machine skip the `rename`, and start with `docker compose up --detach database`.
+newer than the backup. Passwords, API keys and sessions are those of the time of the backup again, so repeat what has been
+done since to keep somebody out. On a new machine skip the `rename`, and start with `docker compose up --detach database`.
 
 Without containers, stop the server, rename the database, repeat only the last three statements of the SQL in
 `docs/deployment/database.md` (`create database`, `revoke`, `grant`), run `pg_restore` as `postgres` with the same options,

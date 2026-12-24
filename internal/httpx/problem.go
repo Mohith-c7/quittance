@@ -68,6 +68,14 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	writeJSON(w, status, contentTypeJSON, v)
 }
 
+// WriteFile sends a JSON document, byte for byte, as a file to save. The name must consist of characters that need no
+// quoting.
+func WriteFile(w http.ResponseWriter, name string, content []byte) {
+	w.Header().Set("Content-Type", contentTypeJSON)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	_, _ = w.Write(content) // As in writeJSON.
+}
+
 func writeJSON(w http.ResponseWriter, status int, contentType string, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {

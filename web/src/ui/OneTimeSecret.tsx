@@ -46,6 +46,8 @@ interface OneTimeSecretProps {
   confirmation: string;
   /** More that is shown only now. */
   children?: ReactNode;
+  /** A question to answer before the dialog closes. It takes the place of the button. */
+  question?: ReactNode;
   onDone: () => void;
 }
 
@@ -54,7 +56,7 @@ interface OneTimeSecretProps {
  * person has confirmed. Whoever renders this must keep the value in the state of a component and nowhere else.
  */
 export function OneTimeSecret(props: OneTimeSecretProps) {
-  const { title, description, label, value, confirmation, children, onDone } = props;
+  const { title, description, label, value, confirmation, children, question, onDone } = props;
   const [confirmed, setConfirmed] = useState(false);
   return (
     <Dialog persistent title={title} description={description} onClose={onDone}>
@@ -69,11 +71,13 @@ export function OneTimeSecret(props: OneTimeSecretProps) {
         >
           {confirmation}
         </Checkbox>
-        <Actions>
-          <Button unavailable={confirmed ? undefined : "Confirm that you stored it to close this."} onClick={onDone}>
-            Done
-          </Button>
-        </Actions>
+        {question ?? (
+          <Actions>
+            <Button unavailable={confirmed ? undefined : "Confirm that you stored it to close this."} onClick={onDone}>
+              Done
+            </Button>
+          </Actions>
+        )}
       </div>
     </Dialog>
   );

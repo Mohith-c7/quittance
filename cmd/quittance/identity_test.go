@@ -132,7 +132,9 @@ func TestServerPrintsTheSetupTokenOnlyUntilSetup(t *testing.T) {
 
 func TestChosenSetupTokenIsUsedAndNotLogged(t *testing.T) {
 	db := testutil.NewDB(t)
-	s := startServerWith(t, map[string]string{config.DatabaseURLVar: db.RuntimeURL, config.SetupTokenVar: setupToken})
+	s := startServerWith(t, map[string]string{
+		config.DatabaseURLVar: db.RuntimeURL, config.SetupTokenVar: setupToken, config.MasterKeyVar: testutil.MasterKey('m'),
+	})
 	body, err := json.Marshal(setupBody())
 	if err != nil {
 		t.Fatal(err)
@@ -393,7 +395,8 @@ func TestMembers(t *testing.T) {
 	}
 	post(admin, map[string]any{"email": "x@example.com", "role": "viewer", "isOperator": true}).want(400, "invalid_json")
 
-	// A role change applies at once and ends the sessions.
+	// A role change applies at once and ends the sessions in this organisation, which are all that Mia has. What
+	// happens to sessions in another one is in TestMembershipChangeEndsOnlySessionsOfThatOrganisation.
 	mia := a.signIn("mia@example.com", "canary-mia-password")
 	mia.do("GET", "/api/v1/members", nil).want(403, "forbidden")
 	if r := admin.do("PATCH", path, map[string]any{"role": "admin"}).want(200, ""); r.str("role") != "admin" {
@@ -627,7 +630,7 @@ func TestListsArePaginated(t *testing.T) {
 		admin.addOrganization(fmt.Sprint("o", i))
 		a.clk.Advance(time.Minute)
 	}
-	for path, want := range map[string]int{"/api/v1/members": 3, "/api/v1/api-keys": 2, "/api/v1/organizations": 3} {
+	for path, want := range map[string]int{"/api/v1/members": 3, "/api/v1/api-keys": 2, "/api/v1/organizations": 3, "/api/v1/ledger/entries": 2, "/api/v1/ledger/keys": 1} {
 		all := admin.do("GET", path, nil).want(200, "").items()
 		var paged []map[string]any
 		for cursor, more := "", true; more; {

@@ -1,0 +1,3 @@
+# An install that has to replace node_modules asks first. Without a terminal it then changes nothing and still
+# succeeds, so scripts/check.sh went on with old packages.
+confirmModulesPurge: false

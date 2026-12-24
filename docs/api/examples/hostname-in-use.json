@@ -1,0 +1,13 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "removeHostname",
+  "status": 409,
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "code": "hostname_in_use",
+    "detail": "A case is about this host name.",
+    "requestId": "req-12e3b91b7e64"
+  }
+}

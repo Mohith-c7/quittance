@@ -13,6 +13,7 @@ import (
 	"github.com/Mohith-c7/quittance/internal/clock"
 	"github.com/Mohith-c7/quittance/internal/config"
 	"github.com/Mohith-c7/quittance/internal/store"
+	"github.com/Mohith-c7/quittance/pkg/verifier"
 )
 
 const (
@@ -42,9 +43,20 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
+	// verify is the only subcommand with arguments and exit codes of its own, and it needs no configuration.
+	if len(args) > 0 && args[0] == "verify" {
+		return verifier.Command(args[1:], stdout, stderr)
+	}
 	if len(args) == 2 && args[0] == "reset-password" {
 		if err := resetPasswordCommand(ctx, args[1], getenv, stdout, stderr); err != nil {
 			fmt.Fprintf(stderr, "quittance reset-password: %v\n", err)
+			return exitFailure
+		}
+		return 0
+	}
+	if len(args) == 2 && args[0] == "key" {
+		if err := keyCommand(ctx, args[1], getenv, stdout, stderr); err != nil {
+			fmt.Fprintf(stderr, "quittance key: %v\n", err)
 			return exitFailure
 		}
 		return 0
@@ -75,7 +87,9 @@ func usage(w io.Writer) {
 	for _, c := range commands() {
 		fmt.Fprintf(w, "  %-22s %s\n", c.name, c.summary)
 	}
+	fmt.Fprintf(w, "  %-22s %s\n", "key <organisation>", "print the fingerprints of the ledger keys of an organisation, given its slug")
 	fmt.Fprintf(w, "  %-22s %s\n", "reset-password <email>", "give a person a new temporary password")
+	fmt.Fprintf(w, "  %-22s %s\n", "verify <pack>", "check an evidence pack offline; see quittance verify --help")
 	fmt.Fprint(w, "\nConfiguration is read from environment variables; see .env.example.\n")
 }
 

@@ -1,0 +1,52 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "previewFinding",
+  "request": {
+    "target": "www.example.org",
+    "title": "Status page readable",
+    "severity": "info",
+    "check": {
+      "kind": "path_with_text",
+      "scheme": "https",
+      "path": "/status",
+      "contains": "Server uptime"
+    }
+  },
+  "status": 200,
+  "body": {
+    "acceptable": true,
+    "hostname": "www.example.org",
+    "newHostname": true,
+    "ownership": {
+      "domainId": "019b4363-b673-7951-8f61-e5b1fa1c2c52",
+      "domain": "example.org",
+      "state": "not_proven",
+      "checksAllowed": false
+    },
+    "mapping": {
+      "verifiable": true,
+      "mappingVersion": 1,
+      "check": {
+        "recipe": "http.path_exposed",
+        "version": 1,
+        "target": "www.example.org",
+        "params": {
+          "scheme": "https",
+          "port": 443,
+          "path": "/status",
+          "expectStatus": [
+            200
+          ],
+          "matcher": {
+            "id": "custom",
+            "kind": "contains",
+            "pattern": "Server uptime"
+          },
+          "controlPorts": [
+            80
+          ]
+        }
+      }
+    }
+  }
+}

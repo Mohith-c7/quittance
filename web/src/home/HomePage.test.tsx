@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
-import { adminSession, internalError, json, never, renderApp, viewerSession } from "../test/server";
+import { adminSession, internalError, json, meta, never, ready, renderApp, viewerSession } from "../test/server";
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
 const tasks = () =>
@@ -55,4 +55,43 @@ test("shows the server as loading or failed without hiding the rest", async () =
   expect(region("Version").getByRole("status").textContent).toBe("Loading the server version…");
   await region("Server").findByRole("alert");
   expect(tasks()).toHaveLength(5);
+  expect(region("Signed in").getByText("Role").nextSibling?.textContent).toContain("Admin");
+});
+
+// Until phase 1 this page was the whole application, and its tests expected that JSON of another service, from a proxy
+// for example, spoils only the part concerned. The same must hold for the page inside the application.
+test.each(
+  [
+    { name: "Server", route: "GET /readyz", other: "Version", otherText: "v1.2.3", wrong: { ...ready, checks: null } },
+    { name: "Version", route: "GET /api/v1/meta", other: "Server", otherText: "Ready", wrong: { ...meta, version: 7 } },
+  ].flatMap((part) =>
+    [200, 503].flatMap((status) =>
+      [{}, null, [], "down", part.wrong].map((body) => ({ ...part, status, body, text: JSON.stringify(body) })),
+    ),
+  ),
+)("$name reports status $status with JSON of the wrong shape: $text", async ({ name, route, other, otherText, status, body }) => {
+  renderApp("/", { [route]: json(body, status) });
+  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  expect((await region(name).findByRole("alert")).textContent).toBe(
+    `The server answered with status ${String(status)}. The answer is not in the expected format.`,
+  );
+  await region(other).findByText(otherText);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(region("Signed in").getByText("ada@example.com")).toBeTruthy();
+  expect(within(screen.getByRole("banner")).getByText("Quittance")).toBeTruthy();
+});
+
+test("an operator without an organisation is told so", async () => {
+  // JSON has no undefined, so the member is absent.
+  renderApp("/", {
+    "GET /api/v1/session": json({
+      ...adminSession,
+      activeOrganization: undefined,
+      organizations: [],
+      permissions: ["organization.list", "organization.create"],
+    }),
+  });
+  await screen.findByRole("heading", { level: 1, name: "Home" });
+  expect(screen.getByText("You are not a member of any organisation.")).toBeTruthy();
+  expect(tasks()).toEqual(["Organisations", "Your account"]);
 });

@@ -13,15 +13,23 @@ import {
 import { Button, pressMainButton } from "./Button";
 import { returnFocus, tabStops } from "./modal";
 
-/** Closes the dialog, after a question if something would be lost. */
+/** Closes the dialog, after a question if something would be lost, or not at all while it is persistent. */
 const RequestClose = createContext<() => void>(() => undefined);
 
 interface DialogProps {
   title: string;
   description?: ReactNode;
   onClose: () => void;
-  /** Escape and a click outside do nothing, because the content cannot be shown again. The button asks first. */
+  /**
+   * Nothing here closes it or offers to: what it shows, or the answer it waits for, would be lost. Only whoever renders
+   * it can, by a button of its own.
+   */
   persistent?: boolean;
+  /**
+   * Every way out, Escape and a click outside too, leads to `onClose` at once, unless the dialog is persistent: whoever
+   * renders it asks a question of its own before it closes it.
+   */
+  asksItself?: boolean;
   /** Replaces the frame of a form: the command palette has its own. */
   bare?: boolean;
   children: ReactNode;
@@ -33,13 +41,16 @@ const typed = ["text", "email", "password", "search", "url", "tel", "number"];
  * A modal dialog that is open as long as it is rendered. The browser keeps everything behind it inert, and gives
  * the focus back when it closes.
  */
-export function Dialog({ title, description, onClose, persistent = false, bare = false, children }: DialogProps) {
+export function Dialog({ title, description, onClose, persistent = false, asksItself = false, bare = false, children }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const text = useId();
   const dirty = useRef(false);
   const pressedOutside = useRef(false);
   const [asking, setAsking] = useState(false);
+  // A form can be sent while the question is open. Its buttons would then close what must stay, and it must not come
+  // back after the answer either.
+  if (persistent && asking) setAsking(false);
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -58,13 +69,15 @@ export function Dialog({ title, description, onClose, persistent = false, bare =
     };
   }, []);
 
+  // The question has gone, and the focus with it if it was there. Without it the dialog would not hear Escape and Tab.
+  useLayoutEffect(() => {
+    if (persistent && document.activeElement === document.body) dialog.current?.focus();
+  }, [persistent]);
+
   const requestClose = () => {
-    if (persistent || dirty.current) setAsking(true);
+    if (persistent) return;
+    if (!asksItself && dirty.current) setAsking(true);
     else onClose();
-  };
-  // By Escape, outside the dialog, or by the browser.
-  const requestCloseByAccident = () => {
-    if (!persistent) requestClose();
   };
 
   // The key that opened the dialog can still be held down, and must not send the form that it finds here.
@@ -78,7 +91,7 @@ export function Dialog({ title, description, onClose, persistent = false, bare =
       if (event.defaultPrevented) return;
       event.preventDefault();
       if (asking) setAsking(false);
-      else requestCloseByAccident();
+      else requestClose();
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       if (event.defaultPrevented) return;
       event.preventDefault();
@@ -116,14 +129,14 @@ export function Dialog({ title, description, onClose, persistent = false, bare =
         pressedOutside.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && pressedOutside.current) requestCloseByAccident();
+        if (event.target === event.currentTarget && pressedOutside.current) requestClose();
       }}
       onClose={(event) => {
         // The browser has closed it by itself, for example at the back gesture of a phone.
         if (event.target !== event.currentTarget || event.currentTarget.open) return;
-        if (persistent || dirty.current) {
+        if (persistent || asksItself || dirty.current) {
           event.currentTarget.showModal();
-          requestCloseByAccident();
+          requestClose();
         } else {
           onClose();
         }
@@ -153,27 +166,56 @@ export function Dialog({ title, description, onClose, persistent = false, bare =
             )}
             <div className="mt-4">{children}</div>
             {asking && (
-              <div role="alert" className="mt-4 rounded-control bg-ground px-3 py-2">
-                <p>
-                  <b>{persistent ? "Close this?" : "Close without saving?"}</b>{" "}
-                  {persistent ? "What is shown here cannot be shown again." : "What you typed is lost."}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button
-                    onClick={() => {
-                      setAsking(false);
-                    }}
-                  >
-                    {persistent ? "Keep it open" : "Keep editing"}
-                  </Button>
-                  <Button onClick={onClose}>{persistent ? "Close" : "Discard"}</Button>
-                </div>
+              <div className="mt-4">
+                <ClosingQuestion
+                  keep="Keep editing"
+                  onKeep={() => {
+                    setAsking(false);
+                  }}
+                  lose="Discard"
+                  onLose={onClose}
+                >
+                  <b>Close without saving?</b> What you typed is lost.
+                </ClosingQuestion>
               </div>
             )}
           </div>
         )}
       </RequestClose>
     </dialog>
+  );
+}
+
+interface ClosingQuestionProps {
+  /** What is lost. */
+  children: ReactNode;
+  keep: string;
+  onKeep: () => void;
+  lose: string;
+  onLose: () => void;
+  /** Takes the focus to the button that loses nothing, because the one that had it is gone. */
+  takesFocus?: boolean;
+}
+
+/** Asks before a dialog closes and something is lost. */
+export function ClosingQuestion({ children, keep, onKeep, lose, onLose, takesFocus = false }: ClosingQuestionProps) {
+  return (
+    <div role="alert" className="rounded-control bg-ground px-3 py-2">
+      <p className="wrap-anywhere">{children}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          autoFocus={takesFocus}
+          onClick={(event) => {
+            // This button disappears. Without the focus the dialog would not hear Escape and Tab any more.
+            event.currentTarget.closest("dialog")?.focus();
+            onKeep();
+          }}
+        >
+          {keep}
+        </Button>
+        <Button onClick={onLose}>{lose}</Button>
+      </div>
+    </div>
   );
 }
 

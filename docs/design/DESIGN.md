@@ -179,8 +179,9 @@ Overview, Cases, Domains, Evidence, Vantage points, Settings. Six, in this order
 ### 4.2 URL
 
 Path, view, filters, sort, selected case, chosen run and tab are in the URL: `/cases?view=yours&severity=critical&case=<id>`,
-`/cases/<id>?run=<run id>`. Reload, Back, Forward and a shared link restore the same screen. Moving with `j` and `k`
-replaces the history entry; opening a full case adds one. A secret, a token or free text never goes into the URL.
+`/cases/<id>?run=<run id>`. Reload, Back, Forward and a shared link restore the same screen. A row that the address, and
+not a press, has selected is scrolled into sight once. Moving with `j` and `k` replaces the history entry; opening a full
+case adds one. A secret, a token or free text never goes into the URL.
 
 ### 4.3 Command palette
 
@@ -425,7 +426,8 @@ optional fields "(optional)"; do not mark required ones. Let password managers a
 ### 6.11 Dialogs and decision forms
 
 Use a dialog only for a form or a confirmation. It has a title, traps focus, closes with `Esc`, and returns focus. On
-phones it fills the width. If something was typed, ask before closing.
+phones it fills the width. If something was typed, ask before closing. While a request runs whose outcome the person must
+see, such as one that creates a secret, nothing closes the dialog, and a question about closing that is open goes away.
 
 Approve, accept a risk, close on a statement, propose, claim a fix, and change the policy all use one pattern, in the
 panel or in a dialog:
@@ -466,7 +468,14 @@ There is never sample data in the product.
 API keys, vantage enrolment tokens and connector secrets. Show the value in full in monospace, with Copy, in a dialog
 that says it cannot be shown again. "Done" works after the person ticks "I have stored the key". `Esc` and a click
 outside do nothing. Keep the value only in component state: not in the URL, storage, the query cache, a log or a
-message. Lists show the name, creator, dates and state, never any part of the secret.
+message.
+
+Lists show the name, creator, dates and state. The list of API keys and the details of an audit event also show how a key
+begins ("Begins with `qtn_ab12cd34`"), so that a key that has leaked can be found and revoked. The server stores this
+beginning in clear for that purpose. Never show more of a key than it, and nothing of any other secret.
+
+A temporary password whose outcome is unknown stays in the form. Every way out of the form, `Esc`, a click outside and Back
+included, first asks whether to lose it; for a reload the browser asks.
 
 ### 6.15 Messages
 
@@ -483,15 +492,18 @@ Every screen has all conditions of 6.13, a page title in the form "Case title ·
 - **Set up** (`/setup`): a single column of 400 px. Setup token with "It is in the server log", organisation name, your name,
   email, password. Say "This page closes for good after setup". Afterwards go to the application. If setup is
   done, say so and link to sign-in.
-- **Sign in:** email, password, one button. One error for every wrong combination: "The email or password is not right." When
-  limited: "Too many attempts. Try again in 4 minutes." No illustration, no marketing text.
+- **Sign in:** email, password, one button. One error for every wrong combination: "The email or password is not right." Somebody
+  who is disabled gets the same sentence and learns nothing more than anyone else. When limited: "Too many attempts.
+  Try again in 4 minutes." No illustration, no marketing text.
 - **Your account:** name, change password (say that every session ends), theme, single-key shortcuts, sessions with
   "End session".
 - **People:** table of name, email, role, operator, last sign-in. Add, change role, remove. Changing a role says "Their
-  sessions end now." The last admin cannot be removed; say why. Beside the role choice, list what the role may do.
-- **API keys:** name, role, creator, created, last used, state. Create shows the secret once (6.14). State that a key can never
+  sessions in this organisation end now." The last admin cannot be removed; say why. Beside the role choice, list what the role may do.
+- **API keys:** name, how the key begins (6.14), role, creator, created, last used, state. Create shows the secret once (6.14). State that a key can never
   approve, accept a risk or attest. Revoking needs a confirmation that names the key.
 - **Audit log:** time, person or key, event, target, address. Filters for event, person and dates. Read-only.
+- **From phase 5**, because the server does not have the data before: the list of sessions with "End session", the last sign-in
+  and the operator in the list of people, and removing a person. Until then the screens leave them out.
 
 ### 7.2 Phase 2: evidence
 

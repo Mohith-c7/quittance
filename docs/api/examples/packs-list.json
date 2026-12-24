@@ -1,0 +1,47 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "listPacks",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "019b4380-0cdd-76b0-8390-3937b67ebdf7",
+        "from": "2026-12-18T00:00:00Z",
+        "to": "2026-12-24T07:46:00Z",
+        "fromEntry": 1826,
+        "toEntry": 2121,
+        "headEntry": 2121,
+        "observations": 688,
+        "singleVantagePoint": false,
+        "sizeBytes": 2914306,
+        "sha256": "be955617dac3a89aee7058a1cca9ef93617148273b677c694b3bbf87367ef35d",
+        "ledgerKey": "ed25519:c6d537070049742fafe6b410c1bff679c479c71c47bde9e55c7821e93b20d5a1",
+        "createdAt": "2026-12-24T07:46:02Z",
+        "createdBy": {
+          "type": "user",
+          "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+          "name": "Daniel Okafor"
+        }
+      },
+      {
+        "id": "019b4bce-70ec-724d-8f76-ec63bb445064",
+        "from": "2026-11-01T00:00:00Z",
+        "to": "2026-12-01T00:00:00Z",
+        "fromEntry": 1,
+        "toEntry": 1409,
+        "headEntry": 1410,
+        "observations": 3120,
+        "singleVantagePoint": true,
+        "sizeBytes": 11480221,
+        "sha256": "c55a7a80e37cc91836337b074baa40529e5212ba82ee7172c302491119a20931",
+        "ledgerKey": "ed25519:c6d537070049742fafe6b410c1bff679c479c71c47bde9e55c7821e93b20d5a1",
+        "createdAt": "2026-12-01T09:00:31Z",
+        "createdBy": {
+          "type": "user",
+          "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+          "name": "Daniel Okafor"
+        }
+      }
+    ]
+  }
+}

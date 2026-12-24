@@ -1,7 +1,7 @@
 # Dependencies
 
-Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0. Prefer the standard library. Add a
-row here in the same change that adds a module. Every licence below was read from the licence file of the
+Rule: runtime dependencies must be MIT, BSD, Apache-2.0, ISC, 0BSD or MPL-2.0. Prefer the standard library. Add
+a row here in the same change that adds a module. Every licence below was read from the licence file of the
 exact module version on 2026-12-24.
 
 Toolchain: Go 1.27.5. UUIDs come from the standard library package `uuid`.
@@ -18,8 +18,16 @@ As listed by `go version -m` for a binary built without tags.
 | `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Needed by pgx (pool) |
 | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Password hashing (`argon2`) |
 | `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Needed by puddle |
-| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto (CPU features) |
-| `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Needed by pgx |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto (CPU features), miekg/dns and x/net |
+| `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Needed by pgx and by `golang.org/x/net/idna` |
+
+Used by the check recipes; linked as soon as a subcommand runs them:
+
+| Module | Version | Licence | Used for |
+|---|---|---|---|
+| `github.com/miekg/dns` | v1.1.74 | BSD-3-Clause | DNS messages in `internal/recipes/netguard` |
+| `golang.org/x/crypto/x509roots/fallback` | v0.0.0-20261222204925-9fdfd382df7f | BSD-3-Clause | Mozilla root certificates (package `bundle`) in netguard; linked on Windows only |
+| `golang.org/x/net` | v0.65.0 | BSD-3-Clause | Packages `idna` (host names to A-labels, in `internal/recipes/netguard`) and `publicsuffix` (Public Suffix List, in `internal/recipes`); also needed by miekg/dns on Linux |
 
 ## Tests and the `dev` build only
 
@@ -31,8 +39,14 @@ As listed by `go version -m` for a binary built without tags.
 | `github.com/go-openapi/swag/jsonname` | v0.25.5 | Apache-2.0 | Needed by jsonpointer |
 | `github.com/santhosh-tekuri/jsonschema/v6` | v6.0.3 | Apache-2.0 | Needed by kin-openapi (JSON Schema 2020-12) |
 | `go.yaml.in/yaml/v4` | v4.0.0 | Apache-2.0 | Needed by kin-openapi |
+| `github.com/secure-systems-lab/go-securesystemslib` | v0.11.1 | MIT | Interoperability test: verifies our DSSE envelopes |
+| `github.com/in-toto/attestation` | v1.2.0 | Apache-2.0 | Interoperability test: reads and validates our Statements |
+| `google.golang.org/protobuf` | v1.36.11 | BSD-3-Clause | Decodes Statements in that test; needed by in-toto/attestation |
+| `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Needed by go-securesystemslib |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Needed by x/crypto |
 
-`internal/architecture_test.go` fails if shipped code imports the embedded PostgreSQL.
+`internal/architecture_test.go` fails if shipped code imports the embedded PostgreSQL. DSSE, the in-toto
+Statement, Ed25519, AES-256-GCM and strict JSON decoding (`encoding/json/v2`) use only the standard library.
 
 ## Linked into the web application
 
@@ -104,14 +118,23 @@ product.
 
 ## Decisions
 
+- **`github.com/miekg/dns` for messages only.** netguard opens every connection itself and gives it to the
+  library's codec, so the library's own client, which dials, is not used. The versions of `golang.org/x/sync`
+  and `golang.org/x/text` rose with it, because the module graph asks for them.
+
+- **`golang.org/x/crypto/x509roots/fallback`, package `bundle` only.** The root store of Windows is incomplete by
+  design (netguard.md, rule 11). The module has no dependencies and no tagged versions; its certificates are
+  generated from the NSS trust store. The parent package is not imported, because it changes the roots of the whole
+  process. Update it with every release: its authors ask for that, and `govulncheck` reports outdated versions.
+
 - **TypeScript 5.9.3, not 7.1.2.** openapi-typescript 7.13.0 supports only TypeScript 5, and
   typescript-eslint 8.77.0 only versions below 6.1.
 - **openapi-fetch** is the companion of openapi-typescript: it derives request and response types from the
   generated file, so no hand-written client can drift from the contract.
 - **No component library.** Dialogs, menus and filters use `<dialog>`, the popover attribute and `<details>`
   (ADR 0007). Radix was used in phase 1. It was removed because it adds `<style>` elements, which the
-  Content-Security-Policy blocks. The packages that it needed went with it, among them `tslib`, whose licence 0BSD
-  the rule above does not name. The end-to-end journey fails on any violation of the policy.
+  Content-Security-Policy blocks. The packages that it needed went with it, among them `tslib`, the only one under
+  0BSD (ADR 0004 section 12). The end-to-end journey fails on any violation of the policy.
 - **The browsers that this needs.** The popover attribute works from Chrome and Edge 114, Safari 17 and Firefox 125;
   Tailwind CSS 4 needs Chrome 111, Safari 16.4 and Firefox 128. Together: Chrome and Edge 114, Safari 17, Firefox 128.
 - **`ignore ./web/node_modules` in `go.mod`.** An npm package (`flatted`, needed by ESLint) contains Go code

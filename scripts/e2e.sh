@@ -8,6 +8,8 @@
 # By default the server is `quittance dev` with an embedded PostgreSQL. If QUITTANCE_E2E_ADMIN_DATABASE_URL is
 # the superuser URL of an empty PostgreSQL 16 cluster, the production binary runs against that instead, with
 # roles made as docs/deployment/database.md describes. That needs psql, and leaves the roles and the database.
+#
+# QUITTANCE_E2E_WEB_BUILT=1 says that web/dist is up to date, as it is when scripts/check.sh calls this.
 
 set -euo pipefail
 
@@ -73,12 +75,14 @@ trap stop EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-(cd web && pnpm run build)
+if [ "${QUITTANCE_E2E_WEB_BUILT:-}" != 1 ]; then
+  (cd web && pnpm run build)
+fi
 
 binary="${work}/quittance$(go env GOEXE)"
 export QUITTANCE_LISTEN_ADDR="127.0.0.1:0"
 export QUITTANCE_LOG_LEVEL="info"
-unset QUITTANCE_SETUP_TOKEN QUITTANCE_TRUSTED_PROXIES
+unset QUITTANCE_SETUP_TOKEN QUITTANCE_TRUSTED_PROXIES QUITTANCE_MASTER_KEY QUITTANCE_MASTER_KEY_FILE
 
 if [ -n "${QUITTANCE_E2E_ADMIN_DATABASE_URL:-}" ]; then
   echo "Server: production binary with the given PostgreSQL"
@@ -101,7 +105,7 @@ SQL
   }
   export QUITTANCE_ENV="production"
   QUITTANCE_MIGRATE_DATABASE_URL="$(database_url quittance_owner "${owner_password}")" "${binary}" migrate >"${work}/migrate.log"
-  QUITTANCE_DATABASE_URL="$(database_url quittance_app "${app_password}")" "${binary}" server >"${log}" 2>&1 &
+  QUITTANCE_DATABASE_URL="$(database_url quittance_app "${app_password}")" QUITTANCE_MASTER_KEY="$(openssl rand -base64 32)" "${binary}" server >"${log}" 2>&1 &
   server_pid=$!
   cookie="__Host-quittance_session"
 else

@@ -1,0 +1,54 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "previewFinding",
+  "request": {
+    "target": "portal.example.com:443",
+    "title": "Certificate has expired",
+    "severity": "medium",
+    "check": {
+      "kind": "certificate",
+      "port": 443,
+      "defects": [
+        "expired",
+        "name_mismatch",
+        "not_yet_valid",
+        "untrusted_chain"
+      ]
+    }
+  },
+  "status": 200,
+  "body": {
+    "acceptable": true,
+    "hostname": "portal.example.com",
+    "newHostname": false,
+    "ownership": {
+      "domainId": "019b4065-fb11-75f3-876d-8a650c806029",
+      "domain": "example.com",
+      "state": "proven",
+      "checksAllowed": true,
+      "validUntil": "2027-03-24T04:30:09Z",
+      "entry": 344
+    },
+    "mapping": {
+      "verifiable": true,
+      "mappingVersion": 1,
+      "check": {
+        "recipe": "tls.certificate",
+        "version": 1,
+        "target": "portal.example.com",
+        "params": {
+          "port": 443,
+          "defects": [
+            "expired",
+            "name_mismatch",
+            "not_yet_valid",
+            "untrusted_chain"
+          ],
+          "controlPorts": [
+            80
+          ]
+        }
+      }
+    }
+  }
+}

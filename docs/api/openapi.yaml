@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: |
     JSON over HTTP. Every error under `/api/v1` is an RFC 9457 problem document whose `code` is stable.
+    While the server is not prepared (see `GET /readyz`), every path except `/api/v1/meta` returns `503` with code
+    `not_ready`, unknown paths included.
     Unknown paths return `404` with code `not_found`. A known path with an unsupported method returns
     `405` with code `method_not_allowed` and an `Allow` header. A request body over the size limit returns
     `413` with code `body_too_large`. Every response carries `X-Request-ID`.
@@ -41,6 +43,10 @@ tags:
     description: API keys of the active organisation
   - name: audit
     description: Audit log of the active organisation
+  - name: ledger
+    description: Signed ledger of the active organisation
+  - name: policy
+    description: Policy of the active organisation
   - name: organizations
     description: Organisations of the installation, for operators
 security:
@@ -73,7 +79,9 @@ paths:
       summary: Readiness
       description: >-
         Reports whether the server can serve requests: the database is reachable, its schema is the one this
-        version expects, and the database role is subject to row-level security.
+        version expects, and the database role is subject to row-level security. `migrations` is `ok` only once the
+        server has also opened the ledger key of every organisation and started the ledgers that were missing. Until
+        then the API answers `503` with the code `not_ready`.
       security: []
       responses:
         "200":
@@ -354,8 +362,8 @@ paths:
       tags: [members]
       summary: Change the role of a member, disable or enable them
       description: >-
-        A new role and disabling end all sessions of the person, but API keys that they created keep working:
-        `activeApiKeys` says how many. The membership is disabled, not the account: the
+        A new role and disabling end the sessions of the person that are active in this organisation; those in another
+        organisation continue. API keys that they created keep working: `activeApiKeys` says how many. The membership is disabled, not the account: the
         person keeps access to other organisations. The last active admin can be neither demoted nor disabled
         (`409` `last_admin`). Needs `member.manage`.
       security: [{sessionCookie: []}]
@@ -475,6 +483,215 @@ paths:
                 $ref: "#/components/schemas/AuditEventList"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/ledger/entries:
+    get:
+      operationId: listLedgerEntries
+      tags: [ledger]
+      summary: List ledger entries
+      description: >-
+        The signed ledger of the active organisation, the newest entry first. `summary` is made from the signed content.
+        The actor is an id, because only admins may see who the members are. Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/LedgerKind"
+        - $ref: "#/components/parameters/LedgerFrom"
+        - $ref: "#/components/parameters/LedgerTo"
+      responses:
+        "200":
+          description: A page of entries.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerEntryList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/entries/{seq}:
+    get:
+      operationId: getLedgerEntry
+      tags: [ledger]
+      summary: Read one ledger entry
+      description: >-
+        With the exact signed bytes, the decoded statement, the hashes and the key that signs the entry, so that it can be
+        checked by hand (`docs/architecture/evidence-spec.md`, sections 2 and 5). Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/Seq"
+      responses:
+        "200":
+          description: The entry.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerEntryDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/keys:
+    get:
+      operationId: listLedgerKeys
+      tags: [ledger]
+      summary: List the ledger keys
+      description: >-
+        Every key that has signed the ledger of the active organisation, the current one first. Give the fingerprint of
+        one of them, through a channel that the recipient trusts, to whoever verifies an evidence pack. Private keys are
+        never returned. The keys are checked against the signed entries that introduced them; if they do not match, the
+        answer is an error and no key. Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of keys.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerKeyList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: rotateLedgerKey
+      tags: [ledger]
+      summary: Replace the ledger key
+      description: >-
+        Makes a new key, records the change as an entry signed by the old and the new key, and erases the private part of
+        the old one. Fingerprints that were handed out before stay valid for verification. If `currentFingerprint` is not
+        the current key, for example because another admin was faster, nothing changes and the answer is `409`
+        `ledger_key_changed`. Needs `ledger.rotate_key`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotateLedgerKeyRequest"
+      responses:
+        "201":
+          description: The new key.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerKey"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/checkpoints:
+    post:
+      operationId: issueCheckpoint
+      tags: [ledger]
+      summary: Issue a checkpoint
+      description: >-
+        A checkpoint is a signed statement of the number and hash of the last entry. Whoever keeps one can detect later
+        that earlier entries were changed or removed. While the ledger has not grown, a request within a minute of the
+        last checkpoint returns that one, with status `200`. An API key sends no `X-CSRF-Token`. Needs
+        `ledger.issue_checkpoint`.
+      parameters:
+        - $ref: "#/components/parameters/OptionalCsrfToken"
+      responses:
+        "200":
+          description: The checkpoint that was issued less than a minute ago.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerCheckpoint"
+        "201":
+          description: The new checkpoint.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerCheckpoint"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/ledger/checkpoints/{checkpointId}:
+    get:
+      operationId: downloadCheckpoint
+      tags: [ledger]
+      summary: Download a checkpoint
+      description: >-
+        The exact signed bytes, as a file for `quittance verify --checkpoint`. Needs `ledger.read`.
+      parameters:
+        - $ref: "#/components/parameters/CheckpointId"
+      responses:
+        "200":
+          description: The signed envelope.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Content-Disposition:
+              $ref: "#/components/headers/Attachment"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/policy:
+    get:
+      operationId: getPolicy
+      tags: [policy]
+      summary: Read the policy
+      description: >-
+        The policy in force for the active organisation. This version records it. The checks, cases and actions that it
+        governs come with later versions. Needs `policy.read`.
+      responses:
+        "200":
+          description: The policy.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationPolicy"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: changePolicy
+      tags: [policy]
+      summary: Change the policy
+      description: >-
+        Replaces the whole policy and records it on the ledger; every member is required. `version` is the one that the
+        change is based on. If somebody else has changed the policy since, nothing changes and the answer is `409`
+        `policy_changed`. A policy equal to the current one changes nothing and gives no ledger entry. `runningWork` in
+        the answer says what the change does not apply to. Needs `policy.manage`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePolicyRequest"
+      responses:
+        "200":
+          description: The policy that is now in force.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationPolicy"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/organizations:
     get:
       operationId: listOrganizations
@@ -503,7 +720,7 @@ paths:
       tags: [organizations]
       summary: Create an organisation
       description: >-
-        The operator becomes its first admin. The active organisation does not change. A slug that is in use gets
+        The operator becomes its first admin. The ledger of the organisation starts with a new key and the default policy. The active organisation does not change. A slug that is in use gets
         `409` `slug_taken`. For operators.
       security: [{sessionCookie: []}]
       parameters:
@@ -598,7 +815,54 @@ components:
       schema:
         type: string
         format: date-time
+    OptionalCsrfToken:
+      name: X-CSRF-Token
+      in: header
+      description: "`csrfToken` of the current session. Required with the session cookie."
+      schema:
+        type: string
+    Seq:
+      name: seq
+      in: path
+      required: true
+      description: Number of the entry in the ledger, from 1.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    CheckpointId:
+      name: checkpointId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LedgerKind:
+      name: kind
+      in: query
+      schema:
+        $ref: "#/components/schemas/LedgerKind"
+    LedgerFrom:
+      name: from
+      in: query
+      description: Only entries recorded at or after this time.
+      schema:
+        type: string
+        format: date-time
+    LedgerTo:
+      name: to
+      in: query
+      description: Only entries recorded before this time.
+      schema:
+        type: string
+        format: date-time
   headers:
+    Attachment:
+      description: Asks the browser to save the file.
+      required: true
+      schema:
+        type: string
+        pattern: "^attachment;"
     SessionCookie:
       description: Sets or removes the session cookie.
       required: true
@@ -787,6 +1051,11 @@ components:
         - audit.read
         - organization.list
         - organization.create
+        - ledger.read
+        - ledger.issue_checkpoint
+        - ledger.rotate_key
+        - policy.read
+        - policy.manage
         - action.approve
         - case.accept_risk
         - case.attest_closure
@@ -1000,6 +1269,9 @@ components:
         - api_key.created
         - api_key.revoked
         - organization.created
+        - ledger.key_rotated
+        - ledger.checkpoint_issued
+        - policy.changed
     AuditEvent:
       type: object
       description: "`actor` is absent when nobody was signed in, as in a failed sign-in."
@@ -1084,6 +1356,358 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Organization"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    LedgerKind:
+      type: string
+      enum: [key-event, policy-event, ownership-proof, case-event, action-event]
+    Sha256:
+      type: string
+      pattern: "^[0-9a-f]{64}$"
+    KeyFingerprint:
+      type: string
+      description: SHA-256 of the raw public key.
+      pattern: "^ed25519:[0-9a-f]{64}$"
+    LedgerActor:
+      type: object
+      description: Who caused the entry, as the server recorded and signed it.
+      additionalProperties: false
+      required: [type, id, authMethod]
+      properties:
+        type:
+          type: string
+          enum: [system, user, api_key, vantage]
+        id:
+          type: string
+          minLength: 1
+          description: Id of the user, API key or vantage point, or `system`.
+        authMethod:
+          type: string
+          enum: [session, api_key, none]
+    LedgerEntry:
+      type: object
+      additionalProperties: false
+      required: [seq, kind, event, summary, recordedAt, actor, entryHash]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        kind:
+          $ref: "#/components/schemas/LedgerKind"
+        event:
+          type: string
+          minLength: 1
+          description: What happened, as a code of the evidence specification, for example `genesis`.
+        summary:
+          type: string
+          minLength: 1
+          description: The same for people, in English.
+        recordedAt:
+          type: string
+          format: date-time
+          description: Never earlier than the time of the previous entry, also if the clock of the server is.
+        actor:
+          $ref: "#/components/schemas/LedgerActor"
+        entryHash:
+          $ref: "#/components/schemas/Sha256"
+    LedgerEntryDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [seq, kind, event, summary, recordedAt, actor, entryHash, prevEntryHash, envelopeDigest, envelope, statement, signingKey]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        kind:
+          $ref: "#/components/schemas/LedgerKind"
+        event:
+          type: string
+          minLength: 1
+          description: What happened, as a code of the evidence specification, for example `genesis`.
+        summary:
+          type: string
+          minLength: 1
+          description: The same for people, in English.
+        recordedAt:
+          type: string
+          format: date-time
+          description: Never earlier than the time of the previous entry, also if the clock of the server is.
+        actor:
+          $ref: "#/components/schemas/LedgerActor"
+        entryHash:
+          $ref: "#/components/schemas/Sha256"
+        prevEntryHash:
+          $ref: "#/components/schemas/Sha256"
+        envelopeDigest:
+          $ref: "#/components/schemas/Sha256"
+        envelope:
+          type: string
+          contentEncoding: base64
+          minLength: 1
+          description: The exact bytes of the signed DSSE envelope.
+        statement:
+          type: object
+          description: The in-toto Statement in the envelope.
+        signingKey:
+          $ref: "#/components/schemas/LedgerKey"
+    LedgerKey:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, publicKey, activeFromSeq, createdAt]
+      properties:
+        fingerprint:
+          $ref: "#/components/schemas/KeyFingerprint"
+        publicKey:
+          type: string
+          contentEncoding: base64
+          minLength: 44
+          maxLength: 44
+        activeFromSeq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The first entry that the key signs.
+        retiredAtSeq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            The last entry that the key signs, which names its successor. Absent for the current key.
+        createdAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+          description: Absent for the current key.
+    RotateLedgerKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [currentFingerprint]
+      properties:
+        currentFingerprint:
+          type: string
+          description: "Fingerprint of the key to replace, with or without `ed25519:`."
+          pattern: "^(ed25519:)?[0-9a-f]{64}$"
+    LedgerCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [id, seq, headHash, issuedAt, signingKey]
+      properties:
+        id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Number of the last entry of the ledger.
+        headHash:
+          $ref: "#/components/schemas/Sha256"
+        issuedAt:
+          type: string
+          format: date-time
+        signingKey:
+          $ref: "#/components/schemas/KeyFingerprint"
+    Envelope:
+      type: object
+      description: A DSSE envelope.
+      required: [payloadType, payload, signatures]
+      properties:
+        payloadType:
+          type: string
+          const: application/vnd.in-toto+json
+        payload:
+          type: string
+          contentEncoding: base64
+        signatures:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sig]
+            properties:
+              keyid:
+                type: string
+              sig:
+                type: string
+                contentEncoding: base64
+    Policy:
+      type: object
+      description: The part of the policy that is recorded on the ledger.
+      additionalProperties: false
+      required:
+        - quorumM
+        - quorumN
+        - closureK
+        - closureMinIntervalSeconds
+        - verificationWindowSeconds
+        - recheckIntervalSeconds
+        - proofValiditySeconds
+        - fourEyes
+        - slaDays
+      properties:
+        quorumM:
+          type: integer
+          minimum: 1
+          maximum: 25
+          description: >-
+            How many vantage points must agree. At most `quorumN` and more than half of it, so that two contradicting
+            verdicts are impossible. It is never lowered when vantage points are missing.
+        quorumN:
+          type: integer
+          minimum: 1
+          maximum: 25
+          description: >-
+            How many vantage points take part in a run at most. With 1, a single vantage point decides.
+        closureK:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Clean runs needed to close a case as verified.
+        closureMinIntervalSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 2592000
+          description: The clean runs must span at least this time. Shorter than `verificationWindowSeconds`.
+        verificationWindowSeconds:
+          type: integer
+          format: int64
+          minimum: 3600
+          maximum: 31536000
+          description: >-
+            After this time without a verified closure the case returns to `confirmed`. Longer than
+            `closureMinIntervalSeconds`, and longer than `closureK` - 1 times `quotas.minCheckSpacingSeconds`, or no fix
+            could ever be verified.
+        recheckIntervalSeconds:
+          type: integer
+          format: int64
+          minimum: 3600
+          maximum: 7776000
+          description: Time between two re-checks of a closed case.
+        proofValiditySeconds:
+          type: integer
+          format: int64
+          minimum: 172800
+          maximum: 7776000
+          description: How long a proof that the organisation controls a domain is valid without a renewal.
+        fourEyes:
+          type: boolean
+          description: Whether an approval must come from another person than the proposal.
+        slaDays:
+          type: object
+          description: Days to close a confirmed case, by severity.
+          additionalProperties: false
+          required: [critical, high, medium, low]
+          properties:
+            critical:
+              type: integer
+              minimum: 1
+              maximum: 3650
+            high:
+              type: integer
+              minimum: 1
+              maximum: 3650
+            medium:
+              type: integer
+              minimum: 1
+              maximum: 3650
+            low:
+              type: integer
+              minimum: 1
+              maximum: 3650
+    PolicyQuotas:
+      type: object
+      description: >-
+        Bounds on what the organisation can make the installation do. Changes are in the audit log; they are not part of
+        the evidence.
+      additionalProperties: false
+      required: [maxHostnames, maxOpenCases, maxPendingRuns, maxRunsPerHour, minCheckSpacingSeconds]
+      properties:
+        maxHostnames:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        maxOpenCases:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        maxPendingRuns:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        maxRunsPerHour:
+          type: integer
+          minimum: 1
+          maximum: 6000
+        minCheckSpacingSeconds:
+          type: integer
+          minimum: 10
+          maximum: 86400
+          description: Least time between two checks of the same hostname.
+    OrganizationPolicy:
+      type: object
+      additionalProperties: false
+      required: [version, changedAt, policy, quotas, runningWork]
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Number of the ledger entry that put the policy in force.
+        changedAt:
+          type: string
+          format: date-time
+        policy:
+          $ref: "#/components/schemas/Policy"
+        quotas:
+          $ref: "#/components/schemas/PolicyQuotas"
+        runningWork:
+          type: array
+          minItems: 1
+          description: What a change applies to, and what keeps the settings that it began with. In English.
+          items:
+            type: string
+    ChangePolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [version, policy, quotas]
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "`version` of the policy that the change is based on."
+        policy:
+          $ref: "#/components/schemas/Policy"
+        quotas:
+          $ref: "#/components/schemas/PolicyQuotas"
+    LedgerEntryList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntry"
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    LedgerKeyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerKey"
         nextCursor:
           type: string
           description: Absent on the last page.

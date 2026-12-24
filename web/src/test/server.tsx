@@ -1,12 +1,12 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
 import { expect, vi } from "vitest";
 
 import type { Member, Meta, Permission, Readiness, Session } from "../api/client";
-import { App } from "../app/App";
 import { createQueryClient } from "../app/queryClient";
+import { routes as appRoutes } from "../app/routes";
 // The application loads these when it needs them. Here they are ready before a test begins, or the first one of a file
 // waits for them to be compiled, which takes longer than findBy… waits when the machine is busy.
 import "../account/ForcedPasswordPage";
@@ -148,12 +148,15 @@ export function leftBehind(client?: QueryClient): string {
   ]);
 }
 
-/** What the browser would show in its address bar after the path. */
-function Address() {
+/** The application, and what the browser would show in its address bar after the path. */
+function WithAddress() {
   return (
-    <output role="none" data-testid="address">
-      {useLocation().search}
-    </output>
+    <>
+      <Outlet />
+      <output role="none" data-testid="address">
+        {useLocation().search}
+      </output>
+    </>
   );
 }
 
@@ -169,13 +172,11 @@ export function renderApp(path: string, routes: Routes = {}) {
   };
   const sent = serve(all);
   const client = createQueryClient();
+  const router = createMemoryRouter([{ element: <WithAddress />, children: appRoutes }], { initialEntries: [path] });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-        <Address />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { routes: all, sent, client };
+  return { routes: all, sent, client, router };
 }

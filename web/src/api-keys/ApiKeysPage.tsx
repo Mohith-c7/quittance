@@ -43,12 +43,17 @@ export function ApiKeysPage() {
       cell: (k) => (
         <>
           <span className="font-medium">{k.name}</span>
+          <span className="hidden text-small text-ink-2 md:max-xl:block">
+            Begins with <span className="data whitespace-nowrap">{k.prefix}</span>
+          </span>
           <span className="hidden text-small text-ink-2 md:max-lg:block">
             by <Email>{k.createdBy.email}</Email>
           </span>
         </>
       ),
     },
+    // Finds the entry of a key that turned up where it should not be. The server stores it in clear and nothing else.
+    { header: "Begins with", from: "xl", record: "labelled", cell: (k) => <span className="data whitespace-nowrap">{k.prefix}</span> },
     { header: "Role", record: "fact", cell: (k) => roleLabels[k.role] },
     {
       header: "State",
@@ -154,7 +159,9 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
       const { apiKey, secret } = await createApiKey(request);
       setCreated({ name: apiKey.name, secret });
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: listKey }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: listKey });
+    },
   });
 
   if (created !== null) {
@@ -212,15 +219,18 @@ function RevokeDialog({ apiKey, onRevoked, onClose }: RevokeDialogProps) {
   const listKey = useOrganizationKey("api-keys");
   const revoke = useMutation({
     mutationFn: () => revokeApiKey(apiKey.id),
-    onSuccess: async () => {
+    onSuccess: () => {
       onRevoked();
       flushSync(onClose);
       // The dialog has given the focus back to a button that is about to disappear.
       returnFocus(null);
-      await client.invalidateQueries({ queryKey: listKey });
+      void client.invalidateQueries({ queryKey: listKey });
     },
-    // The list shows whether the key still works: the server may have revoked it without the answer arriving.
-    onError: () => client.invalidateQueries({ queryKey: listKey }),
+    // The list shows whether the key still works: the server may have revoked it without the answer arriving. The
+    // failure is shown at once and does not wait for the list, so the promise is not returned.
+    onError: () => {
+      void client.invalidateQueries({ queryKey: listKey });
+    },
   });
   return (
     <ConfirmDialog

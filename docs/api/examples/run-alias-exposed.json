@@ -1,0 +1,118 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getRun",
+  "status": 200,
+  "body": {
+    "run": {
+      "id": "019b488d-273d-7f1f-8337-83f5d8b18eaf",
+      "purpose": "reproduce",
+      "attempt": 1,
+      "state": "concluded",
+      "createdAt": "2026-12-23T10:26:00Z",
+      "concludedAt": "2026-12-23T10:26:12Z",
+      "policy": {
+        "m": 2,
+        "n": 3
+      },
+      "eligibleVantages": 3,
+      "verdict": "exposed",
+      "reason": "quorum",
+      "applied": true,
+      "entry": 322,
+      "netguard": "enforced",
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "exposed",
+          "outcomeReason": "alias_target_not_found",
+          "observation": {
+            "id": "019b4d98-7d11-72df-86ba-2ff4e1810db3",
+            "startedAt": "2026-12-23T10:26:03Z",
+            "finishedAt": "2026-12-23T10:26:05Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "aliases": [
+                "spring-campaign.example.net"
+              ],
+              "missingName": "spring-campaign.example.net"
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "d987d112df6ba2ff4e1810db314ddb1a725a1f24d477b16de53e5c893cdcaa2a",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:280dfdd3ab469e7b8af03f7b481debf74d8f8fb49cf7ed63f6b74c889b0e9de4"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b4a09-2af4-70df-8d0a-6a298b250c41",
+            "name": "vp-frankfurt",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "exposed",
+          "outcomeReason": "alias_target_not_found",
+          "observation": {
+            "id": "019b40d4-0520-7eab-8a29-e7f65ac52973",
+            "startedAt": "2026-12-23T10:26:04Z",
+            "finishedAt": "2026-12-23T10:26:06Z",
+            "control": {
+              "resolver": "192.0.2.53:53",
+              "resolved": true
+            },
+            "facts": {
+              "aliases": [
+                "spring-campaign.example.net"
+              ],
+              "missingName": "spring-campaign.example.net"
+            },
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "0d40520eaba29e7f65ac529737ece991fa0682e9f483a0022e73014cf91b629e",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:53fa90db5b953aa17aecc6361be02751910f926e2479771a25400a34ed521b5c"
+          }
+        },
+        {
+          "vantage": {
+            "id": "019b49dc-f9ee-78a1-8c49-2845df077b7b",
+            "name": "vp-mumbai",
+            "class": "operator"
+          },
+          "state": "observed",
+          "outcome": "inconclusive",
+          "outcomeReason": "resolver_failure",
+          "observation": {
+            "id": "019b4830-38e7-74ea-8159-12bf19c49e1f",
+            "startedAt": "2026-12-23T10:26:05Z",
+            "finishedAt": "2026-12-23T10:26:07Z",
+            "control": {
+              "resolved": false
+            },
+            "facts": {},
+            "netguard": "enforced",
+            "agentVersion": "v0.4.0",
+            "envelopeDigest": "83038e74ea15912bf19c49e1f9f6a6f1b696c7278d5e06fdaa188463b2e7f996",
+            "signature": "valid",
+            "keyFingerprint": "ed25519:887047632cc3f513c85a0af8fddebec3e1acfaa897d3ef7d9be119a2d488a37f"
+          }
+        }
+      ]
+    },
+    "check": {
+      "recipe": "dns.dangling_cname",
+      "version": 1,
+      "target": "spring.example.com",
+      "params": {}
+    },
+    "caseId": "019b4ca6-6ba2-7dc6-871e-192c0e7dc89b"
+  }
+}

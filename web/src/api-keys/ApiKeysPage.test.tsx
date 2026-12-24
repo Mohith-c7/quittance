@@ -35,8 +35,9 @@ test("shows that the keys are loading", async () => {
 test("lists keys; a revoked one cannot be revoked again", async () => {
   start({ "GET /api/v1/api-keys": json({ items: [key, { ...key, id: "2", name: "Old", revokedAt: key.createdAt }] }) });
   const active = within(await screen.findByRole("row", { name: /CI import/ }));
-  // No part of the secret is shown, not even its beginning.
-  expect(document.body.textContent).not.toContain("qtn_");
+  // What the server stores in clear, so that a key that has leaked can be found and revoked.
+  expect(screen.getByRole("columnheader", { name: "Begins with" })).toBeTruthy();
+  expect(active.getByRole("cell", { name: "qtn_abcdefgh" })).toBeTruthy();
   expect(active.getByText("Never")).toBeTruthy();
   const revoked = within(screen.getByRole("row", { name: /Old/ }));
   expect(revoked.getByText("Revoked")).toBeTruthy();
@@ -94,6 +95,31 @@ test("cannot be closed while a key is being created, which would lose the secret
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
+test("a question that was open before the form was sent is no way to lose the secret", async () => {
+  let answer: ((response: Response) => void) | undefined;
+  start({
+    "POST /api/v1/api-keys": () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Create an API key" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.type(dialog.getByLabelText("Name"), "CI import");
+  await userEvent.keyboard("{Escape}");
+  expect(dialog.getByRole("alert").textContent).toContain("Close without saving?");
+
+  await userEvent.click(dialog.getByRole("button", { name: "Create the key" }));
+  await dialog.findByRole("button", { name: "Creating…" });
+  expect(dialog.queryByRole("alert")).toBeNull();
+  expect(dialog.queryByRole("button", { name: /^(Close|Discard)$/ })).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+
+  answer?.(Response.json({ apiKey: key, secret }, { status: 201 }));
+  expect((await screen.findByLabelText("API key")).textContent).toBe(secret);
+});
+
 test("shows rejected values at their fields, and a failure of the server above them", async () => {
   const { routes } = start({
     "POST /api/v1/api-keys": problem(422, "validation_failed", "Not valid.", [
@@ -129,4 +155,21 @@ test("revokes a key only after confirmation, and shows a failure to do so", asyn
   });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("main"));
+});
+
+test("shows at once that a key could not be revoked, and works again while the list is loading", async () => {
+  const route = `DELETE /api/v1/api-keys/${key.id}`;
+  const { routes, sent } = start({ [route]: internalError });
+  await userEvent.click(await screen.findByRole("button", { name: "Revoke CI import" }));
+  const dialog = within(screen.getByRole("dialog"));
+  routes["GET /api/v1/api-keys"] = never;
+  await userEvent.click(dialog.getByRole("button", { name: "Revoke the key" }));
+  expect((await dialog.findByRole("alert")).textContent).toContain("status 500");
+  await waitFor(() => {
+    expect(sent.at(-1)?.route).toBe("GET /api/v1/api-keys");
+  });
+  routes[route] = noContent;
+  await userEvent.click(dialog.getByRole("button", { name: "Revoke the key" }));
+  await screen.findByText("The key CI import has been revoked");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

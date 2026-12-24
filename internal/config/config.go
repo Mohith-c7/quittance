@@ -4,13 +4,18 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Mohith-c7/quittance/internal/secrets"
 )
 
 // Names of the environment variables. `.env.example` documents each of them.
@@ -25,6 +30,13 @@ const (
 	SessionAbsoluteTimeoutVar = "QUITTANCE_SESSION_ABSOLUTE_TIMEOUT"
 	TrustedProxiesVar         = "QUITTANCE_TRUSTED_PROXIES"
 	SetupTokenVar             = "QUITTANCE_SETUP_TOKEN"
+
+	MasterKeyVar     = "QUITTANCE_MASTER_KEY"
+	MasterKeyFileVar = "QUITTANCE_MASTER_KEY_FILE"
+
+	DNSResolversVar          = "QUITTANCE_DNS_RESOLVERS"
+	VantageControlAddrVar    = "QUITTANCE_VANTAGE_CONTROL_ADDR"
+	ConnectorAllowedCIDRsVar = "QUITTANCE_CONNECTOR_ALLOWED_CIDRS"
 )
 
 const (
@@ -37,6 +49,9 @@ const (
 
 	// A generated token has 43 characters.
 	minSetupTokenLength = 32
+
+	// The key has 44 characters. The rest is room for white space.
+	maxMasterKeyFileBytes = 1024
 )
 
 // Environment is the kind of deployment.
@@ -73,7 +88,16 @@ type Server struct {
 	ListenAddr string
 	// DatabaseURL connects as the unprivileged runtime role.
 	DatabaseURL Secret
+	// MasterKey protects the private keys in the database.
+	MasterKey *secrets.MasterKey
 	Access
+}
+
+// Host is the configuration of the commands that an operator runs on the host, against the database of the server.
+// They read the same variables as the server, but only these, and work without the master key.
+type Host struct {
+	Common
+	DatabaseURL Secret
 }
 
 // Access is the configuration of sign-in and set-up.
@@ -101,11 +125,72 @@ func LoadServer(getenv Getenv) (Server, error) {
 	common, commonErr := LoadCommon(getenv)
 	addr, addrErr := LoadListenAddr(getenv)
 	dbURL, dbErr := databaseURL(getenv, DatabaseURLVar)
+	masterKey, keyErr := loadMasterKey(getenv)
 	access, accessErr := LoadAccess(getenv)
-	if err := errors.Join(commonErr, addrErr, dbErr, accessErr); err != nil {
+	if err := errors.Join(commonErr, addrErr, dbErr, keyErr, accessErr); err != nil {
 		return Server{}, err
 	}
-	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL, Access: access}, nil
+	return Server{Common: common, ListenAddr: addr, DatabaseURL: dbURL, MasterKey: masterKey, Access: access}, nil
+}
+
+// LoadHost reads the configuration of a command on the host.
+func LoadHost(getenv Getenv) (Host, error) {
+	common, commonErr := LoadCommon(getenv)
+	dbURL, dbErr := databaseURL(getenv, DatabaseURLVar)
+	if err := errors.Join(commonErr, dbErr); err != nil {
+		return Host{}, err
+	}
+	return Host{Common: common, DatabaseURL: dbURL}, nil
+}
+
+// loadMasterKey accepts exactly one of the two variables: with both set, one could be an old key, and which one counts
+// would be a guess. No error contains the value of either: whoever mixes up the two names puts the key into the variable for
+// the file.
+func loadMasterKey(getenv Getenv) (*secrets.MasterKey, error) {
+	value, file := getenv(MasterKeyVar), getenv(MasterKeyFileVar)
+	name := MasterKeyVar
+	switch {
+	case value == "" && file == "":
+		return nil, fmt.Errorf("%s or %s is required; .env.example says how to generate a key", MasterKeyVar, MasterKeyFileVar)
+	case value != "" && file != "":
+		return nil, fmt.Errorf("only one of %s and %s may be set", MasterKeyVar, MasterKeyFileVar)
+	case file != "":
+		name = MasterKeyFileVar
+		b, err := readMasterKeyFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("%s: cannot use the file that it names (value not shown): %w", MasterKeyFileVar, err)
+		}
+		value = string(b)
+	}
+	key, err := secrets.ParseMasterKey(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; it must be 32 random bytes in base64 (value not shown)", name, err)
+	}
+	return key, nil
+}
+
+// readMasterKeyFile returns errors without the name of the file.
+func readMasterKeyFile(name string) ([]byte, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, withoutPath(err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxMasterKeyFileBytes+1))
+	if err != nil {
+		return nil, withoutPath(err)
+	}
+	if len(b) > maxMasterKeyFileBytes {
+		return nil, errors.New("it is too large to be a key")
+	}
+	return b, nil
+}
+
+func withoutPath(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err
+	}
+	return err
 }
 
 // LoadAccess reads the settings of sign-in and set-up.

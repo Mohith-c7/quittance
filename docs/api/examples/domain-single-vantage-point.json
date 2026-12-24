@@ -1,0 +1,81 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "getDomain",
+  "status": 200,
+  "body": {
+    "domain": {
+      "id": "019b44f1-bc3b-7e0f-848e-870b1723e982",
+      "name": "example.com",
+      "proof": {
+        "state": "proven",
+        "checksAllowed": true,
+        "validUntil": "2027-01-23T04:30:12Z",
+        "entry": 88
+      },
+      "lastCheck": {
+        "runId": "019b4c78-b9f2-75b5-8066-f5e7212d7bcd",
+        "checkedAt": "2026-12-24T04:30:12Z",
+        "policy": {
+          "m": 1,
+          "n": 1
+        },
+        "verdict": "exposed",
+        "reason": "quorum"
+      },
+      "hostnames": 1,
+      "blockedCases": 0,
+      "addedAt": "2026-12-20T09:00:00Z"
+    },
+    "record": {
+      "type": "TXT",
+      "name": "_quittance-challenge.example.com",
+      "value": "quittance-challenge=wq8l7mWW2sgES1jTKkl012DMgT9lwC2IhzU5aFRddJc"
+    },
+    "issuedEntry": 4,
+    "addedBy": {
+      "type": "user",
+      "id": "019b43ac-0537-7cac-8984-36e72ab29f88",
+      "name": "Daniel Okafor"
+    },
+    "lastCheck": {
+      "summary": {
+        "runId": "019b4c78-b9f2-75b5-8066-f5e7212d7bcd",
+        "checkedAt": "2026-12-24T04:30:12Z",
+        "policy": {
+          "m": 1,
+          "n": 1
+        },
+        "verdict": "exposed",
+        "reason": "quorum"
+      },
+      "entry": 88,
+      "results": [
+        {
+          "vantage": {
+            "id": "019b467d-732e-7c49-88fc-1d77e57442b0",
+            "name": "core",
+            "class": "built_in"
+          },
+          "state": "observed",
+          "outcome": "exposed",
+          "outcomeReason": "value_published",
+          "nameServers": [
+            {
+              "name": "ns1.example.com",
+              "address": "198.51.100.1",
+              "result": "match",
+              "txtRecords": 1
+            },
+            {
+              "name": "ns2.example.com",
+              "address": "198.51.100.2",
+              "result": "match",
+              "txtRecords": 1
+            }
+          ]
+        }
+      ]
+    },
+    "nextCheckAt": "2026-12-25T04:30:00Z"
+  }
+}

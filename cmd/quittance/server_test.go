@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -19,7 +20,15 @@ import (
 	"github.com/Mohith-c7/quittance/internal/testutil"
 )
 
-func TestMain(m *testing.M) { testutil.Main(m) }
+// asCommandVar makes the test binary behave as the quittance command, for scripts that run it.
+const asCommandVar = "QUITTANCE_TEST_AS_COMMAND"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(asCommandVar) != "" {
+		main()
+	}
+	testutil.Main(m)
+}
 
 // syncBuffer is a log destination that can be read while the server writes to it.
 type syncBuffer struct {
@@ -48,7 +57,7 @@ type runningServer struct {
 // startServer runs the real `server` command on a random port.
 func startServer(t *testing.T, databaseURL string) *runningServer {
 	t.Helper()
-	return startServerWith(t, map[string]string{config.DatabaseURLVar: databaseURL})
+	return startServerWith(t, map[string]string{config.DatabaseURLVar: databaseURL, config.MasterKeyVar: testutil.MasterKey('m')})
 }
 
 func startServerWith(t *testing.T, env map[string]string) *runningServer {
@@ -238,6 +247,7 @@ func TestShutdownWaitsForRequestsInProgress(t *testing.T) {
 }
 
 func TestRunCommandLine(t *testing.T) {
+	const goldenPack, goldenKey = "../../pkg/verifier/testdata/golden-pack.json", "../../pkg/verifier/testdata/golden-key.txt"
 	none := func(string) string { return "" }
 	tests := []struct {
 		args   []string
@@ -251,6 +261,13 @@ func TestRunCommandLine(t *testing.T) {
 		{[]string{"nope"}, exitUsage, "", "Usage:"},
 		{[]string{"version", "extra"}, exitUsage, "", "Usage:"},
 		{[]string{"server"}, exitFailure, "", config.DatabaseURLVar + " is required"},
+		{[]string{"server"}, exitFailure, "", config.MasterKeyVar + " or " + config.MasterKeyFileVar + " is required"},
+		{[]string{"key"}, exitUsage, "", "key <organisation>"},
+		{[]string{"key", "first"}, exitFailure, "", config.DatabaseURLVar + " is required"},
+		{[]string{"verify"}, exitUsage, "", "Usage: quittance verify"},
+		{[]string{"verify", goldenPack, "--trusted-key", goldenKey}, 0, "VERIFIED\n", ""},
+		{[]string{"verify", goldenPack, "--trusted-key", strings.Repeat("0", 64)}, exitFailure, "VERIFICATION FAILED", ""},
+		{[]string{"verify", goldenPack}, 3, "SELF-CONSISTENT ONLY", ""},
 		{[]string{"migrate"}, exitFailure, "", config.MigrateDatabaseURLVar + " is required"},
 	}
 	for _, tt := range tests {

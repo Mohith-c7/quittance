@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,15 +41,36 @@ var layers = [][]string{
 	{"cmd/quittance"},
 }
 
-// Packages outside the order: the embedded web files and the offline verifier.
+// Packages outside the order: the embedded web files, the offline verifier, the evidence builder for tests and the
+// test of the API documents.
 var allowedImports = map[string][]string{
 	"web":          {},
 	"pkg/verifier": {"internal/evidence", "internal/evidence/rules"},
+	evidencetest:   {"internal/evidence", "internal/evidence/rules"},
+	// Only a test, which checks the draft contract and its examples.
+	"docs/api": {"internal/evidence", "internal/evidence/rules"},
 }
+
+// evidencetest is outside internal/testutil because the tests of the verifier use it, and the verifier must
+// stay independent of everything else. Only tests may import it.
+const evidencetest = "internal/evidence/evidencetest"
 
 // systemTxUsers may reach the global tables.
 var systemTxUsers = []string{
 	"internal/store", "internal/auth", "internal/tenancy", "internal/vantage", "internal/checks", "internal/scheduler",
+}
+
+// pureFiles lists the files of internal/cases that read, map and judge findings. They work on what strangers
+// upload, so they get no way to store, send or log any of it: they may import only pureImports. The SQL and the
+// handlers of the package are in other files.
+var pureFiles = map[string][]string{
+	"internal/cases": {"finding.go", "target.go", "nuclei.go", "mapping.go", "fingerprint.go", "effect.go"},
+}
+
+var pureImports = []string{
+	"bufio", "bytes", "cmp", "context", "crypto/sha256", "encoding/binary", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
+	"errors", "fmt", "io", "net", "net/netip", "slices", "strconv", "strings", "time", "unicode", "unicode/utf8",
+	module + "internal/evidence", module + "internal/evidence/rules", module + "internal/recipes", module + "internal/recipes/netguard",
 }
 
 const (
@@ -88,6 +110,9 @@ func violations(pkg, filename string, file *ast.File) []string {
 			report("import %s: %v", spec.Path.Value, err)
 			continue
 		}
+		if slices.Contains(pureFiles[pkg], path.Base(filename)) && !slices.Contains(pureImports, imported) {
+			report("import of %s: this file must stay free of storage, network and logging", imported)
+		}
 		switch {
 		case imported == pgxPath, imported == pgconnPath:
 			base := "pgx"
@@ -115,19 +140,26 @@ func violations(pkg, filename string, file *ast.File) []string {
 		target, inModule := strings.CutPrefix(imported, module)
 		switch {
 		case !inModule || isTestutil(pkg):
+		case target == evidencetest:
+			if !isTest {
+				report("import of %s from code that is not a test", target)
+			}
 		case isTestutil(target):
 			// Only the development server and tests may contain the embedded database.
 			if !isTest && !(isDev && target == "internal/testutil/localpg" && pkg == "cmd/quittance") {
 				report("import of %s from code that is neither a test nor behind the dev build tag", target)
 			}
 		case isException:
-			if !slices.Contains(exceptions, target) {
+			// An external test package imports the package it tests.
+			if !slices.Contains(exceptions, target) && !(isTest && target == pkg) {
 				report("%s must not import %s", pkg, target)
 			}
 		case known && target == "web":
 			if pkg != "cmd/quittance" {
 				report("%s must not import web", pkg)
 			}
+		case target == "internal/store" && isRecipes(pkg) && !isTest:
+			report("%s must not use the database", pkg)
 		case known && target != "pkg/verifier" && layerOf(target) > layer:
 			report("%s must not import %s, which is above it", pkg, target)
 		case known && target == "pkg/verifier" && pkg != "cmd/quittance" && !isTest:
@@ -135,7 +167,12 @@ func violations(pkg, filename string, file *ast.File) []string {
 		}
 	}
 
+	// The recipes have no access to the database, see above. Their Query asks a name server.
+	mayContainSQL := mayUsePool || isTest || path.Base(filename) == "store.go" || isRecipes(pkg)
 	ast.Inspect(file, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && !mayContainSQL && runsSQL(call) {
+			report("%s runs SQL, which belongs in store.go of the package", path.Base(filename))
+		}
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true
@@ -151,6 +188,13 @@ func violations(pkg, filename string, file *ast.File) []string {
 		return true
 	})
 	return out
+}
+
+// runsSQL recognises the methods of store.Tx by their name and their two or more arguments, a context and the
+// statement. Query of a URL has none.
+func runsSQL(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && len(call.Args) >= 2 && slices.Contains([]string{"Exec", "Query", "QueryRow"}, sel.Sel.Name)
 }
 
 // requiresDevTag reports whether the file is compiled only with the dev build tag.
@@ -175,6 +219,7 @@ func requiresDevTag(file *ast.File) bool {
 func TestModuleBoundaries(t *testing.T) {
 	const root = ".."
 	checked := map[string]int{}
+	files := map[string]bool{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -199,6 +244,7 @@ func TestModuleBoundaries(t *testing.T) {
 			return err
 		}
 		checked[path.Dir(rel)]++
+		files[rel] = true
 		for _, v := range violations(path.Dir(rel), rel, file) {
 			t.Errorf("%s: %s", rel, v)
 		}
@@ -212,6 +258,18 @@ func TestModuleBoundaries(t *testing.T) {
 			t.Errorf("no file of %s was checked", pkg)
 		}
 	}
+	// A renamed file must not escape its rule.
+	for pkg, names := range pureFiles {
+		for _, name := range names {
+			if !files[pkg+"/"+name] {
+				t.Errorf("%s/%s is in pureFiles but does not exist", pkg, name)
+			}
+		}
+	}
+}
+
+func isRecipes(pkg string) bool {
+	return pkg == "internal/recipes" || strings.HasPrefix(pkg, "internal/recipes/")
 }
 
 func TestBoundaryRulesDetectViolations(t *testing.T) {
@@ -228,6 +286,12 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 		{"unknown package", "internal/misc", "a.go", ``, true},
 		{"verifier imports evidence", "pkg/verifier", "a.go", `import ` + m + `internal/evidence"`, false},
 		{"verifier imports store", "pkg/verifier", "a.go", `import ` + m + `internal/store"`, true},
+		{"verifier test imports the verifier", "pkg/verifier", "a_test.go", `import ` + m + `pkg/verifier"`, false},
+		{"verifier test imports store", "pkg/verifier", "a_test.go", `import ` + m + `internal/store"`, true},
+		{"verifier test imports evidencetest", "pkg/verifier", "a_test.go", `import ` + m + `internal/evidence/evidencetest"`, false},
+		{"verifier imports evidencetest", "pkg/verifier", "a.go", `import ` + m + `internal/evidence/evidencetest"`, true},
+		{"package imports evidencetest", "internal/ledger", "a.go", `import ` + m + `internal/evidence/evidencetest"`, true},
+		{"evidencetest imports store", evidencetest, "a.go", `import ` + m + `internal/store"`, true},
 		{"command imports verifier", "cmd/quittance", "a.go", `import ` + m + `pkg/verifier"`, false},
 		{"package imports web", "internal/auth", "a.go", `import ` + m + `web"`, true},
 
@@ -248,6 +312,25 @@ func TestBoundaryRulesDetectViolations(t *testing.T) {
 
 		{"SystemTx allowed", "internal/auth", "a.go", `var _ = s.SystemTx`, false},
 		{"SystemTx denied", "internal/cases", "a.go", `var _ = s.SystemTx`, true},
+
+		{"DNS query of a recipe", "internal/recipes", "internal/recipes/a.go", `var _, _ = guard.Query(ctx, "example.com")`, false},
+		{"recipe with a database", "internal/recipes", "internal/recipes/a.go", `import _ "github.com/Mohith-c7/quittance/internal/store"`, true},
+		{"netguard with a database", "internal/recipes/netguard", "internal/recipes/netguard/a.go", `import _ "github.com/Mohith-c7/quittance/internal/store"`, true},
+		{"SQL in store.go", "internal/audit", "internal/audit/store.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
+		{"SQL in another file", "internal/audit", "internal/audit/audit.go", `var _, _ = tx.Exec(ctx, "insert")`, true},
+		{"SQL query in another file", "internal/audit", "internal/audit/audit.go", `var _, _ = tx.Query(ctx, "select", 1)`, true},
+		{"SQL row in another file", "internal/audit", "internal/audit/audit.go", `var _ = tx.QueryRow(ctx, "select")`, true},
+		{"SQL in a test", "internal/audit", "internal/audit/audit_test.go", `var _, _ = tx.Exec(ctx, "insert")`, false},
+		{"query of a URL", "internal/audit", "internal/audit/http.go", `var _ = r.URL.Query()`, false},
+		{"pure file imports a recipe", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/recipes"`, false},
+		{"pure file imports store", "internal/cases", "internal/cases/mapping.go", `import ` + m + `internal/store"`, true},
+		{"pure file imports pgx", "internal/cases", "internal/cases/nuclei.go", `import "github.com/jackc/pgx/v5"`, true},
+		{"pure file logs", "internal/cases", "internal/cases/nuclei.go", `import "log/slog"`, true},
+		{"pure file uses the file system", "internal/cases", "internal/cases/nuclei.go", `import "os"`, true},
+		{"pure file speaks HTTP", "internal/cases", "internal/cases/target.go", `import "net/http"`, true},
+		{"other file of the package imports store", "internal/cases", "internal/cases/store.go", `import ` + m + `internal/store"`, false},
+		{"file of the same name in another package", "internal/actions", "internal/actions/target.go", `import "log/slog"`, false},
+		{"cases imports actions", "internal/cases", "a.go", `import ` + m + `internal/actions"`, true},
 
 		{"testutil in a test", "internal/cases", "a_test.go", `import ` + m + `internal/testutil"`, false},
 		{"testutil in shipped code", "internal/cases", "a.go", `import ` + m + `internal/testutil"`, true},
@@ -302,6 +385,104 @@ func TestGitIgnoresNoPackage(t *testing.T) {
 			t.Errorf("%s is not ignored: %v", file, err)
 		}
 	}
+}
+
+// Four documents state the licence rule. One that lags behind makes a dependency look forbidden or allowed.
+func TestLicenceRuleIsTheSameEverywhere(t *testing.T) {
+	rule := regexp.MustCompile(`MIT,\s+BSD,\s+Apache-2\.0,\s+ISC,\s+0BSD(?:\s+\([^)]*\))?\s+or\s+MPL-2\.0`)
+	for _, name := range []string{
+		"AGENTS.md", "ARCHITECTURE.md", "docs/requirements/PRODUCT_REQUIREMENTS.md", "docs/architecture/dependencies.md",
+	} {
+		doc, err := os.ReadFile("../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(rule.FindAll(doc, -1)); n != 1 {
+			t.Errorf("%s states the licence rule %d times, want once", name, n)
+		}
+	}
+}
+
+// scripts/check.sh runs with the dev tag only the tests that the tag adds and those that can fail because of the code
+// behind it. Which these are was found by breaking that code and running every test with the tag. Whoever changes a
+// function that has two versions, or adds one, must do that again.
+func TestDevTagChangesOnlyWhatTheGateTests(t *testing.T) {
+	dev, production := map[string]bool{}, map[string]bool{} // Functions, with their package.
+	var files []string
+	err := filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && p != ".." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+			return filepath.SkipDir
+		}
+		if filepath.Ext(p) != ".go" {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		withTag, without := compiles(file, true), compiles(file, false)
+		if withTag == without {
+			return nil
+		}
+		files = append(files, filepath.ToSlash(p))
+		functions := production
+		if withTag {
+			functions = dev
+		}
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				functions[filepath.ToSlash(filepath.Dir(p))+"."+fn.Name.Name] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{
+		"../cmd/quittance/dev.go", "../cmd/quittance/dev_absent.go", "../cmd/quittance/dev_test.go", "../cmd/quittance/privileged_test.go",
+	}; !slices.Equal(files, want) {
+		t.Errorf("files that depend on the dev tag = %q, want %q", files, want)
+	}
+	var both []string
+	for name := range production {
+		if dev[name] {
+			both = append(both, name)
+		}
+	}
+	slices.Sort(both)
+	if want := []string{"../cmd/quittance.allowPrivilegedRole", "../cmd/quittance.devCommands"}; !slices.Equal(both, want) {
+		t.Errorf("functions with a version for each tag = %q, want %q", both, want)
+	}
+	script, err := os.ReadFile("../scripts/check.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const list = `tests_changed_by_dev_tag="TestReadinessFollowsTheDatabase TestRunCommandLine TestServerStartFailures"`
+	if !strings.Contains(string(script), "\n"+list+"\n") {
+		t.Errorf("scripts/check.sh does not contain %s", list)
+	}
+}
+
+// compiles reports whether the build constraint of the file is met with or without the dev tag, on this system.
+func compiles(file *ast.File, dev bool) bool {
+	for _, group := range file.Comments {
+		if group.Pos() > file.Package {
+			break
+		}
+		for _, c := range group.List {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			if expr, err := constraint.Parse(c.Text); err == nil {
+				return expr.Eval(func(tag string) bool { return tag == runtime.GOOS || tag == "dev" && dev })
+			}
+		}
+	}
+	return true
 }
 
 // The threat model promises a named test for every delivered control. Renaming a test must not leave the

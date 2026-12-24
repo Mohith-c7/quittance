@@ -26,8 +26,9 @@ export default defineConfig({
           include: ["src/**/*.test.{ts,tsx}"],
           exclude: ["src/production.test.ts"],
           setupFiles: ["src/test/setup.ts"],
-          // Only a limit: some tests fill in long forms key by key, on a machine that other work can keep busy.
-          testTimeout: 20_000,
+          // Only a limit: some tests fill in long forms key by key, on a machine that other work can keep busy. Longer
+          // than a test waits for one thing (src/test/setup.ts), so that a failure names what was missing.
+          testTimeout: 30_000,
           // Tests read style sheets as text; Vitest replaces all others by nothing.
           css: { include: [/\.css\?raw$/] },
         },

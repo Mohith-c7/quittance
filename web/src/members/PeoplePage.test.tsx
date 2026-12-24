@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 
@@ -261,9 +261,15 @@ test("an operator must confirm an account that somebody else created, for exactl
   expect((await dialog.findByRole("alert")).textContent).toContain("mallory@evil.example");
   expect(bodies()).toEqual([{ email: "bo@example.com", role: "analyst" }]);
 
-  // Another address has not been confirmed.
-  await userEvent.type(dialog.getByLabelText("Email"), "x");
-  await userEvent.click(dialog.getByRole("button", { name: "The account is theirs, add it" }));
+  // Another address has not been confirmed, and the button says so. It follows what is typed.
+  const address = dialog.getByLabelText("Email");
+  expect(dialog.getByRole("button", { name: "The account is theirs, add it" })).toBeTruthy();
+  await userEvent.type(address, "x");
+  expect(dialog.queryByRole("button", { name: "The account is theirs, add it" })).toBeNull();
+  await userEvent.type(address, "{Backspace}");
+  expect(dialog.getByRole("button", { name: "The account is theirs, add it" })).toBeTruthy();
+  await userEvent.type(address, "x");
+  await userEvent.click(dialog.getByRole("button", { name: "Add the person" }));
   await waitFor(() => {
     expect(bodies()[1]).toEqual({ email: "bo@example.comx", role: "analyst" });
   });
@@ -286,7 +292,7 @@ test("keeps the temporary password if the answer is lost", async () => {
   const secret = await dialog.findByLabelText("Temporary password for bo@example.com");
   expect(secret.textContent).toBe(passwords()[0]);
   await userEvent.keyboard("{Escape}");
-  expect(screen.getByRole("dialog")).toBeTruthy();
+  await userEvent.click(dialog.getByRole("button", { name: "Keep it open" }));
 
   // The server had created the account: the password is still there, and is the one that was sent.
   routes["POST /api/v1/members"] = problem(409, "user_exists", "From the server.");
@@ -306,6 +312,166 @@ test("keeps the temporary password if the answer is lost", async () => {
   expect(created.getByLabelText("Temporary password for bo@example.com").textContent).toBe(passwords()[0]);
 });
 
+const lost = () => Promise.reject(new DOMException("late", "TimeoutError"));
+
+test.each<[string, (dialog: Awaited<ReturnType<typeof add>>) => Promise<unknown>]>([
+  ["Cancel", (dialog) => userEvent.click(dialog.getByRole("button", { name: "Cancel" }))],
+  ["Escape", () => userEvent.keyboard("{Escape}")],
+  // The backdrop belongs to the dialog itself.
+  ["a click outside", () => userEvent.click(screen.getByRole("dialog"))],
+])("%s does not lose a password whose outcome is unknown without a second decision", async (_, close) => {
+  start({ "POST /api/v1/members": lost });
+  const dialog = await add("new");
+  const password = (await dialog.findByLabelText("Temporary password for bo@example.com")).textContent;
+
+  await close(dialog);
+  expect((await dialog.findByText(/cannot be shown again/)).textContent).toContain("bo@example.com");
+  expect(document.activeElement).toBe(dialog.getByRole("button", { name: "Keep it open" }));
+  // Trying the same again, or in another way, is not the decision.
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(dialog.getByRole("button", { name: "Keep it open" }));
+  expect(dialog.queryByText(/cannot be shown again/)).toBeNull();
+  expect(dialog.getByLabelText("Temporary password for bo@example.com").textContent).toBe(password);
+
+  await close(dialog);
+  await userEvent.click(await dialog.findByRole("button", { name: "Close and lose the password" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a question that was open before the form was sent is no way to lose the temporary password", async () => {
+  let fail: ((error: Error) => void) | undefined;
+  const { sent } = start({
+    "POST /api/v1/members": () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Add a person" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Add a person" }));
+  await userEvent.type(dialog.getByLabelText("Name"), "Bo");
+  await userEvent.type(dialog.getByLabelText("Email"), "bo@example.com");
+  await userEvent.keyboard("{Escape}");
+  expect(dialog.getByRole("alert").textContent).toContain("Close without saving?");
+
+  await userEvent.click(dialog.getByRole("button", { name: "Add the person" }));
+  await dialog.findByRole("button", { name: "Adding…" });
+  expect(dialog.queryByRole("alert")).toBeNull();
+  expect(dialog.queryByRole("button", { name: /^(Close|Discard)$/ })).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(screen.getByRole("dialog"));
+
+  // The answer is lost. The password is there, and the old question does not come back beside the one about it.
+  fail?.(new DOMException("late", "TimeoutError"));
+  const password = (await dialog.findByLabelText("Temporary password for bo@example.com")).textContent;
+  expect(sent.find((r) => r.route === "POST /api/v1/members")?.body).toMatchObject({ temporaryPassword: password });
+  expect(dialog.queryByText("Close without saving?")).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  expect(await dialog.findByRole("button", { name: "Close and lose the password" })).toBeTruthy();
+});
+
+/** Like the Back button of the browser. */
+const goBack = (router: ReturnType<typeof renderApp>["router"]) => act(() => router.navigate(-1));
+
+/** Whether the browser would ask before it reloads the page or closes the tab. */
+const asksBeforeUnload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+async function startAtHome(routes: Routes) {
+  const app = renderApp("/", { "GET /api/v1/members": page, ...routes });
+  await userEvent.click(await screen.findByRole("link", { name: "People" }));
+  return app;
+}
+
+test("leaving the page does not lose a password whose outcome is unknown without a second decision", async () => {
+  let fail: ((error: Error) => void) | undefined;
+  const { router } = await startAtHome({
+    "POST /api/v1/members": () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  });
+  expect(asksBeforeUnload()).toBe(false);
+  const dialog = await add("new");
+
+  // While the request is running, the password exists but is not shown yet.
+  await goBack(router);
+  expect(dialog.getByRole("button", { name: "Adding…" })).toBeTruthy();
+  expect(asksBeforeUnload()).toBe(true);
+  fail?.(new DOMException("late", "TimeoutError"));
+  const secret = await dialog.findByLabelText("Temporary password for bo@example.com");
+  const password = secret.textContent;
+  expect(dialog.queryByText(/cannot be shown again/)).toBeNull();
+  expect(asksBeforeUnload()).toBe(true);
+
+  await goBack(router);
+  expect(dialog.getByText(/cannot be shown again/).textContent).toContain("bo@example.com");
+  await goBack(router); // Asking twice is not the decision.
+  await userEvent.click(dialog.getByRole("button", { name: "Keep it open" }));
+  expect(dialog.getByLabelText("Temporary password for bo@example.com").textContent).toBe(password);
+  expect(router.state.location.pathname).toBe("/members");
+
+  await goBack(router);
+  await userEvent.click(dialog.getByRole("button", { name: "Close and lose the password" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(asksBeforeUnload()).toBe(false);
+  await goBack(router);
+  await screen.findByRole("heading", { level: 1, name: "Acme" });
+});
+
+test("leaving the page does not lose the password of a member who has been added", async () => {
+  const { router } = await startAtHome({ "POST /api/v1/members": json(member, 201) });
+  await add("new");
+  const created = within(await screen.findByRole("dialog", { name: "Bo has been added" }));
+  await goBack(router);
+  expect(asksBeforeUnload()).toBe(true);
+  expect(created.getByLabelText("Temporary password")).toBeTruthy();
+  await userEvent.click(created.getByLabelText("I have stored the password or passed it on"));
+  await userEvent.click(created.getByRole("button", { name: "Done" }));
+  expect(asksBeforeUnload()).toBe(false);
+  await goBack(router);
+  await screen.findByRole("heading", { level: 1, name: "Acme" });
+});
+
+test("the page can be left while there is no password to lose", async () => {
+  const { router } = await startAtHome({ "POST /api/v1/members": never });
+  await add("existing");
+  expect(asksBeforeUnload()).toBe(false);
+  await goBack(router);
+  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test.each<["new" | "existing"]>([["new"], ["existing"]])(
+  "adding another person (%s) does not lose a password whose outcome is unknown",
+  async (kind) => {
+    const { routes } = start({ "POST /api/v1/members": lost });
+    const form = await add("new");
+    await form.findByLabelText("Temporary password for bo@example.com");
+    routes["POST /api/v1/members"] = json({ ...member, displayName: "Cy" }, 201);
+    await userEvent.selectOptions(form.getByLabelText("This person"), kind);
+    await userEvent.type(form.getByLabelText("Email"), "x");
+    await userEvent.click(form.getByRole("button", { name: "Add the person" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "Cy has been added" }));
+    expect(dialog.queryAllByLabelText("Temporary password")).toHaveLength(kind === "new" ? 1 : 0);
+    // The confirmation is about the password of Cy only.
+    if (kind === "new") await userEvent.click(dialog.getByLabelText("I have stored the password or passed it on"));
+    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    expect(dialog.getByLabelText("Temporary password for bo@example.com")).toBeTruthy();
+    await userEvent.click(dialog.getByRole("button", { name: "Close and lose the password" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+test("says that a change ends the sessions in this organisation only", async () => {
+  start();
+  const role = await openAction("Change role…");
+  expect(role.getByText(/^Their sessions in this organisation end now, and they sign in again/)).toBeTruthy();
+  await userEvent.click(role.getByRole("button", { name: "Cancel" }));
+  const disable = await openAction("Disable…");
+  expect(disable.getByText(/Their sessions in this organisation end/)).toBeTruthy();
+});
+
 test("says how many API keys remain before and after a member is disabled", async () => {
   const creator = { ...member, activeApiKeys: 2 };
   const { routes } = start({ "GET /api/v1/members": json({ items: [creator] }) });
@@ -314,4 +480,46 @@ test("says how many API keys remain before and after a member is disabled", asyn
   routes[`PATCH /api/v1/members/${member.userId}`] = json({ ...creator, disabledAt: "2026-12-24T10:00:00Z" });
   await userEvent.click(dialog.getByRole("button", { name: "Disable" }));
   await screen.findByText(/Bo has been disabled\. 2 API keys that they created keep working/);
+});
+
+// The list can take long or never answer. Neither what has failed nor what has been done may wait for it.
+test.each<[string, string, () => Promise<unknown>]>([
+  ["Change role…", "Change role", () => userEvent.click(screen.getByRole("radio", { name: "Approver" }))],
+  ["Disable…", "Disable", () => Promise.resolve()],
+])("shows at once that %s has failed, and works again while the list is loading", async (item, button, fill) => {
+  const route = `PATCH /api/v1/members/${member.userId}`;
+  const { routes, sent } = start({ [route]: internalError });
+  const dialog = await openAction(item);
+  await fill();
+  routes["GET /api/v1/members"] = never;
+  await userEvent.click(dialog.getByRole("button", { name: button }));
+  expect((await dialog.findByRole("alert")).textContent).toContain("status 500");
+  await waitFor(() => {
+    expect(sent.at(-1)?.route).toBe("GET /api/v1/members");
+  });
+  expect(dialog.getByRole("button", { name: "Cancel" }).getAttribute("aria-disabled")).toBeNull();
+  await userEvent.click(dialog.getByRole("button", { name: button }));
+  await waitFor(() => {
+    expect(sent.filter((r) => r.route === route)).toHaveLength(2);
+  });
+});
+
+test("shows at once that the answer to adding a person is lost, while the list is loading", async () => {
+  const { routes } = start({ "POST /api/v1/members": lost });
+  await screen.findByRole("row", { name: /Bo/ });
+  routes["GET /api/v1/members"] = never;
+  const dialog = await add("new");
+  await dialog.findByText("The server did not answer in time.");
+  expect(dialog.getByLabelText("Temporary password for bo@example.com")).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "Add the person" }).getAttribute("aria-disabled")).toBeNull();
+});
+
+test("the form closes once a person who has an account is added, while the list is loading", async () => {
+  const { routes } = start({ "POST /api/v1/members": json(member, 201) });
+  await screen.findByRole("row", { name: /Bo/ });
+  routes["GET /api/v1/members"] = never;
+  await add("existing");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"uuid"
+
+	"github.com/Mohith-c7/quittance/internal/evidence"
 )
 
 // Principal is the authenticated caller of a request.
@@ -24,6 +26,18 @@ type Principal struct {
 }
 
 func (p Principal) isAPIKey() bool { return p.APIKeyID != uuid.Nil() }
+
+// Actor names the caller in a ledger entry. For somebody who has not been authenticated it is empty, which no entry
+// accepts.
+func (p Principal) Actor() evidence.Actor {
+	switch {
+	case p.isAPIKey():
+		return evidence.Actor{Type: evidence.ActorAPIKey, ID: p.APIKeyID.String(), AuthMethod: evidence.AuthAPIKey}
+	case p.UserID != uuid.Nil():
+		return evidence.Actor{Type: evidence.ActorUser, ID: p.UserID.String(), AuthMethod: evidence.AuthSession}
+	}
+	return evidence.Actor{}
+}
 
 // Can reports whether the caller holds the permission. It is false for a permission that is not in the table.
 func (p Principal) Can(permission Permission) bool {

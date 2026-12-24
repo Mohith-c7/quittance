@@ -32,7 +32,7 @@ const tasks: Readonly<Record<string, Task>> = {
     form: { label: "Create an API key", permission: "api_key.manage" },
   },
   "/audit-log": {
-    about: "See who signed in, and who changed people, keys and organisations.",
+    about: "See who signed in, and who changed people, keys, organisations and the policy.",
     open: "Open the audit log",
   },
   "/organizations": {

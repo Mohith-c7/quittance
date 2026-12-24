@@ -425,3 +425,28 @@ func wantSQLState(t *testing.T, err error, code string) {
 		t.Errorf("err = %v, want SQLSTATE %s", err, code)
 	}
 }
+
+// The lock of the ledger needs READ COMMITTED: what is read after waiting for it must be what the previous holder
+// committed. An operator may have set another default.
+func TestIsolationLevelDoesNotDependOnTheDefault(t *testing.T) {
+	db := testutil.NewDB(t)
+	db.ExecAdmin(t, `do $$ begin execute format('alter database %I set default_transaction_isolation = serializable', current_database()); end $$`)
+	st, err := store.Open(testContext(t), db.RuntimeURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	check := func(ctx context.Context, tx store.Tx) error {
+		var standard, level string
+		if err := tx.QueryRow(ctx, `select current_setting('default_transaction_isolation'), current_setting('transaction_isolation')`).Scan(&standard, &level); err != nil {
+			return err
+		}
+		if standard != "serializable" || level != "read committed" {
+			t.Errorf("default %q, transaction %q", standard, level)
+		}
+		return nil
+	}
+	if err := errors.Join(st.SystemTx(testContext(t), check), st.TenantTx(testContext(t), uuid.NewV7(), check)); err != nil {
+		t.Error(err)
+	}
+}

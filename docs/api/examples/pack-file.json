@@ -1,0 +1,43 @@
+{
+  "note": "Invented example on example.com names. No real host, person, key or signature.",
+  "operationId": "downloadPack",
+  "status": 200,
+  "body": {
+    "format": "quittance-pack/v1",
+    "orgId": "019b41d0-6da9-781a-8da1-e33ea7383d92",
+    "range": {
+      "fromSeq": 1,
+      "toSeq": 3
+    },
+    "head": {
+      "seq": 3
+    },
+    "chain": [
+      "316d31036fb7db7c2c386e8eb2e80a07c73f600d4026a3b1bad7e6465ce33dc4",
+      "7235132239d8a9de873211ffe0e8ab2cb716a0f612e55a26947890e28a15c36d",
+      "0d3345fe59b862f0c2d1df2e1a0334477cd7f3298d83bdce355f54b2f6ed82ef"
+    ],
+    "entries": [
+      {
+        "seq": 1,
+        "envelope": "eyJwYXlsb2FkVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQuaW4tdG90bytqc29uIiwgInBheWxvYWQiOiAiZXlKZmRIbHdaU0k2SUNKb2RIUndjem92TDJsdUxYUnZkRzh1YVc4dlUzUmhkR1Z0Wlc1MEwzWXhJaXdnSW1sdWRtVnVkR1ZrSWpvZ0ltVnVkSEo1SURFaWZRPT0iLCAic2lnbmF0dXJlcyI6IFt7InNpZyI6ICJ5VjlPZHorN29KZDBUS3Y2dHhKcjFaT0NnNWRVOWRWTHB2YzJheTMzL3htTXFpaEc0WlZuUXhMNTBmSFZUNHprSTE4eHlFQjFaOW5ocmh5UytublJLZz09In1dfQ=="
+      },
+      {
+        "seq": 2,
+        "envelope": "eyJwYXlsb2FkVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQuaW4tdG90bytqc29uIiwgInBheWxvYWQiOiAiZXlKZmRIbHdaU0k2SUNKb2RIUndjem92TDJsdUxYUnZkRzh1YVc4dlUzUmhkR1Z0Wlc1MEwzWXhJaXdnSW1sdWRtVnVkR1ZrSWpvZ0ltVnVkSEo1SURJaWZRPT0iLCAic2lnbmF0dXJlcyI6IFt7InNpZyI6ICJIY1BYazVwSGQxQ3FJanpUM3k3U2NEUnNZR1F2SEpqeDZJR1pja216R3E1QmlNOHdxOXNzTmE4bFZ0YmEvZk42MzBqZzVsVlJnUXdQa21SN1p3QUQrQT09In1dfQ=="
+      },
+      {
+        "seq": 3,
+        "envelope": "eyJwYXlsb2FkVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQuaW4tdG90bytqc29uIiwgInBheWxvYWQiOiAiZXlKZmRIbHdaU0k2SUNKb2RIUndjem92TDJsdUxYUnZkRzh1YVc4dlUzUmhkR1Z0Wlc1MEwzWXhJaXdnSW1sdWRtVnVkR1ZrSWpvZ0ltVnVkSEo1SURNaWZRPT0iLCAic2lnbmF0dXJlcyI6IFt7InNpZyI6ICJyNkYwUFdsWFNkclh6SkZFc0FhZkhXd3p5cEdjQ2RjZUJlVXE1SUhGenlxUEpKN3Z0V21xT0VhK2VFejNXaWs3VHlqcFdhRlpjTEZRTHZZVUFNUVV6QT09In1dfQ=="
+      }
+    ],
+    "observations": [
+      "eyJwYXlsb2FkVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQuaW4tdG90bytqc29uIiwgInBheWxvYWQiOiAiZXlKZmRIbHdaU0k2SUNKb2RIUndjem92TDJsdUxYUnZkRzh1YVc4dlUzUmhkR1Z0Wlc1MEwzWXhJaXdnSW1sdWRtVnVkR1ZrSWpvZ0ltOWljMlZ5ZG1GMGFXOXVJbjA9IiwgInNpZ25hdHVyZXMiOiBbeyJzaWciOiAiaVlqY1hVTXpVTmJPamlseUhuUW5PQUhFUkpDZnJzRHVtdEZ4Wmp3YlJ4cXozT2dEMGNKWVdadENSVU9VLzVyR1NsTkRTRFJCRW1MZGNzeWQ0Wm12WEE9PSJ9XX0="
+    ],
+    "checkpoint": "eyJwYXlsb2FkVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQuaW4tdG90bytqc29uIiwgInBheWxvYWQiOiAiZXlKZmRIbHdaU0k2SUNKb2RIUndjem92TDJsdUxYUnZkRzh1YVc4dlUzUmhkR1Z0Wlc1MEwzWXhJaXdnSW1sdWRtVnVkR1ZrSWpvZ0ltTm9aV05yY0c5cGJuUWlmUT09IiwgInNpZ25hdHVyZXMiOiBbeyJzaWciOiAiZzU1WlpSWkQvWXhSWUJoZVRGaWs3ZHE4NkdUZS9PaFFPOWtSQ1UrZHdtczBIS3h1S0F1ZStCdW1tZi9WNi9jU0I2MCtTa241MzF0S0JHcGxMR2NUa1E9PSJ9XX0=",
+    "info": {
+      "generatedAt": "2026-12-24T07:46:00Z",
+      "generator": "quittance v0.4.0"
+    }
+  }
+}

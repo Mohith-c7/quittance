@@ -1,11 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 
-import { App } from "./app/App";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { createQueryClient, refreshOnFocus } from "./app/queryClient";
+import { routes } from "./app/routes";
 import { followTheme } from "./theme";
 import "./index.css";
 
@@ -19,9 +19,7 @@ createRoot(root).render(
   <StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={createQueryClient()}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <RouterProvider router={createBrowserRouter(routes)} />
       </QueryClientProvider>
     </ErrorBoundary>
   </StrictMode>,

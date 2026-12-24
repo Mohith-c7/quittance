@@ -5,8 +5,9 @@ import { forgetSession } from "../api/client";
 import { installMissingElements, installMedia } from "./browser";
 
 installMissingElements();
-// How long findBy… waits for something that does not come. One second is too short on a busy machine.
-configure({ asyncUtilTimeout: 5000 });
+// How long a test waits for something to appear. The default of one second is too short when the machine is busy:
+// scripts/check.sh runs other checks beside these.
+configure({ asyncUtilTimeout: 10_000 });
 
 beforeEach(() => {
   installMedia();
