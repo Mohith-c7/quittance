@@ -16,6 +16,8 @@ export const domainsPage: PageEntry = { to: "/domains", label: "Domains", permis
 export const vantagesPage: PageEntry = { to: "/vantage-points", label: "Vantage points", permission: "vantage.read" };
 export const accountPage: PageEntry = { to: "/profile", label: "Your account" };
 
+export const organizationsPage: PageEntry = { to: "/organizations", label: "Organisations", permission: "organization.list" };
+
 /** The pages below the destination Evidence. */
 export const evidencePages: readonly PageEntry[] = [
   { to: "/evidence/ledger", label: "Ledger", permission: "ledger.read" },
@@ -29,7 +31,7 @@ export const settingsPages: readonly PageEntry[] = [
   { to: "/api-keys", label: "API keys", permission: "api_key.read" },
   { to: "/audit-log", label: "Audit log", permission: "audit.read" },
   { to: "/policy", label: "Policy", permission: "policy.read" },
-  { to: "/organizations", label: "Organisations", permission: "organization.list" },
+  organizationsPage,
 ];
 
 export function permitted(pages: readonly PageEntry[], { permissions }: Session): PageEntry[] {

@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Vantage, VantageEnrolmentToken, VantageList } from "../api/assets";
-import { answer, everythingSession, evidenceRoutes, example, exampleNow, readsEverythingSession } from "../test/examples";
-import { json, leftBehind, noContent, renderApp, type Routes } from "../test/server";
+import { answer, everythingSession, evidenceRoutes, example, exampleNow, readerSession } from "../test/examples";
+import { adminSession, json, leftBehind, noContent, renderApp, type Routes } from "../test/server";
 import { clockText, quorumEffect, troubleOf, withoutOne } from "./words";
 
 beforeEach(() => {
@@ -34,7 +34,7 @@ test("lists each with its last report and its checks, and compares them with the
 });
 
 test("too few vantage points stop every run, and the page says so and who can help", async () => {
-  open({ "GET /api/v1/vantages": answer("vantages-too-few") }, readsEverythingSession);
+  open({ "GET /api/v1/vantages": answer("vantages-too-few") }, readerSession);
   const note = await screen.findByRole("status", { name: "" }).then(() => screen.findByText("One vantage point can take part now, and 2 must agree."));
   expect(note.parentElement?.textContent).toContain("So no run can decide.");
   expect(note.parentElement?.textContent).toContain("Operators of this installation can add one.");
@@ -79,7 +79,15 @@ test("a new one gets a token that is shown once and is nowhere afterwards", asyn
   const secret = await screen.findByRole("dialog", { name: "Copy the token for vp-tokyo now" });
   expect(within(secret).getByRole("textbox", { name: "Enrolment token" }).textContent).toBe(token);
   expect(secret.textContent).toContain("It enrols one vantage point, once, until 24 Dec, 08:35.");
-  expect(secret.textContent).toContain("quittance vantage");
+  expect(within(secret).getByRole("textbox", { name: "Command" }).textContent).toBe(
+    [
+      `QUITTANCE_VANTAGE_SERVER_URL=${window.location.origin}`,
+      `QUITTANCE_VANTAGE_ENROLMENT_TOKEN=${token}`,
+      "QUITTANCE_VANTAGE_STATE_FILE=./vp-tokyo.json",
+      "QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8",
+      "quittance vantage",
+    ].join(" \\\n"),
+  );
   await userEvent.keyboard("{Escape}");
   expect(screen.getByRole("dialog")).toBe(secret);
   const done = within(secret).getByRole("button", { name: "Done" });
@@ -108,7 +116,7 @@ test("revoking says how many remain against the policy", async () => {
   routes["GET /api/v1/vantages"] = json({ ...list, items: list.items.map((v) => (v.id === id ? { ...v, state: "revoked", revokedAt: "2026-12-24T07:40:00Z" } : v)) });
   await userEvent.click(within(dialog).getByRole("button", { name: "Revoke the vantage point" }));
   expect(await screen.findByText("vp-frankfurt was revoked")).toBeTruthy();
-  expect(sent.find(({ route }) => route.startsWith("DELETE"))?.csrf).toBe("csrf-of-ada");
+  expect(sent.find(({ route }) => route.startsWith("DELETE"))?.csrf).toBe(adminSession.csrfToken);
   await waitFor(() => { expect(cells("vp-frankfurt")[2]).toBe("Revoked"); });
 });
 

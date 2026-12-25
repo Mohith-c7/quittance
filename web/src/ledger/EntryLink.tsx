@@ -15,7 +15,7 @@ export function EntryLink({ entry }: { entry: number }) {
   return (
     <Link
       to={entryAddress(entry)}
-      className="data font-medium text-accent hover:underline max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
+      className="data -my-1 inline-flex min-h-6 min-w-6 items-center font-medium text-accent hover:underline max-md:-my-3 max-md:min-h-11 max-md:min-w-11"
     >
       {text}
     </Link>

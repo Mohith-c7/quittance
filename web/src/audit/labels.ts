@@ -48,6 +48,15 @@ const reasons: Readonly<Record<string, string>> = {
   rate_limited: "Too many attempts",
 };
 
+/** Numbers and digests that the server records beside an event. */
+const facts: Readonly<Record<string, string>> = {
+  accepted: "Lines accepted",
+  rejected: "Lines rejected",
+  openedCases: "Cases opened",
+  newHostnames: "New host names",
+  restoredHostnames: "Host names that came back",
+};
+
 const accounts: Readonly<Record<string, string>> = { new: "New", existing: "Existed already" };
 
 /** The settings that the server names when the policy changes, in words. */
@@ -81,29 +90,44 @@ export function causedBy({ actor, action, details: { apiKeyId } }: AuditEvent): 
   return action === "user.password_reset" || action === "session.revoked" ? "Command on the server" : undefined;
 }
 
-export function target({ target: concerned, details: { name } }: AuditEvent): string {
+export function target({ target: concerned, details: { name, hostname, domain } }: AuditEvent): string {
   if (concerned === undefined) return "none";
   if (concerned.type === "user") return concerned.email ?? concerned.id;
-  return name ?? (concerned.type === "organization" ? "This organisation" : concerned.id);
+  return name ?? hostname ?? domain ?? (concerned.type === "organization" ? "This organisation" : concerned.id);
 }
 
 export interface Detail {
   label: string;
   value: string;
-  /** A person compares or copies it: a digest or an id, which is shortened, or the beginning of a key. */
-  kind?: "digest" | "data";
+  /** A person compares or copies it: a digest or an id, which is shortened, or the beginning of a key. Or it is a point in time. */
+  kind?: "digest" | "data" | "time";
 }
+
+/** The names of the target of an event, which has a place of its own. */
+const names = ["name", "hostname", "domain"];
 
 /** What the server recorded about an event, as labels and values. The name of the target is shown as such. */
 export function details({ action, details: recorded }: AuditEvent): Detail[] {
-  const { from, to, role, reason, slug, account, confirmed, prefix, seq, checkpointId, apiKeyId, ...others } = recorded;
+  const { from, to, role, reason, slug, account, confirmed, prefix, seq, checkpointId, apiKeyId, ...rest } = recorded;
+  const { fromEntry, toEntry, headEntry, sha256, keyFingerprint, ...others } = rest;
   const ledgerKey = action === "ledger.key_rotated";
   return [
     // What the server stores in clear so that a leaked key can be found. It never has more of the key.
     prefix !== undefined && { label: "Begins with", value: prefix, kind: "data" as const },
     seq !== undefined && { label: "Ledger entry", value: `#${seq}`, kind: "data" as const },
-    from !== undefined && (ledgerKey ? { label: "Old key", value: from, kind: "digest" as const } : { label: "Old role", value: roleLabel(from) }),
-    to !== undefined && (ledgerKey ? { label: "New key", value: to, kind: "digest" as const } : { label: "New role", value: roleLabel(to) }),
+    ...(action === "pack.created" && from !== undefined && to !== undefined
+      ? [
+          { label: "From", value: from, kind: "time" as const },
+          { label: "Until", value: to, kind: "time" as const },
+        ]
+      : [
+          from !== undefined && (ledgerKey ? { label: "Old key", value: from, kind: "digest" as const } : { label: "Old role", value: roleLabel(from) }),
+          to !== undefined && (ledgerKey ? { label: "New key", value: to, kind: "digest" as const } : { label: "New role", value: roleLabel(to) }),
+        ]),
+    fromEntry !== undefined && toEntry !== undefined && { label: "Entries", value: `#${fromEntry} to #${toEntry}`, kind: "data" as const },
+    headEntry !== undefined && { label: "Ledger head", value: `#${headEntry}`, kind: "data" as const },
+    sha256 !== undefined && { label: "Digest of the file", value: sha256, kind: "digest" as const },
+    keyFingerprint !== undefined && { label: "Key", value: keyFingerprint, kind: "digest" as const },
     checkpointId !== undefined && { label: "Checkpoint ID", value: checkpointId, kind: "digest" as const },
     apiKeyId !== undefined && { label: "API key ID", value: apiKeyId, kind: "digest" as const },
     role !== undefined && { label: "Role", value: roleLabel(role) },
@@ -115,17 +139,19 @@ export function details({ action, details: recorded }: AuditEvent): Detail[] {
       value: confirmed === "yes" ? "By the operator, although somebody else made the account" : confirmed,
     },
     ...Object.entries(others)
-      .filter(([name]) => name !== "name")
+      .filter(([name]) => !names.includes(name))
       .map(([name, value]) => {
         const label = settings[name];
-        return label === undefined ? { label: name, value } : { label, value: change(value) };
+        return label === undefined ? { label: facts[name] ?? name, value } : { label, value: change(value) };
       }),
   ].filter((detail) => detail !== false);
 }
 
 /** The details that a row has room for. The panel shows all of them. */
 export function summary(event: AuditEvent): string {
-  const { from, to, seq } = event.details;
+  const { from, to, seq, fromEntry, toEntry, accepted, rejected } = event.details;
+  if (fromEntry !== undefined && toEntry !== undefined) return `Entries #${fromEntry} to #${toEntry}`;
+  if (accepted !== undefined && rejected !== undefined) return `${accepted} accepted, ${rejected} rejected`;
   if (seq !== undefined) return `Entry #${seq}`;
   if (from !== undefined && to !== undefined) return `${roleLabel(from)} to ${roleLabel(to)}`;
   return details(event)

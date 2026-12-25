@@ -33,6 +33,7 @@ import {
   type Draft,
   type Settings,
 } from "./fields";
+import { noProposals } from "./words";
 import { usePolicy } from "./PolicyPage";
 
 /** The policy as a form, with what is in force beside every field. */
@@ -159,7 +160,7 @@ function PolicyForm({ current }: { current: OrganizationPolicy }) {
         ))}
         <fieldset className="min-w-0">
           <legend className="text-section font-bold">Approvals</legend>
-          <SettingRow name={fourEyesName} label="Who approves a proposal" hint="With another person, nobody approves a proposal of their own." now={fourEyesWords(current.policy.fourEyes)}>
+          <SettingRow name={fourEyesName} label="Who approves a proposal" hint={`With another person, nobody approves a proposal of their own. ${noProposals}`} now={fourEyesWords(current.policy.fourEyes)}>
             {(control) => (
               <select {...control} {...field(fourEyesName)}>
                 <option value="true">{fourEyesWords(true)}</option>

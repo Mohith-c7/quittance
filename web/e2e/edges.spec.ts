@@ -3,7 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { setWideFont } from "./fit";
 import { inspect, watch } from "./inspect";
+import { CaseAnswers, fewCases } from "./case-answers";
 import * as sample from "./sample";
+import { answerFrom, ok, problem, reply } from "./serve";
 
 /*
  * What e2e/screens.spec.ts does not look at: other widths for axe, the size of targets on the real pages, every key on
@@ -24,7 +26,7 @@ const healthy: Readonly<Record<string, unknown>> = {
 };
 
 const routes = [
-  { path: "/", heading: "Example Corp", there: "Ready" },
+  { path: "/", heading: "Home", there: "Ready" },
   { path: "/profile", heading: "Your account", there: "Single-key shortcuts" },
   { path: "/members", heading: "People", there: "9 people." },
   { path: "/api-keys", heading: "API keys", there: "3 API keys." },
@@ -45,12 +47,19 @@ async function start(page: Page, answers: Readonly<Record<string, unknown>> = {}
       await route.abort();
       return;
     }
-    await route.fulfill({ json: all[pathname] });
+    const { searchParams } = new URL(request.url());
+    await reply(route, pathname in all ? ok(all[pathname]) : answerFrom(cases, pathname.replace("/api/v1", ""), searchParams));
   });
   return writes;
 }
 
+const cases = new CaseAnswers(fewCases);
+const session = "**/api/v1/session";
+
 async function open(page: Page, baseURL: string | undefined, { path, there }: { path: string; there: string }) {
+  await page.unroute(session);
+  // Whoever is in an organisation starts with the cases, which e2e/cases.spec.ts looks at.
+  if (path === "/") await page.route(session, (route) => reply(route, ok(sample.withoutOrganization)));
   await page.goto(`${baseURL ?? ""}${path}`);
   await expect(page.getByText(there).first()).toBeVisible();
 }
@@ -148,7 +157,7 @@ test("the switch turns single keys off, and Ctrl K and Escape still work", async
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+K");
-  await expect(page.getByRole("combobox", { name: "Type a page or an action" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Type a page, a case or an action" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -159,10 +168,10 @@ test("the palette, once it is open", async ({ context, page, baseURL }) => {
   await start(page);
   await open(page, baseURL, routes[2]);
   await page.keyboard.press("Control+K");
-  await expect(page.getByRole("combobox", { name: "Type a page or an action" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Type a page, a case or an action" })).toBeFocused();
   await inspect(page, "the open palette");
   await page.keyboard.type("zzz");
-  await expect(page.getByText("Nothing matches. Try the name of a page.")).toBeVisible();
+  await expect(page.getByText("Nothing matches. Try a host name or a page.")).toBeVisible();
   await inspect(page, "the palette without a match");
   // Nothing is chosen, so Enter does nothing.
   await page.keyboard.press("Enter");
@@ -240,10 +249,10 @@ test("Back leaves the list after as many steps as the person can see", async ({ 
 });
 
 test("a new key is nowhere once its dialog is closed", async ({ page, baseURL }) => {
-  const secret = "qtn_canary-0123456789-canary";
+  const secret = "qtn_canary-0123456789-canary-0123456789-canary-";
   await start(page);
   await page.route("**/api/v1/api-keys", async (route) => {
-    if (route.request().method() === "POST") await route.fulfill({ status: 201, json: { apiKey: sample.keys[0], secret } });
+    if (route.request().method() === "POST") await reply(route, ok({ apiKey: sample.keys[0], secret }, 201));
     else await route.fallback();
   });
   const logged: string[] = [];
@@ -323,7 +332,7 @@ test("the arrow keys go through the pages of the settings without losing the sel
   await open(page, baseURL, routes[2]);
   const select = page.getByRole("combobox", { name: "Settings page" });
   await select.focus();
-  for (const { path, heading } of [routes[3], routes[4], routes[5]]) {
+  for (const { path, heading } of [routes[3], routes[4], { path: "/policy", heading: "Policy" }, routes[5]]) {
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(path);
@@ -337,7 +346,7 @@ test("the field of the palette stays where it is while the results change", asyn
     await page.setViewportSize({ width, height: 812 });
     await open(page, baseURL, routes[2]);
     await page.keyboard.press("Control+K");
-    const field = page.getByRole("combobox", { name: "Type a page or an action" });
+    const field = page.getByRole("combobox", { name: "Type a page, a case or an action" });
     await expect(field).toBeFocused();
     const results = page.getByRole("listbox", { name: "Pages and actions" }).getByRole("option");
     const top = async () => (await field.boundingBox())?.y;
@@ -371,8 +380,8 @@ test("the pages before the application have a column of 400 px", async ({ page, 
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page);
   for (const [path, setupNeeded] of [["/setup", true], ["/sign-in", false]] as const) {
-    await page.route("**/api/v1/session", (route) => route.fulfill({ status: 401, contentType: "application/problem+json", json: { code: "unauthenticated", title: "No", status: 401 } }));
-    await page.route("**/api/v1/setup/status", (route) => route.fulfill({ json: { setupNeeded } }));
+    await page.route("**/api/v1/session", (route) => reply(route, problem(401, "unauthenticated", "Valid credentials are required.")));
+    await page.route("**/api/v1/setup/status", (route) => reply(route, ok({ setupNeeded })));
     await page.goto(`${baseURL ?? ""}${path}`);
     await expect(page.getByLabel("Email")).toBeVisible();
     expect((await page.getByLabel("Email").boundingBox())?.width, path).toBe(400);

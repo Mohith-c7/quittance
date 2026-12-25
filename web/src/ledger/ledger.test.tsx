@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { LedgerEntryDetail } from "../api/ledger";
-import { evidenceRoutes, exampleNow, everythingSession, readsEverythingSession, readerSession } from "../test/examples";
+import { evidenceRoutes, exampleNow, everythingSession, readerSession, readsCasesOnly } from "../test/examples";
 import { checkpoint, ledgerEntry, ledgerKeys, nextKey, verifyingCase } from "../test/ledger-answers";
-import { internalError, json, problem, renderApp, type Routes } from "../test/server";
+import { adminSession, internalError, json, notFromQuittance, problem, renderApp, type Routes } from "../test/server";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: exampleNow, toFake: ["Date"] });
@@ -55,7 +55,7 @@ describe("the ledger", () => {
   test("goes to an entry by its number, and says what the last one is", async () => {
     open();
     const field = await screen.findByLabelText("Go to entry");
-    await screen.findByRole("button", { name: "Policy set" });
+    await screen.findByRole("button", { name: /^Policy set: quorum 2 of 3;/ });
     await userEvent.type(field, "9999{Enter}");
     expect(await screen.findByText("The last entry is #2121.")).toBeTruthy();
     await userEvent.clear(field);
@@ -134,7 +134,7 @@ describe("an entry", () => {
     expect((await within(await panel()).findByRole("link", { name: "vp-frankfurt" })).getAttribute("href")).toContain("/vantage-points?vantage=");
     await userEvent.type(screen.getByLabelText("Go to entry"), "1409{Enter}");
     const shown = await panel();
-    await within(shown).findByRole("heading", { name: "Ledger key replaced" });
+    await within(shown).findByRole("heading", { name: /^Ledger key replaced;/ });
     expect(facts(shown)["Signed by the old key"]).toContain("And by the new key, which it names");
   });
 
@@ -216,7 +216,7 @@ describe("nothing of a signed statement is left out", () => {
     const same = await show(1990);
     for (const name of ["ledger", "recordedAt", "actor", "event"]) expect(same.facts).not.toHaveProperty(name);
     cleanup();
-    const other = await show(1990, (predicate) => { Object.assign(predicate["actor"] as object, { onBehalfOf: "somebody" }); });
+    const other = await show(1990, (predicate) => { predicate["actor"] = { ...predicate["actor"], onBehalfOf: "somebody" }; });
     expect(other.facts["actor"]).toContain('"onBehalfOf":"somebody"');
   });
 
@@ -254,7 +254,7 @@ describe("keys and checkpoints", () => {
     expect(await screen.findByText("quittance-checkpoint-2121.json was downloaded")).toBeTruthy();
     expect(names).toEqual(["quittance-checkpoint-2121.json"]);
     expect(screen.getByText("quittance verify pack.json --trusted-key ledger-key.txt --checkpoint quittance-checkpoint-2121.json")).toBeTruthy();
-    expect(sent.find(({ route }) => route === "POST /api/v1/ledger/checkpoints")?.csrf).toBe("csrf-of-ada");
+    expect(sent.find(({ route }) => route === "POST /api/v1/ledger/checkpoints")?.csrf).toBe(adminSession.csrfToken);
     click.mockRestore();
   });
 
@@ -263,7 +263,7 @@ describe("keys and checkpoints", () => {
     const route = `GET /api/v1/ledger/checkpoints/${checkpoint.id}`;
     const { routes } = openKeys();
     for (const wrong of ["<html>Sign in to the proxy</html>", "{}"]) {
-      routes[route] = () => new Response(wrong);
+      routes[route] = notFromQuittance(() => new Response(wrong));
       await userEvent.click(await screen.findByRole("button", { name: "Download a checkpoint" }));
       expect((await screen.findByRole("alert")).textContent).toContain("No checkpoint was downloaded. What arrived is not a signed checkpoint.");
     }
@@ -295,12 +295,11 @@ describe("keys and checkpoints", () => {
     expect(within(dialog).queryByRole("button", { name: "Replace the key" })).toBeNull();
   });
 
-  test("a viewer gets the fingerprint, but neither a checkpoint nor another key", async () => {
-    openKeys({}, readsEverythingSession);
+  test("a viewer gets the fingerprint and a checkpoint, but no other key", async () => {
+    openKeys({}, readerSession);
     await screen.findByRole("region", { name: "Fingerprint of the ledger key" });
-    expect(screen.queryByRole("button", { name: "Download a checkpoint" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Download a checkpoint" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Replace the key" })).toBeNull();
-    expect(screen.getByText("Your role cannot issue one. Ask an admin of the organisation.")).toBeTruthy();
   });
 });
 
@@ -313,7 +312,7 @@ describe("the bar and the footer", () => {
   });
 
   test("who may not read the ledger is asked for nothing of it", async () => {
-    const { sent } = renderApp("/profile", evidenceRoutes(readerSession));
+    const { sent } = renderApp("/profile", evidenceRoutes(readsCasesOnly));
     expect((await screen.findByRole("contentinfo")).textContent).toBe("All times are UTC.");
     expect(sent.some(({ route }) => route.includes("/ledger/"))).toBe(false);
   });

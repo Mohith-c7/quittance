@@ -82,9 +82,9 @@ describe("adding a finding", () => {
   });
 
   test("a used-up quota is told in words of the form, and what was typed stays", async () => {
-    open({ [create]: problem(422, "open_case_quota_exceeded", "Quota.") });
+    open({ [create]: problem(409, "open_case_quota_exceeded", "Quota.") });
     await fillIn("mail.example.com:25", "Mail server");
-    expect(await screen.findByText(/The quota of open cases is used up\./)).toBeTruthy();
+    expect(await screen.findByText(/This would exceed the quota of open cases\. Get some closed first/)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("What was found").value).toBe("Mail server");
   });
 });

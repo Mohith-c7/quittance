@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Case, CaseDetail, Pack, RunDetail } from "./api/cases";
 import { analystSession, answer, approverSession, caseRoutes, evidenceRoutes, example, exampleNow } from "./test/examples";
 import { ledgerEntry, organizationPolicy } from "./test/ledger-answers";
-import { json, never, renderApp } from "./test/server";
+import { json, never, notFromQuittance, renderApp } from "./test/server";
 
 /*
  * Written by the security review of the screens for phases 2 to 4. Each test says what has to hold.
@@ -42,7 +42,7 @@ describe("text from outside", () => {
     renderApp(`/cases/${detail.case.id}?run=${run.run.id}`, {
       ...caseRoutes(analystSession),
       [`GET /api/v1/cases/${detail.case.id}`]: json(detail),
-      [`GET /api/v1/runs/${run.run.id}`]: json(run),
+      [`GET /api/v1/runs/${run.run.id}`]: notFromQuittance(json(run)),
     });
     await waitFor(() => { expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(markup); });
     await screen.findAllByText(/which was not followed/);
@@ -175,7 +175,7 @@ describe("a pack", () => {
     renderApp("/evidence/packs", {
       ...caseRoutes(approverSession),
       "GET /api/v1/packs": answer("packs-list"),
-      [`GET /api/v1/packs/${pack.id}/download`]: () => new Response("<html>Sign in to the proxy</html>", { headers: { "Content-Type": "text/html" } }),
+      [`GET /api/v1/packs/${pack.id}/download`]: notFromQuittance(() => new Response("<html>Sign in to the proxy</html>", { headers: { "Content-Type": "text/html" } })),
     });
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined }));
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);

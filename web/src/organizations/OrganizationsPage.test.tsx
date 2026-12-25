@@ -44,7 +44,7 @@ test("creates an organisation, which can then be switched to", async () => {
   await screen.findByRole("row", { name: /beta-corp/ });
   await screen.findByRole("button", { name: "Switch organisation. Now: Acme" });
   expect(sent.find((r) => r.route === "POST /api/v1/organizations")).toMatchObject({
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
     body: { name: "Beta Corp.", slug: "beta-corp" },
   });
 });

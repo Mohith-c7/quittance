@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { OrganizationPolicy } from "../api/client";
-import { evidenceRoutes, exampleNow, everythingSession, readsEverythingSession } from "../test/examples";
+import { evidenceRoutes, exampleNow, everythingSession, readerSession } from "../test/examples";
 import { organizationPolicy } from "../test/ledger-answers";
-import { json, problem, renderApp, type Routes } from "../test/server";
+import { adminSession, json, problem, renderApp, type Routes } from "../test/server";
 import { draftOf, problemsIn, settingsIn, unitField } from "./fields";
 import { formatSeconds, quorumProblem } from "./words";
 
@@ -35,6 +35,7 @@ describe("the policy", () => {
       "A closed case is checked again every day.",
       "The proof of a domain ends after 90 days without a renewal.",
       "An approval must come from another person than the proposal.",
+      "This version has no proposals yet, so nothing depends on this rule today.",
       "A confirmed case is due after 7 days if it is critical, 14 days if high, 30 days if medium and 90 days if low. A case of severity info has no due date.",
       "At most 100 host names and 1,000 open cases.",
       "Between two checks of the same host name are at least 1 minute.",
@@ -52,13 +53,13 @@ describe("the policy", () => {
   });
 
   test("can be changed only by those who may", async () => {
-    open("/policy", {}, readsEverythingSession);
+    open("/policy", {}, readerSession);
     expect(await screen.findByText("Only an admin can change the policy.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Change the policy" })).toBeNull();
   });
 
   test("its form is closed to the others", async () => {
-    open("/policy/edit", {}, readsEverythingSession);
+    open("/policy/edit", {}, readerSession);
     expect(await screen.findByText("You cannot open this page")).toBeTruthy();
   });
 });
@@ -89,7 +90,7 @@ describe("changing the policy", () => {
     const request = sent.find(({ route }) => route === "PUT /api/v1/policy");
     // Exactly these members: the server refuses others.
     expect(request?.body).toEqual({ version: 1500, policy: changed.policy, quotas });
-    expect(request?.csrf).toBe("csrf-of-ada");
+    expect(request?.csrf).toBe(adminSession.csrfToken);
   });
 
   test("one vantage point needs a confirmation of its own", async () => {

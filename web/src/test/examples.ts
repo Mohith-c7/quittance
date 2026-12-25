@@ -1,5 +1,6 @@
-import type { Permission, Session } from "../api/client";
+import type { Role, Session } from "../api/client";
 import { checkpoint, ledgerEntry, ledgerKeys, listEntries, organizationPolicy } from "./ledger-answers";
+import { permissionsOf } from "./permissions";
 import { adminSession, json, problem, type Answer, type Routes } from "./server";
 
 /*
@@ -35,36 +36,24 @@ export function answer(name: string): Answer {
 /** The moment at which the examples are told. */
 export const exampleNow = new Date("2026-12-24T07:40:00Z");
 
-const reading: Permission[] = ["policy.read", "case.read", "run.read"];
-const working: Permission[] = [...reading, "case.work", "finding.create"];
-
-const signedInAs = (role: "admin" | "analyst" | "viewer", permissions: Permission[]): Session => {
+const signedInAs = (role: Role, isOperator = false): Session => {
   const organization = { id: "a0000000-0000-7000-8000-000000000001", slug: "acme", name: "Acme", role };
-  return { ...adminSession, activeOrganization: organization, organizations: [organization], permissions };
+  return {
+    ...adminSession,
+    user: { ...adminSession.user, isOperator },
+    activeOrganization: organization,
+    organizations: [organization],
+    permissions: permissionsOf(role, isOperator),
+  };
 };
 
-export const approverSession = signedInAs("admin", [...working, "pack.export"]);
-export const analystSession = signedInAs("analyst", working);
-export const readerSession = signedInAs("viewer", reading);
-
-const readingAll: Permission[] = [...reading, "domain.read", "vantage.read", "ledger.read"];
-
+export const approverSession = signedInAs("approver");
+export const analystSession = signedInAs("analyst");
+export const readerSession = signedInAs("viewer");
+/** Nobody has this today: every role may read the domains, the ledger and the vantage points. The pages ask for each of them all the same. */
+export const readsCasesOnly: Session = { ...readerSession, permissions: ["policy.read", "case.read", "run.read"] };
 /** An admin who is also an operator: everything that the contract knows. */
-export const everythingSession = signedInAs("admin", [
-  ...adminSession.permissions,
-  ...readingAll,
-  "case.work",
-  "finding.create",
-  "pack.export",
-  "domain.manage",
-  "domain.remove",
-  "vantage.manage",
-  "ledger.issue_checkpoint",
-  "ledger.rotate_key",
-  "policy.manage",
-]);
-/** A viewer who may read all of it and change nothing. */
-export const readsEverythingSession = signedInAs("viewer", readingAll);
+export const everythingSession = signedInAs("admin", true);
 
 export const policyAnswer = json(organizationPolicy);
 

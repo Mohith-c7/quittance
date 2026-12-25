@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Pack } from "../api/cases";
 import { analystSession, answer, approverSession, caseRoutes, example, exampleNow } from "../test/examples";
-import { internalError, json, renderApp, type Answer, type Routes } from "../test/server";
+import { adminSession, internalError, json, notFromQuittance, renderApp, type Answer, type Routes } from "../test/server";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: exampleNow, toFake: ["Date"] });
@@ -45,7 +45,7 @@ test("a new pack covers whole days, and comes with its download and the exact co
   const ready = await screen.findByRole("dialog", { name: "The pack is ready" });
   expect(sent.find(({ route }) => route === "POST /api/v1/packs")).toMatchObject({
     body: { from: "2026-12-18T00:00:00.000Z", to: "2026-12-25T00:00:00.000Z" },
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
   });
   expect(within(ready).getByText(command)).toBeTruthy();
   expect(ready.textContent).toContain("from a channel that both of you trust, and not from the message with the pack");
@@ -75,7 +75,7 @@ test("a file that is not the pack is not saved, whatever is different about it",
   await userEvent.click(within(form).getByRole("button", { name: "Create the pack" }));
   const ready = await screen.findByRole("dialog", { name: "The pack is ready" });
   for (const wrong of [new TextEncoder().encode("<html>Sign in to the proxy</html>"), other]) {
-    routes[download] = () => new Response(wrong);
+    routes[download] = notFromQuittance(() => new Response(wrong));
     await userEvent.click(within(ready).getByRole("button", { name: "Download the pack" }));
     expect((await within(ready).findByRole("alert")).textContent).toContain("The pack was not downloaded. What arrived is not this pack, because its size or its SHA-256 is another one.");
   }
@@ -129,5 +129,7 @@ test("first use says what a pack is for", async () => {
 test("who may not export sees who can, and no way to it in the bar", async () => {
   open({}, analystSession);
   expect(await screen.findByText(/The page is for approvers and admins\./)).toBeTruthy();
-  expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Cases", "Settings"]);
+  // The ledger is for them, so the destination stays, without a way to this page.
+  expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Evidence" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Evidence packs" })).toBeNull();
 });

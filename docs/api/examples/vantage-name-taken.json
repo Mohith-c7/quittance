@@ -10,7 +10,7 @@
     "title": "Conflict",
     "status": 409,
     "code": "vantage_name_taken",
-    "detail": "A vantage point has this name already.",
+    "detail": "A vantage point or an unused token has this name already.",
     "requestId": "req-d4bb74583328"
   }
 }

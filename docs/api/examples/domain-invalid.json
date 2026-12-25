@@ -10,7 +10,7 @@
     "title": "Unprocessable Entity",
     "status": 422,
     "code": "validation_failed",
-    "detail": "The request has values that are not acceptable.",
+    "detail": "The request is not valid.",
     "requestId": "req-a36d5997b288",
     "errors": [
       {

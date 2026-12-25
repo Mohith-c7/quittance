@@ -4,22 +4,22 @@ import { expect, test, vi } from "vitest";
 
 import type { AuditEvent } from "../api/client";
 import { setMedia } from "../test/browser";
-import { internalError, json, member, never, problem, renderApp, type Routes } from "../test/server";
+import { adminSession, internalError, json, member, never, orgA, problem, renderApp, uuid, type Routes } from "../test/server";
 import { startOfDay } from "./dates";
 
 const base = { occurredAt: "2026-12-24T10:00:00Z", clientIp: "192.0.2.1", requestId: "r" };
 const events: AuditEvent[] = [
   {
     ...base,
-    id: "1",
+    id: uuid(1),
     action: "api_key.created",
-    actor: { userId: "u", email: "ada@example.com" },
-    target: { type: "api_key", id: "k" },
+    actor: { userId: adminSession.user.id, email: "ada@example.com" },
+    target: { type: "api_key", id: uuid(31) },
     details: { name: "CI import", prefix: "qtn_abcdefgh", role: "analyst" },
   },
   {
     ...base,
-    id: "2",
+    id: uuid(2),
     action: "session.sign_in_failed",
     target: { type: "user", id: member.userId, email: member.email },
     details: { reason: "wrong_password" },
@@ -136,7 +136,7 @@ test("every load begins without still rows, also after a filter has changed", as
 });
 
 test("each filter applies at once, and the filters can be cleared", async () => {
-  const { routes, sent } = start({}, "?pages=2&event=1");
+  const { routes, sent } = start({}, `?pages=2&event=${uuid(1)}`);
   await screen.findByRole("option", { name: "Bo (bo@example.com)" });
   await userEvent.selectOptions(screen.getByLabelText("Event"), "Sign-in failed");
   // Another list begins at its first page and has no selected event.
@@ -212,20 +212,20 @@ test("the panel shows all of an event, follows the keys, and gives the focus bac
   const opener = await screen.findByRole("button", { name: "API key created" });
   await userEvent.click(opener);
   const panel = () => within(screen.getByRole("complementary", { name: "Selected event" }));
-  expect(address()).toBe("?event=1");
+  expect(address()).toBe(`?event=${uuid(1)}`);
   expect(panel().getByRole("heading", { name: "API key created" })).toBeTruthy();
   expect(panel().getByRole("button", { name: /Copy request ID/ }).textContent).toContain("r");
   expect(panel().getByText("The server log has the same ID.")).toBeTruthy();
   expect(panel().getByText("Begins with").nextSibling?.textContent).toBe("qtn_abcdefgh");
 
   await userEvent.keyboard("j");
-  expect(address()).toBe("?event=2");
+  expect(address()).toBe(`?event=${uuid(2)}`);
   expect(panel().getByRole("heading", { name: "Sign-in failed" })).toBeTruthy();
   // There is no other.
   await userEvent.keyboard("j");
-  expect(address()).toBe("?event=2");
+  expect(address()).toBe(`?event=${uuid(2)}`);
   await userEvent.click(panel().getByRole("button", { name: "Previous event" }));
-  expect(address()).toBe("?event=1");
+  expect(address()).toBe(`?event=${uuid(1)}`);
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("complementary")).toBeNull();
   expect(address()).toBe("");
@@ -235,7 +235,7 @@ test("the panel shows all of an event, follows the keys, and gives the focus bac
   await userEvent.keyboard("j");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign-in failed" }));
   await userEvent.keyboard("k{Enter}");
-  expect(address()).toBe("?event=1");
+  expect(address()).toBe(`?event=${uuid(1)}`);
 });
 
 test("the keys bring the next row into view, and the focus goes along if it is in the list", async () => {
@@ -249,7 +249,7 @@ test("the keys bring the next row into view, and the focus goes along if it is i
   expect(scroll.mock.contexts).toEqual([next.closest("tr")]);
   expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
   await userEvent.keyboard("{Enter}");
-  expect(address()).toBe("?event=2");
+  expect(address()).toBe(`?event=${uuid(2)}`);
   // The buttons of the panel scroll too, and keep the focus.
   const previous = screen.getByRole("button", { name: "Previous event" });
   await userEvent.click(previous);
@@ -258,15 +258,15 @@ test("the keys bring the next row into view, and the focus goes along if it is i
 });
 
 test("a row opens at a click anywhere in it, and an address with an event opens it", async () => {
-  start({}, "?event=2");
+  start({}, `?event=${uuid(2)}`);
   await screen.findByRole("complementary", { name: "Selected event" });
   await userEvent.click(screen.getByRole("cell", { name: "CI import" }));
-  expect(address()).toBe("?event=1");
+  expect(address()).toBe(`?event=${uuid(1)}`);
 });
 
 test("an address with an event brings its row into sight once, and a press does not", async () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-  const { client } = start({}, "?event=2");
+  const { client } = start({}, `?event=${uuid(2)}`);
   await screen.findByRole("complementary", { name: "Selected event" });
   const row = screen.getByRole("row", { name: /Sign-in failed/ });
   expect(scroll.mock.contexts).toEqual([row]);
@@ -275,13 +275,13 @@ test("an address with an event brings its row into sight once, and a press does 
   // The list is loaded again whenever the person comes back to the window. That must not move the page.
   await act(() => client.refetchQueries({ queryKey: ["data"] }));
   await userEvent.click(screen.getByRole("cell", { name: "CI import" }));
-  expect(address()).toBe("?event=1");
+  expect(address()).toBe(`?event=${uuid(1)}`);
   expect(scroll).toHaveBeenCalledTimes(1);
 });
 
 test("Back to an address with an event brings its row into sight again", async () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-  const { router } = start({}, "?event=2");
+  const { router } = start({}, `?event=${uuid(2)}`);
   await screen.findByRole("complementary", { name: "Selected event" });
   await userEvent.selectOptions(screen.getByLabelText("Event"), "Sign-in failed");
   expect(address()).toBe("?action=session.sign_in_failed");
@@ -302,21 +302,21 @@ test("an event on a later page is brought into sight once its page is there", as
             : { items: events.slice(0, 1), nextCursor: "c2" },
         ),
     },
-    "?event=2",
+    `?event=${uuid(2)}`,
   );
   await screen.findByRole("complementary", { name: "Selected event" });
   expect(scroll.mock.contexts).toEqual([screen.getByRole("row", { name: /Sign-in failed/ })]);
 });
 
 test("explains what the ledger and the policy record, also when an API key did it", async () => {
-  const organization = { type: "organization", id: "o" } as const;
+  const organization = { type: "organization", id: orgA.id } as const;
   const [older, newer] = ["ed25519:" + "a".repeat(64), "ed25519:" + "b".repeat(64)];
   start({
     "GET /api/v1/audit-events": json({
       items: [
-        { ...base, id: "3", action: "ledger.key_rotated", actor: { userId: "u", email: "ada@example.com" }, target: organization, details: { seq: "7", from: older, to: newer } },
-        { ...base, id: "4", action: "ledger.checkpoint_issued", target: organization, details: { seq: "8", checkpointId: "c", apiKeyId: "k" } },
-        { ...base, id: "5", action: "policy.changed", target: organization, details: { seq: "9", "policy.quorumM": "2 -> 3", "policy.fourEyes": "false -> true" } },
+        { ...base, id: uuid(3), action: "ledger.key_rotated", actor: { userId: adminSession.user.id, email: "ada@example.com" }, target: organization, details: { seq: "7", from: older, to: newer } },
+        { ...base, id: uuid(4), action: "ledger.checkpoint_issued", target: organization, details: { seq: "8", checkpointId: uuid(41), apiKeyId: uuid(31) } },
+        { ...base, id: uuid(5), action: "policy.changed", target: organization, details: { seq: "9", "policy.quorumM": "2 -> 3", "policy.fourEyes": "false -> true" } },
       ],
     }),
   });
@@ -340,10 +340,55 @@ test("explains what the ledger and the policy record, also when an API key did i
   expect(fact("Approval by another person")).toBe("no to yes");
 });
 
+test("explains what is recorded about domains, findings and packs", async () => {
+  const domain = { type: "domain", id: uuid(51) } as const;
+  start({
+    "GET /api/v1/audit-events": json({
+      items: [
+        { ...base, id: uuid(6), action: "hostname.added", target: domain, details: { hostname: "shop.example.com" } },
+        { ...base, id: uuid(7), action: "domain.added", target: domain, details: { domain: "example.com", seq: "12", restoredHostnames: "3" } },
+        {
+          ...base,
+          id: uuid(8),
+          action: "finding.file_uploaded",
+          target: { type: "organization", id: orgA.id },
+          details: { sha256: "c".repeat(64), accepted: "31", rejected: "2", openedCases: "28", newHostnames: "4" },
+        },
+        {
+          ...base,
+          id: uuid(9),
+          action: "pack.created",
+          target: { type: "pack", id: uuid(52) },
+          details: { fromEntry: "4", toEntry: "90", headEntry: "95", from: "2026-12-01T00:00:00Z", to: "2026-12-24T07:40:55.483Z" },
+        },
+      ],
+    }),
+  });
+  const panel = () => within(screen.getByRole("complementary", { name: "Selected event" }));
+  const fact = (label: string) => panel().getByText(label).nextSibling?.textContent;
+  const row = (name: RegExp) => within(screen.getByRole("row", { name }));
+
+  await screen.findByRole("row", { name: /Host name added/ });
+  expect(row(/Host name added/).getByText("shop.example.com")).toBeTruthy();
+  expect(row(/Domain added/).getByText("example.com")).toBeTruthy();
+  expect(row(/Findings imported/).getByText("31 accepted, 2 rejected")).toBeTruthy();
+  expect(row(/Evidence pack created/).getByText("Entries #4 to #90")).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: "Domain added" }));
+  expect(fact("Host names that came back")).toBe("3");
+  await userEvent.click(screen.getByRole("button", { name: "Findings imported" }));
+  expect(["Lines accepted", "Lines rejected", "Cases opened", "New host names"].map(fact)).toEqual(["31", "2", "28", "4"]);
+  expect(fact("Digest of the file")).toContain("cccc");
+  await userEvent.click(screen.getByRole("button", { name: "Evidence pack created" }));
+  expect(fact("Until")).toBe("24 Dec, 07:40");
+  expect(fact("Ledger head")).toBe("#95");
+  expect(panel().queryByText("Old role")).toBeNull();
+});
+
 test("a command on the server is not somebody who was not signed in", async () => {
   start({
     "GET /api/v1/audit-events": json({
-      items: [{ id: "3", occurredAt: base.occurredAt, action: "user.password_reset", target: { type: "user", id: "u", email: "bo@example.com" }, details: {} }],
+      items: [{ id: uuid(3), occurredAt: base.occurredAt, action: "user.password_reset", target: { type: "user", id: member.userId, email: "bo@example.com" }, details: {} }],
     }),
   });
   const row = within(await screen.findByRole("row", { name: /Password reset/ }));
@@ -361,7 +406,7 @@ test("the person can be anyone, also in a large organisation", async () => {
     "GET /api/v1/members": (request) =>
       Response.json(
         new URL(request.url).searchParams.has("cursor")
-          ? { items: [{ ...member, userId: "z", displayName: "Zoe" }] }
+          ? { items: [{ ...member, userId: uuid(26), displayName: "Zoe" }] }
           : { items: [member], nextCursor: "c2" },
       ),
   });

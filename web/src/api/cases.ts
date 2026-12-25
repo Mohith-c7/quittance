@@ -177,8 +177,8 @@ export async function uploadNuclei(bytes: ArrayBuffer): Promise<NucleiUpload> {
       headers: { "Content-Type": "application/x-ndjson" },
       body: "",
       bodySerializer: () => bytes,
-      // Reading a full file takes the server up to 9 seconds (ADR 0012), after a slow line has delivered it.
-      fetch: fetchWithin(180_000),
+      // The server gives an upload 3 minutes with everything, and 10 seconds for the answer (internal/cases/http.go).
+      fetch: fetchWithin(200_000),
     }),
     (body): body is NucleiUpload =>
       isRecord(body) &&
@@ -191,8 +191,10 @@ export async function listPacks(cursor: Cursor, signal: AbortSignal): Promise<Pa
   return take(await client.GET("/api/v1/packs", { params: { query: at(cursor) }, signal }), isPageOf(isPack));
 }
 
-/** The server makes the pack before it answers. */
-const packTimeoutMs = 180_000;
+// A request for a pack waits up to 2 minutes for its turn, then the server works for up to 2 (internal/packs/http.go), and
+// the transfer of the file has 10 more.
+const packTimeoutMs = 250_000;
+const packDownloadTimeoutMs = 850_000;
 
 export async function createPack(body: { from: string; to: string }): Promise<Pack> {
   return take(
@@ -209,7 +211,7 @@ export async function downloadPack({ id: packId, sizeBytes, sha256 }: Pick<Pack,
   const { data, error, response } = await client.GET("/api/v1/packs/{packId}/download", {
     params: { path: { packId } },
     parseAs: "blob",
-    fetch: fetchWithin(packTimeoutMs),
+    fetch: fetchWithin(packDownloadTimeoutMs),
   });
   if (data === undefined) throw new ApiError(response, error);
   const digest = await sha256Of(data);

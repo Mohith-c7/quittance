@@ -163,7 +163,6 @@ function AddDialog({ domain, onClose }: { domain: Domain; onClose: () => void })
         unknownOutcome={["It is not known whether the host name was added.", "Look for it in the list before you add it again."]}
         errorFields={{
           hostname_exists: { field: "name", message: "This host name is in the list already." },
-          hostname_quota_exceeded: { message: "The quota of host names is used up. An admin can raise it in the policy." },
         }}
         validate={({ name }) => {
           const plain = plainName(name);

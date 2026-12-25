@@ -79,9 +79,16 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.getByRole("button", { name: "Set up and sign in" }).click();
 
     // Whoever has just chosen the password is signed in with it.
-    await expect(page.getByRole("heading", { level: 1, name: "Example Ltd" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Server" }).getByText("Ready", { exact: true })).toBeVisible();
-    await inspect(page, "home");
+    // The work begins with the cases, and an empty list says what comes before the first one.
+    await expect(page.getByRole("heading", { level: 1, name: "Cases" })).toBeVisible();
+    const steps = page.getByRole("list", { name: "First steps" }).getByRole("listitem");
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0).getByRole("link", { name: "Add a domain" })).toBeVisible();
+    // The server has one vantage point of its own, and the policy that a new organisation gets wants two.
+    await expect(steps.nth(1)).toContainText("One vantage point can take part now, and 2 must agree.");
+    await expect(steps.nth(1).getByRole("link", { name: "Add a vantage point" })).toBeVisible();
+    await expect(steps.nth(2)).toContainText("so the domain comes first");
+    await inspect(page, "first steps");
     await chooseInAccountMenu(page, admin.name, "Sign out");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await page.goto("/setup");
@@ -235,12 +242,13 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await memberPage.getByLabel("Repeat the new password").fill(member.password);
     await memberPage.getByRole("button", { name: "Change password" }).click();
 
-    await expect(memberPage.getByRole("heading", { name: "Example Ltd" })).toBeVisible();
-    // What every member may read (docs/security/permissions.md), and nothing else yet.
+    await expect(memberPage.getByRole("heading", { level: 1, name: "Cases" })).toBeVisible();
+    await expect(memberPage.getByText("Analysts, approvers and admins can add findings.")).toBeVisible();
+    // What every member may read (docs/security/permissions.md), and nothing else.
     const destinations = memberPage.getByRole("navigation", { name: "Main" }).getByRole("link");
-    await expect(destinations).toHaveText(["Domains", "Evidence", "Vantage points", "Settings"]);
+    await expect(destinations).toHaveText(["Cases", "Domains", "Evidence", "Vantage points", "Settings"]);
     await expect(memberPage.getByRole("region", { name: "Server" })).toHaveCount(0);
-    await inspect(memberPage, "home of a viewer");
+    await inspect(memberPage, "first steps of a viewer");
     await destinations.filter({ hasText: "Evidence" }).click();
     await expect(memberPage.getByRole("heading", { name: "Ledger", level: 1 })).toBeVisible();
     await expect(memberPage.getByRole("contentinfo")).toContainText("Ledger head #");
@@ -364,6 +372,7 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await dialog.getByLabel("Name", { exact: true }).fill("Second Ltd");
     await dialog.getByRole("button", { name: "Create the organisation" }).click();
     await expect(page.getByRole("row", { name: "Second Ltd" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Server" }).getByText("Ready", { exact: true })).toBeVisible();
     await inspect(page, "organisations");
     await open(page, "People");
     await expect(page.getByRole("row", { name: member.name })).toBeVisible();

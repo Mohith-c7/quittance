@@ -6,7 +6,7 @@ import { Dialog } from "./Dialog";
 import { Actions, Checkbox } from "./Form";
 
 /** A secret in full, with a control that copies it. */
-export function SecretValue({ label, value }: { label: string; value: string }) {
+export function SecretValue({ label, value, lines = false }: { label: string; value: string; /** Its lines stay as they are. */ lines?: boolean }) {
   const id = useId();
   const text = useRef<HTMLElement>(null);
   const select = () => {
@@ -26,7 +26,7 @@ export function SecretValue({ label, value }: { label: string; value: string }) 
           aria-labelledby={id}
           tabIndex={0}
           onFocus={select}
-          className="min-w-0 flex-1 basis-40 text-body wrap-anywhere"
+          className={`min-w-0 flex-1 basis-40 text-body ${lines ? "break-all whitespace-pre-line" : "wrap-anywhere"}`}
         >
           {value}
         </code>

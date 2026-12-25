@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { Case, CaseCounts, CaseDetail, ConcludedRun, RunDetail } from "../api/cases";
 import { analystSession, answer, caseRoutes, example, exampleNow } from "../test/examples";
-import { internalError, json, never, problem, renderApp, unauthenticated, type Answer, type Routes } from "../test/server";
+import { internalError, json, never, problem, renderApp, unauthenticated, uuid, type Answer, type Routes } from "../test/server";
 
 /* Races between answers, failures in the middle, and lists and policies larger than those of the examples. */
 
@@ -97,7 +97,7 @@ describe("the list", () => {
 
   test("above five vantage points a row has only the text", async () => {
     const run = confirmed.lastRun as ConcludedRun;
-    const many = Array.from({ length: 7 }, (_, i) => ({ ...run.results[0], vantage: { id: `v${String(i)}`, name: `vp-${String(i)}`, class: "operator" } }));
+    const many = Array.from({ length: 7 }, (_, i) => ({ ...run.results[0], vantage: { id: uuid(i), name: `vp-${String(i)}`, class: "operator" } }));
     openList("/cases", { "GET /api/v1/cases": json({ items: [{ ...confirmed, lastRun: { ...run, policy: { m: 4, n: 7 }, results: many } }] }) });
     const cell = (await row(confirmed.hostname)).querySelector(".seen") as HTMLElement;
     expect(cell.textContent).toBe("7 of 7 exposed");

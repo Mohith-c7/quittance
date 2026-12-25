@@ -3,8 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { checkDomain, removeDomain, type Domain, type DomainCheck, type DomainDetail } from "../api/assets";
-import { ApiError } from "../api/client";
-import { describeError, duration, hasCode, isOutcomeUnknown } from "../api/errors";
+import { describeError, hasCode, isOutcomeUnknown } from "../api/errors";
 import { usePageCommand } from "../app/pageCommands";
 import { RunEvidence, useRun } from "../cases/RunEvidence";
 import { evidenceAnchor, runParam } from "../cases/RunLink";
@@ -402,7 +401,7 @@ function LastCheck({ detail, now }: { detail: DomainDetail; now: Date }) {
       <div className="grid gap-3.5">
         {check.isError && !hasCode(check.error, "check_running") && (
           <Notice tone="error">
-            <b>{isOutcomeUnknown(check.error) ? "It is not known whether a check was started." : "No check was started."}</b> {explain(check.error)}
+            <b>{isOutcomeUnknown(check.error) ? "It is not known whether a check was started." : "No check was started."}</b> {describeError(check.error)}
           </Notice>
         )}
         <div role="status" className="empty:hidden">
@@ -450,13 +449,6 @@ function LastCheck({ detail, now }: { detail: DomainDetail; now: Date }) {
       </div>
     </section>
   );
-}
-
-function explain(error: Error): string {
-  const wait = error instanceof ApiError && error.retryAfterSeconds !== undefined ? ` Try again in ${duration(error.retryAfterSeconds)}.` : "";
-  if (hasCode(error, "check_spacing")) return `The domain was checked only just now.${wait}`;
-  if (hasCode(error, "run_quota_exceeded")) return `The quota of runs is used up.${wait}`;
-  return describeError(error);
 }
 
 /** The run that the address names, for example from an entry of the ledger. */

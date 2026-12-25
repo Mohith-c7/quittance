@@ -11,7 +11,7 @@ import { SeverityMark } from "../ui/Severity";
 import { Skeleton } from "../ui/States";
 import { CaseChain } from "./chain";
 import { params, toAddress, withChange } from "./view";
-import { claimLabel, groupNames, placeOf, runSummary, titleOf, waitText } from "./words";
+import { claimLabel, groupNames, otherName, placeOf, runSummary, titleOf, waitText } from "./words";
 
 /** A row can hold more icons than this only in a screen that nobody has. */
 const mostMarks = 5;
@@ -40,7 +40,7 @@ const sortable = {
 const isSingle = ({ lastRun, verification }: Case) => lastRun?.policy.n === 1 || verification?.rule.n === 1;
 const isRelaxed = ({ lastRun }: Case) => lastRun?.netguard === "relaxed";
 
-/** The states with the longest labels. Beside the panel only a list that has one of them gives them their room. */
+/** The states with the longest labels. Only a list that has one of them gives them their room. */
 const longStates: ReadonlySet<CaseState> = new Set(["closed_verified", "closed_attested", "not_reproduced", "risk_accepted"]);
 
 const columns = [
@@ -324,6 +324,7 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
   const title = titleOf(c);
   const { lastRun } = c;
   const wait = action === undefined ? waitText(c, now) : "";
+  const name = c.nextStep.actor === "other" && c.nextStep.who === "person" ? otherName(c.nextStep) : undefined;
   const place = placeOf(c);
   return (
     <tr role="row" className="case" data-case={c.id} data-selected={selected ? "" : undefined}>
@@ -396,7 +397,8 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
           </a>
         ) : action === undefined ? (
           <span className="wait" title={wait}>
-            <KeepTogether>{wait}</KeepTogether>
+            {name !== undefined && <span className="who">{name}</span>}
+            <KeepTogether>{wait.slice(name?.length ?? 0)}</KeepTogether>
           </span>
         ) : (
           <button type="button" className="act" data-action={action}>

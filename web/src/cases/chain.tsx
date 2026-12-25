@@ -201,7 +201,7 @@ export function CaseChainBand({ detail }: { detail: CaseDetail }) {
               fact: `${String(closure.runEntries.length)} clean ${closure.runEntries.length === 1 ? "run" : "runs"}`,
               detail: (
                 <>
-                  Over {formatHours(span)}
+                  {closure.runEntries.length > 1 && <>Over {formatHours(span)}</>}
                   {closureMarks}
                 </>
               ),

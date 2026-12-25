@@ -2,7 +2,9 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 import { hasWideFont, lines, setWideFont } from "./fit";
 import { expectNoSidewaysScroll, inspect, watch } from "./inspect";
+import { CaseAnswers, fewCases } from "./case-answers";
 import * as sample from "./sample";
+import { answerFrom, reply } from "./serve";
 
 /*
  * Every screen in every condition of docs/design/DESIGN.md, 6.13, also those that a healthy server with little data
@@ -15,16 +17,15 @@ type Answer = (route: Route) => Promise<void>;
 const json =
   (body: unknown, status = 200): Answer =>
   (route) =>
-    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    reply(route, { status, body });
 
 const problem = (status: number, code: string, detail: string, errors?: { field: string; message: string }[]): Answer =>
   (route) =>
-    route.fulfill({
-      status,
-      contentType: "application/problem+json",
-      headers: status === 429 ? { "Retry-After": "240" } : {},
-      body: JSON.stringify({ type: "about:blank", title: "Problem", status, code, detail, requestId: "01a288f0-77c1-7b1c-9a50-2d7a7c1f0e9b", errors }),
-    });
+    reply(
+      route,
+      { status, body: { type: "about:blank", title: "Problem", status, code, detail, requestId: "01a288f0-77c1-7b1c-9a50-2d7a7c1f0e9b", errors } },
+      status === 429 ? { "Retry-After": "240" } : {},
+    );
 
 const failed = problem(500, "internal_error", "An unexpected error occurred. Quote the request id when reporting it.");
 const signedOut = problem(401, "unauthenticated", "Valid credentials are required.");
@@ -113,9 +114,9 @@ const conditions: readonly Condition[] = [
     shows: "Your session ended.",
   },
   { view: "forced password", path: "/", answers: { "GET /api/v1/session": json(sample.temporary) }, shows: "Choose a new password" },
-  { view: "home operator", path: "/", shows: "Ready" },
-  { view: "home not ready", path: "/", answers: { "GET /readyz": json(sample.notReady, 503), "GET /api/v1/meta": failed }, shows: "Not ready" },
-  { view: "home viewer", path: "/", answers: { "GET /api/v1/session": json(sample.viewer) }, shows: "Your role opens no other page" },
+  { view: "start operator", path: "/", shows: "PostgreSQL port open to the internet" },
+  { view: "server not ready", path: "/organizations", answers: { "GET /readyz": json(sample.notReady, 503), "GET /api/v1/meta": failed }, shows: "Not ready" },
+  { view: "start viewer", path: "/", answers: { "GET /api/v1/session": json(sample.viewer) }, shows: "PostgreSQL port open to the internet" },
   { view: "home without organisation", path: "/", answers: { "GET /api/v1/session": json(sample.withoutOrganization) }, shows: "You are not a member of any organisation." },
   { view: "account", path: "/profile", shows: "Single-key shortcuts" },
   {
@@ -167,7 +168,7 @@ const conditions: readonly Condition[] = [
   {
     view: "a new API key",
     path: "/api-keys",
-    answers: { "POST /api/v1/api-keys": json({ apiKey: sample.keys[0], secret: "sample-key-that-is-not-a-real-secret-0123456789" }, 201) },
+    answers: { "POST /api/v1/api-keys": json({ apiKey: sample.keys[0], secret: "qtn_sample-key-that-is-not-a-real-secret-012345" }, 201) },
     act: async (page) => {
       await button(page, "Create an API key").click();
       await page.getByLabel("Name").fill("CI import");
@@ -199,7 +200,7 @@ const conditions: readonly Condition[] = [
       // The key does nothing before the application is there.
       await page.getByText("9 people.").waitFor();
       await page.keyboard.press("Control+K");
-      await expect(page.getByRole("combobox", { name: "Type a page or an action" })).toBeFocused();
+      await expect(page.getByRole("combobox", { name: "Type a page, a case or an action" })).toBeFocused();
     },
     shows: "Switch to Laboratory for Applied Measurement and Verification",
   },
@@ -229,6 +230,16 @@ const conditions: readonly Condition[] = [
   },
 ];
 
+const cases = new CaseAnswers(fewCases);
+
+/** Answers what no condition says: with the invented server of phases 2 to 4, and never with the real one. */
+const answerRest = (page: Page) =>
+  page.route(/\/(api\/|readyz)/, async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (route.request().method() === "GET") await reply(route, answerFrom(cases, pathname.replace("/api/v1", ""), searchParams));
+    else await route.abort();
+  });
+
 async function answer(page: Page, answers: Readonly<Record<string, Answer>>): Promise<void> {
   for (const [name, reply] of Object.entries(answers)) {
     const [method, path] = name.split(" ");
@@ -243,8 +254,7 @@ for (const { view, path, answers = {}, act, shows } of conditions) {
   test(view, async ({ context, page, baseURL }) => {
     const problems: string[] = [];
     await watch(context, problems);
-    // Without this an answer that is missing above would come from the real server.
-    await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+    await answerRest(page);
     await answer(page, { ...healthy, ...answers });
     await page.goto(`${baseURL ?? ""}${path}`);
     await act?.(page);
@@ -255,7 +265,7 @@ for (const { view, path, answers = {}, act, shows } of conditions) {
 }
 
 test("a link to an event far down the list brings its row into sight, and then leaves the page to the person", async ({ page, baseURL }) => {
-  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answerRest(page);
   await answer(page, healthy);
   const event = sample.events[37];
   for (const width of [1440, 1024]) {
@@ -278,7 +288,7 @@ test("a link to an event far down the list brings its row into sight, and then l
 });
 
 test("a time in a table takes two lines only where the table would not fit otherwise", async ({ page, baseURL }) => {
-  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answerRest(page);
   await answer(page, healthy);
   const times = page.locator("td time");
   const fitsWithTimesOnOneLine = () =>
@@ -308,7 +318,7 @@ test("a time in a table takes two lines only where the table would not fit other
 });
 
 test("the times leave the names of the API keys their room at 768 px in a wide font", async ({ page, baseURL }) => {
-  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answerRest(page);
   await answer(page, healthy);
   await page.goto(`${baseURL ?? ""}/api-keys`);
   await page.getByText("3 API keys.").waitFor();
@@ -332,7 +342,7 @@ test("the times leave the names of the API keys their room at 768 px in a wide f
 });
 
 test("what belongs together stays on one line, and clear of the next, in a wide font", async ({ page, baseURL }) => {
-  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answerRest(page);
   await answer(page, healthy);
   const open = async (path: string, shows: string) => {
     await page.goto(`${baseURL ?? ""}${path}`);
@@ -369,6 +379,7 @@ test("what belongs together stays on one line, and clear of the next, in a wide 
 
   // An address that needs two lines breaks after the @.
   for (const path of ["/", "/profile"]) {
+    await answer(page, { "GET /api/v1/session": json(path === "/" ? sample.withoutOrganization : sample.operator) });
     await open(path, path === "/" ? "What you can do" : "Session ends");
     await page.setViewportSize({ width: 320, height: 900 });
     const cut = await page.locator("dd", { hasText: "daniel.okafor@" }).evaluate((element) => {
@@ -386,7 +397,7 @@ test("every page fits when the browser is set to text of twice the size", async 
   // The setting of the person, and not a style of the page: the widths at which the layout changes follow it too.
   const browser = await playwright.chromium.launch({ args: ["--blink-settings=defaultFontSize=32"] });
   const page = await browser.newPage();
-  await page.route(/\/(api\/|readyz)/, (route) => route.abort());
+  await answerRest(page);
   await answer(page, healthy);
   for (const path of ["/", "/profile", "/members", "/api-keys", "/audit-log", "/organizations"]) {
     await page.goto(`${baseURL ?? ""}${path}`);

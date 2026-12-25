@@ -153,7 +153,7 @@ function Checkpoint() {
     <Section title="Checkpoint">
       <p className="max-w-prose text-ink-2">{checkpointText}</p>
       <div ref={button} className="mt-3 grid justify-items-start gap-3">
-        {canIssue ? (
+        {canIssue && (
           <Button
             variant="primary"
             pending={download.isPending}
@@ -164,8 +164,6 @@ function Checkpoint() {
           >
             Download a checkpoint
           </Button>
-        ) : (
-          <p className="text-small text-ink-2">Your role cannot issue one. Ask an admin of the organisation.</p>
         )}
         {download.isError && (
           <Notice tone="error">

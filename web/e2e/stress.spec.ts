@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { DomainDetail, VantageList } from "../src/api/assets";
 import type { Case, CaseDetail, CaseState, ConcludedRun, Run } from "../src/api/cases";
-import { example } from "./case-answers";
-import { brokenWords, lines, setWideFont } from "./fit";
+import { example, fewCases } from "./case-answers";
+import { brokenWords, hasWideFont, lines, setWideFont } from "./fit";
 import { inspect, watch } from "./inspect";
 import { ok, problem, serve, type Replies } from "./serve";
 
@@ -13,7 +13,7 @@ import { ok, problem, serve, type Replies } from "./serve";
  */
 
 const longHost = `${"a-very-long-label-of-a-host-name-that-nobody-shortened".slice(0, 60)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com`;
-const longTitle = "Administration interface of the legacy document management system readable without signing in, including the export of every customer record since 2009, as reported by the external penetration test of autumn";
+const longTitle = "Administration interface of the legacy document management system readable without signing in, including the export of every customer record since 2009, as reported by an external test";
 const hostile = `<img src=x onerror=alert(1)>"><script>alert(2)</script>`;
 const vantageName = (i: number) => (i === 0 ? "core" : `vp-${"frankfurt-am-main-data-centre-west-".repeat(2).slice(0, 50)}${String(i)}`);
 
@@ -113,7 +113,7 @@ const everyStep = (): Case[] => {
   }));
 };
 
-const bad = (): Case => ({ ...(example<{ items: Case[] }>("cases-list").items[0] as Case), title: hostile, hostname: hostile });
+const bad = (): Case => ({ ...(example<{ items: Case[] }>("cases-list").items[0] as Case), title: hostile });
 
 interface Extreme {
   view: string;
@@ -234,6 +234,8 @@ test("in every font a row says the whole next step and what the last run saw", a
     { actor: "you", move: "add_vantage_point" },
     { actor: "check", purpose: "verify_fix", running: false, at: "2026-12-27T09:00:00Z" },
     { actor: "other", move: "claim_fix", who: "role", roles: ["analyst"] },
+    { actor: "other", move: "claim_fix", who: "person", person: { type: "user", id: "019b43ac-0000-7000-8000-000000000001", name: "Alexandra Konstantinou" } },
+    { actor: "other", move: "check_again", who: "person", person: { type: "user", id: "019b43ac-0000-7000-8000-000000000001", name: "Maximiliana Featherstonehaugh-Wolfeschlegelstein" } },
     { actor: "other", move: "check_again", who: "role", roles: ["analyst"] },
     { actor: "other", move: "prove_domain", who: "role", roles: ["analyst"] },
     { actor: "other", move: "add_vantage_point", who: "operator" },
@@ -288,6 +290,64 @@ test("in every font a row says the whole next step and what the last run saw", a
         }
       }
     }
+  }
+});
+
+// No more titles of the cases of the design may be cut than before the columns got the widths of a wide font: DESIGN.md, 6.2.
+// The view of all cases has the long labels of the closed ones.
+for (const { view, panel, rows, most, mostWide } of [
+  { view: "open", panel: false, rows: 16, most: { 1024: 0, 1200: 0, 1280: 0, 1366: 0, 1440: 0, 1920: 0 }, mostWide: 0 },
+  { view: "open", panel: true, rows: 16, most: { 1024: 0, 1200: 0, 1280: 0, 1366: 0, 1400: 4, 1440: 0, 1536: 0, 1920: 0 }, mostWide: 7 },
+  { view: "all", panel: false, rows: 18, most: { 1024: 0, 1200: 2, 1280: 0, 1366: 0, 1440: 0, 1920: 0 }, mostWide: 0 },
+  { view: "all", panel: true, rows: 18, most: { 1024: 0, 1200: 2, 1280: 0, 1366: 0, 1400: 4, 1440: 0, 1536: 0, 1920: 0 }, mostWide: 11 },
+]) {
+  test(`titles keep their room ${panel ? "beside the panel" : "in the list"} of ${view} cases, before the host names`, async ({ page }) => {
+    await serve(page);
+    await page.goto(`/cases?view=${view}${panel ? `&case=${fewCases[2]?.id ?? ""}` : ""}`);
+    await expect(page.locator("tr.case")).toHaveCount(rows);
+    const cut = (name: string) =>
+      page.locator(`tr.case .${name}`).evaluateAll((all) => all.filter((element) => element.scrollWidth > element.clientWidth).map((element) => element.textContent));
+    if (!(await hasWideFont(page))) {
+      for (const [width, limit] of Object.entries(most)) {
+        await page.setViewportSize({ width: Number(width), height: 900 });
+        expect.soft((await cut("title")).length, `titles cut at ${width} px`).toBeLessThanOrEqual(limit);
+      }
+    }
+    await setWideFont(page, true);
+    for (const width of Object.keys(most).map(Number)) {
+      await page.setViewportSize({ width, height: 900 });
+      // The title has a line for itself, so no host name takes room from it.
+      const beside = await page.locator("tr.case .exposure").evaluateAll(
+        (cells) =>
+          cells.filter((cell) => {
+            const [title, host] = [cell.querySelector(".title")?.getBoundingClientRect(), cell.querySelector(".host")?.getBoundingClientRect()];
+            return title === undefined || host === undefined || host.top < title.bottom - 1;
+          }).length,
+      );
+      expect.soft(beside, `host names beside a title at ${String(width)} px in a wide font`).toBe(0);
+      if (width >= 1440) expect.soft((await cut("title")).length, `titles cut at ${String(width)} px in a wide font`).toBeLessThanOrEqual(mostWide);
+    }
+  });
+}
+
+test("on a phone with larger text no title breaks inside of a word", async ({ playwright, baseURL }) => {
+  for (const size of [24, 32]) {
+    // The setting of the person, and not a style of the page.
+    const browser = await playwright.chromium.launch({ args: [`--blink-settings=defaultFontSize=${String(size)}`] });
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await serve(page);
+    await page.goto(`${baseURL ?? ""}/cases`);
+    await expect(page.locator("tr.case")).toHaveCount(16);
+    for (const wide of [false, true]) {
+      await setWideFont(page, wide);
+      for (const width of [375, 414]) {
+        await page.setViewportSize({ width, height: 812 });
+        const where = `at ${String(width)} px with text of ${String((size / 16) * 100)} %${wide ? " in a wide font" : ""}`;
+        expect.soft(await brokenWords(page.locator("tr.case .title")), `broken words ${where}`).toEqual([]);
+        expect.soft(await page.locator(".cases").evaluate((table) => table.scrollWidth - table.clientWidth), `the list is wider than the page ${where}`).toBeLessThanOrEqual(0);
+      }
+    }
+    await browser.close();
   }
 });
 

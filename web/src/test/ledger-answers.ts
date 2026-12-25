@@ -4,7 +4,8 @@ import type { OrganizationPolicy } from "../api/client";
 /*
  * Invented answers about the ledger and the policy, for the unit tests and the tests in a browser. docs/api/examples has
  * none, because it belongs to the draft of the other phases. The compiler compares them with the contract. Ids and numbers
- * are those of docs/api/examples, so that the links between the pages lead somewhere. Nothing here is a real signature.
+ * are those of docs/api/examples, so that the links between the pages lead somewhere. The sentences are those of
+ * internal/ledger/summary.go. Nothing here is a real signature.
  */
 
 /** 64 characters that look like a hash and depend only on the text. */
@@ -224,7 +225,7 @@ const recorded: readonly Recorded[] = [
     seq: 1500,
     at: "2026-12-01T10:00:00Z",
     kind: "policy-event",
-    summary: "Policy set",
+    summary: "Policy set: quorum 2 of 3; 3 clean runs over at least 2 d; verification window 7 d; re-check every 1 d; ownership proofs valid for 90 d; four eyes on; days to close: critical 7, high 14, medium 30, low 90",
     actor: person(daniel),
     predicate: { event: "policy_set", policy: policyInForce },
   },
@@ -232,7 +233,7 @@ const recorded: readonly Recorded[] = [
     seq: 1409,
     at: "2026-12-01T09:20:00Z",
     kind: "key-event",
-    summary: "Ledger key replaced",
+    summary: `Ledger key replaced; from the next entry on the key is ${currentKey.fingerprint}`,
     actor: person(daniel),
     predicate: { event: "ledger_key_rotated", key: { fingerprint: currentKey.fingerprint.slice(8), publicKey: currentKey.publicKey, role: "ledger" } },
   },
@@ -240,7 +241,7 @@ const recorded: readonly Recorded[] = [
     seq: 3,
     at: "2025-11-03T08:20:00Z",
     kind: "key-event",
-    summary: "Vantage point enrolled",
+    summary: `Vantage point enrolled with key ed25519:${pseudoHash("frankfurt")}`,
     predicate: {
       event: "vantage_enrolled",
       key: { fingerprint: pseudoHash("frankfurt"), publicKey: publicKey("frankfurt"), role: "vantage", vantageId: frankfurt, operatorClass: "operator" },
@@ -250,7 +251,7 @@ const recorded: readonly Recorded[] = [
     seq: 1,
     at: "2025-11-03T08:12:00Z",
     kind: "key-event",
-    summary: "Ledger opened with its first key",
+    summary: `Ledger opened with key ${oldKey.fingerprint}`,
     predicate: { event: "genesis", key: { fingerprint: oldKey.fingerprint.slice(8), publicKey: oldKey.publicKey, role: "ledger" } },
   },
 ];

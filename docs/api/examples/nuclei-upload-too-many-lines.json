@@ -7,7 +7,7 @@
     "title": "Content Too Large",
     "status": 413,
     "code": "too_many_lines",
-    "detail": "The file has more than 20,000 lines. Nothing was stored.",
+    "detail": "The file must not have more than 20000 lines.",
     "requestId": "req-5650f4e1dd10"
   }
 }

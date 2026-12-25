@@ -123,7 +123,7 @@ export function ImportPage() {
           <ButtonLink to="/cases">Back to the cases</ButtonLink>
         </div>
         <p role="status" className="mt-2 text-small text-ink-2">
-          {upload.isPending && "Reading a large file can take about 10 seconds."}
+          {upload.isPending && "A large file can take 15 seconds, and longer while others work. Stay on this page until the answer is here."}
         </p>
       </div>
     </Frame>
@@ -145,9 +145,6 @@ function Frame({ children }: { children: React.ReactNode }) {
 }
 
 function explain(error: Error): string {
-  if (hasCode(error, "open_case_quota_exceeded")) {
-    return "Its cases would exceed the quota of open cases. Close some first, or ask an admin to raise the quota in the policy.";
-  }
   if (hasCode(error, "too_many_lines")) return "The file has more than 20,000 lines. Split it and upload the parts.";
   if (hasCode(error, "body_too_large")) return "The file is larger than 10 MiB. Split it and upload the parts.";
   if (isOutcomeUnknown(error)) return `${describeError(error)} Look at the cases before you upload it again.`;

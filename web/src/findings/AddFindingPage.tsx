@@ -92,8 +92,7 @@ export function AddFindingPage() {
           error={create.error}
           unknownOutcome={["It is not known whether the finding was recorded.", "Look for it in the cases before you send it again, because it would be recorded twice."]}
           errorFields={{
-            open_case_quota_exceeded: { message: "The quota of open cases is used up. Close some first, or ask an admin to raise it in the policy." },
-            hostname_quota_exceeded: { field: "target", message: "The quota of host names is used up, so no new one can be added." },
+            hostname_quota_exceeded: { field: "target", message: "The quota of host names is used up. Use one that is in the list already, or ask an admin to raise the quota in the policy." },
           }}
           validate={() => problemsOf(draft)}
           onSubmit={() => {

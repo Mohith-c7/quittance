@@ -233,7 +233,7 @@ function CreateDialog({ from, onCreated, onClose }: CreateDialogProps) {
           <CancelButton unavailable={create.isPending ? "Wait for the answer." : undefined} />
         </Actions>
         <p role="status" className="text-small text-ink-2">
-          {create.isPending && "The pack is being made. A long period can take a minute."}
+          {create.isPending && "The pack is being made. That can take a minute, and longer while the server works on others."}
         </p>
       </Form>
     </Dialog>

@@ -31,7 +31,7 @@ test("shows that the people are loading", async () => {
 });
 
 test("lists members with their role and state, and loads further pages on request", async () => {
-  const cy = { ...member, userId: "e", displayName: "Cy", disabledAt: "2026-12-20T10:00:00Z" };
+  const cy = { ...member, userId: "d0000000-0000-7000-8000-000000000005", displayName: "Cy", disabledAt: "2026-12-20T10:00:00Z" };
   const { routes, sent } = start({ "GET /api/v1/members": json({ items: [member], nextCursor: "page-2" }) });
   expect((await row("Bo")).getByText("Active")).toBeTruthy();
   expect((await row("Bo")).getAllByText("Viewer")).toHaveLength(1);
@@ -72,7 +72,7 @@ test("adds a new person and shows the temporary password once", async () => {
   expect(password).toMatch(/^[a-z2-9-]{24}$/);
   const request = sent.find((r) => r.route === "POST /api/v1/members");
   expect(request).toMatchObject({
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
     body: { email: "bo@example.com", role: "analyst", displayName: "Bo", temporaryPassword: password },
   });
 
@@ -157,7 +157,7 @@ test("changes a role and gives the focus back to the button of the menu", async 
   await screen.findByText("Bo now has the role Approver");
   expect((await row("Bo")).getByText("Approver")).toBeTruthy();
   expect(sent.find((r) => r.route.startsWith("PATCH"))).toMatchObject({
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
     body: { role: "approver" },
   });
   await waitFor(() => {
@@ -378,7 +378,8 @@ const asksBeforeUnload = () => !window.dispatchEvent(new Event("beforeunload", {
 
 async function startAtHome(routes: Routes) {
   const app = renderApp("/", { "GET /api/v1/members": page, ...routes });
-  await userEvent.click(await screen.findByRole("link", { name: "People" }));
+  // The first page of the settings is that of the people.
+  await userEvent.click(await screen.findByRole("link", { name: "Settings" }));
   return app;
 }
 
@@ -415,7 +416,7 @@ test("leaving the page does not lose a password whose outcome is unknown without
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(asksBeforeUnload()).toBe(false);
   await goBack(router);
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
 });
 
 test("leaving the page does not lose the password of a member who has been added", async () => {
@@ -429,7 +430,7 @@ test("leaving the page does not lose the password of a member who has been added
   await userEvent.click(created.getByRole("button", { name: "Done" }));
   expect(asksBeforeUnload()).toBe(false);
   await goBack(router);
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
 });
 
 test("the page can be left while there is no password to lose", async () => {
@@ -437,7 +438,7 @@ test("the page can be left while there is no password to lose", async () => {
   await add("existing");
   expect(asksBeforeUnload()).toBe(false);
   await goBack(router);
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 

@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import type { CreatedFinding } from "../api/cases";
 import { analystSession, answer, caseRoutes, example, exampleRequest, readerSession } from "../test/examples";
-import { expectBusy, internalError, never, problem, renderApp, type Routes } from "../test/server";
+import { adminSession, expectBusy, internalError, never, problem, renderApp, type Routes } from "../test/server";
 import { emptyDraft, fromTarget, problemsOf, requestOf } from "./draft";
 
 const preview = "POST /api/v1/findings/preview";
@@ -55,7 +55,7 @@ describe("adding a finding", () => {
     await userEvent.selectOptions(screen.getByLabelText("Severity"), "low");
     await userEvent.click(screen.getByRole("button", { name: "Add the finding" }));
     expect(await screen.findByText("Finding recorded as entry #2120")).toBeTruthy();
-    expect(sent.find(({ route }) => route === create)).toMatchObject({ body: exampleRequest("finding-created"), csrf: "csrf-of-ada" });
+    expect(sent.find(({ route }) => route === create)).toMatchObject({ body: exampleRequest("finding-created"), csrf: adminSession.csrfToken });
     await waitFor(() => { expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Case"); });
   });
 
@@ -151,7 +151,7 @@ describe("importing a nuclei file", () => {
     expect(rows[0]).toBe("3The host name is under none of your domains");
     expect(rows).toHaveLength(5);
     const [request] = sent.filter(({ route }) => route === upload);
-    expect(request).toMatchObject({ csrf: "csrf-of-ada", body: '{"template-id":"git-config"}\n{"template-id":"dotenv"}\n' });
+    expect(request).toMatchObject({ csrf: adminSession.csrfToken, body: '{"template-id":"git-config"}\n{"template-id":"dotenv"}\n' });
   });
 
   test("the list of rejected lines is saved without anything of the lines", async () => {
@@ -198,7 +198,7 @@ describe("importing a nuclei file", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Nothing of the file was stored. The file has more than 20,000 lines. Split it and upload the parts.");
     routes[upload] = problem(409, "open_case_quota_exceeded", "Quota.");
     await userEvent.click(button());
-    await waitFor(() => { expect(screen.getByRole("alert").textContent).toContain("Close some first"); });
+    await waitFor(() => { expect(screen.getByRole("alert").textContent).toContain("Get some closed first"); });
     routes[upload] = () => Promise.reject(new TypeError("network"));
     await userEvent.click(button());
     await waitFor(() => { expect(screen.getByRole("alert").textContent).toContain("It is not known whether the file was stored."); });

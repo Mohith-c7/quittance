@@ -1,21 +1,31 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { listVantages, type VantageList } from "../api/assets";
 import { openForm } from "../app/requestedForm";
 import { useFirstDomains } from "../domains/data";
 import { ProofMark } from "../domains/ProofMark";
-import { usePermission } from "../session/session";
+import { useOrganizationKey, usePermission } from "../session/session";
 import { ButtonLink } from "../ui/Button";
 import { NewIcon } from "../ui/icons";
 import { EmptyState } from "../ui/States";
+import { quorumEffect } from "../vantages/words";
 
-/** What a new organisation does before it has a case: prove a domain, then bring in a finding. */
+/** What a new organisation does before it has a case: prove a domain, have enough vantage points, then bring in a finding. */
 export function FirstSteps({ canAdd }: { canAdd: boolean }) {
   const canReadDomains = usePermission("domain.read");
   const canManage = usePermission("domain.manage");
   const guided = canAdd && canManage && canReadDomains;
   const domains = useFirstDomains(guided);
   const items = domains.data?.items;
+  const canReadVantages = usePermission("vantage.read");
+  const vantages = useQuery({
+    queryKey: useOrganizationKey("vantages-first"),
+    queryFn: ({ signal }) => listVantages(undefined, signal),
+    enabled: guided && canReadVantages,
+  });
+  const quorum = vantages.data?.quorum;
   // Without the domains nothing is known about the first step, and a finding is refused or accepted by the server.
   if (!guided || domains.isError) {
     return (
@@ -56,12 +66,13 @@ export function FirstSteps({ canAdd }: { canAdd: boolean }) {
               </>
             )}
           </Step>
-          <Step n={2} title="Add or import a finding">
+          {quorum !== undefined && <VantageStep quorum={quorum} main={proven !== undefined} />}
+          <Step n={quorum === undefined ? 2 : 3} title="Add or import a finding">
             {waiting === undefined ? (
               <p className="text-ink-2">Findings are accepted only for host names under your domains, so the domain comes first.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <AddFindings main={proven !== undefined} />
+                <AddFindings main={proven !== undefined && (quorum === undefined || quorum.available >= quorum.m)} />
               </div>
             )}
           </Step>
@@ -73,6 +84,26 @@ export function FirstSteps({ canAdd }: { canAdd: boolean }) {
 
 const about =
   "Each exposure that a scanner or a person reports becomes a case here. Quittance then checks from outside whether it is real, and later whether it is gone.";
+
+/** Without enough of them not even the proof of a domain can be seen. */
+function VantageStep({ quorum, main }: { quorum: VantageList["quorum"]; main: boolean }) {
+  const canManage = usePermission("vantage.manage");
+  const { enough, what, effect } = quorumEffect(quorum);
+  return (
+    <Step n={2} title="Have enough vantage points">
+      <p className="text-ink-2">
+        {what} {!enough && effect} {!enough && !canManage && "Operators of this installation can add one."}
+      </p>
+      {!enough && canManage && (
+        <div className="mt-2.5">
+          <ButtonLink variant={main ? "primary" : "secondary"} to="/vantage-points" state={openForm}>
+            Add a vantage point
+          </ButtonLink>
+        </div>
+      )}
+    </Step>
+  );
+}
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (

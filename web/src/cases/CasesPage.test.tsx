@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Case, CaseCounts, CaseDetail } from "../api/cases";
 import { setMedia } from "../test/browser";
 import { analystSession, answer, approverSession, caseRoutes, example, exampleNow, readerSession } from "../test/examples";
-import { internalError, json, never, problem, renderApp, type Routes } from "../test/server";
+import { adminSession, internalError, json, never, problem, renderApp, uuid, type Routes } from "../test/server";
 
 
 beforeEach(() => {
@@ -54,7 +54,7 @@ describe("the list", () => {
     expect(sent.find(({ route }) => route === "GET /api/v1/cases")?.url.searchParams.toString()).toBe("view=open&sort=next&limit=100");
     expect(screen.getByText("7 cases.")).toBeTruthy();
     // Teams, approvals and metrics come later, and nothing here may look as if they existed.
-    expect(document.body.textContent).not.toMatch(/Owner|Unowned|Awaiting approval|Overview|Domains|Vantage points/);
+    expect(document.body.textContent).not.toMatch(/Owner|Unowned|Awaiting approval|Overview|Connectors|Teams/);
   });
 
   test("every row has one next step: an action, or what it waits for and when", async () => {
@@ -67,8 +67,8 @@ describe("the list", () => {
     expect(await next("shop.example.com")).toBe("Check at 09:01");
     expect(await next("vpn-old.example.com")).toBe("Daniel Okafor fixes it");
     expect(await next("build.example.com")).toBe("No recipe checks it");
-    // There is no page for domains yet, so the row does not pretend to lead to one.
-    expect(within(await row("api.example.org")).queryAllByRole("button")).toEqual([]);
+    const link = within(await row("api.example.org")).getByRole("link", { name: /^Prove example\.org/ });
+    expect(link.getAttribute("href")).toBe("/domains/019b4363-b673-7951-8f61-e5b1fa1c2c52");
   });
 
   test("a row shows severity, state, chain, last run and due date", async () => {
@@ -205,7 +205,9 @@ describe("conditions", () => {
     const empty = { "GET /api/v1/cases": answer("cases-empty"), "GET /api/v1/cases/counts": answer("cases-counts-empty") };
     open("/cases", empty);
     await screen.findByText("No cases yet");
-    expect(within(await table()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/cases/import", "/cases/new"]);
+    // A finding needs a domain, so without one the page begins there. first-steps.test.tsx has what follows.
+    await within(await table()).findByRole("list", { name: "First steps" });
+    expect(within(await table()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/domains"]);
   });
 
   test("a reader is told who can add findings", async () => {
@@ -340,7 +342,7 @@ describe("acts from the list", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Claim the fix" }));
     expect(await screen.findByText("Fix claimed as entry #2118")).toBeTruthy();
     expect(screen.getByText("Redis Service - Detect is now Verifying. The first run is planned at 07:42.")).toBeTruthy();
-    expect(sent.find(({ route }) => route === claimRoute)).toMatchObject({ body: { version: 1790 }, csrf: "csrf-of-ada" });
+    expect(sent.find(({ route }) => route === claimRoute)).toMatchObject({ body: { version: 1790 }, csrf: adminSession.csrfToken });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -452,14 +454,14 @@ describe("acts from the list", () => {
     const result = await screen.findByRole("dialog", { name: "1 case is now being verified" });
     expect(result.textContent).toContain("1 of 2 cases were recorded on the ledger.");
     expect(result.textContent).toContain("MongoDB port open to the internet reports.example.com");
-    expect(result.textContent).toContain("The case has changed since you read it.");
+    expect(result.textContent).toContain("The case has changed in the meantime. Open it to see its next step.");
     expect(sent.filter(({ route }) => route.startsWith("POST"))).toHaveLength(2);
     await userEvent.click(within(result).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
   });
 
   test("several cases: what is not known, what was refused and what was recorded are told apart, and all are read again", async () => {
-    const [second, third] = [caseOf("reports.example.com"), { ...confirmed, id: "third", hostname: "third.example.com" }];
+    const [second, third] = [caseOf("reports.example.com"), { ...confirmed, id: uuid(3), hostname: "third.example.com" }];
     const { sent } = open("/cases", {
       "GET /api/v1/cases": json({ items: [...cases, third] }),
       [claimRoute]: answer("fix-claimed"),
@@ -497,7 +499,7 @@ describe("acts from the list", () => {
     await userEvent.click(cancel);
     expect(screen.getByRole("dialog")).toBe(dialog);
     refuse();
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("The fix was not claimed. The proof of the domain does not hold.");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("The fix was not claimed. The proof of the domain does not hold. Prove the domain first.");
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -538,11 +540,15 @@ describe("the palette", () => {
     await userEvent.keyboard("{Control>}k{/Control}");
     const field = screen.getByRole("combobox", { name: "Type a page, a case or an action" });
     const options = () => within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent);
-    expect(options().slice(0, 10)).toEqual([
+    expect(options().slice(0, 14)).toEqual([
       "Claim fix: Redis Service - DetectAction",
       "Start work: Redis Service - DetectAction",
       "CasesPage",
+      "DomainsPage",
+      "LedgerPage",
       "Evidence packsPage",
+      "Keys and checkpointsPage",
+      "Vantage pointsPage",
       "PolicyPage",
       "Your accountPage",
       "Cases: Your movePage",

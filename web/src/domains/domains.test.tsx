@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { DomainCheck, DomainDetail, NameServerAnswer } from "../api/assets";
-import { answer, everythingSession, evidenceRoutes, example, exampleNow, readsEverythingSession } from "../test/examples";
-import { internalError, json, noContent, problem, renderApp, type Routes } from "../test/server";
+import { answer, everythingSession, evidenceRoutes, example, exampleNow, readerSession } from "../test/examples";
+import { adminSession, internalError, json, noContent, problem, renderApp, uuid, type Routes } from "../test/server";
 import { adviceFor, answerText, proofReason, serverAnswers } from "./words";
 
 beforeEach(() => {
@@ -73,7 +73,7 @@ describe("the list of domains", () => {
   });
 
   test("a viewer reads who can add one", async () => {
-    renderApp("/domains", { ...evidenceRoutes(readsEverythingSession), "GET /api/v1/domains": answer("domains-empty") });
+    renderApp("/domains", { ...evidenceRoutes(readerSession), "GET /api/v1/domains": answer("domains-empty") });
     expect(await screen.findByText(/Analysts, approvers and admins can add domains\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add a domain" })).toBeNull();
   });
@@ -99,7 +99,7 @@ describe("adding a domain", () => {
     await userEvent.type(within(form).getByLabelText("Domain"), "Example.org.");
     await userEvent.click(within(form).getByRole("button", { name: "Add the domain" }));
     await heading("Prove that you control example.org");
-    expect(sent.find(({ route }) => route === "POST /api/v1/domains")).toMatchObject({ body: { name: "Example.org." }, csrf: "csrf-of-ada" });
+    expect(sent.find(({ route }) => route === "POST /api/v1/domains")).toMatchObject({ body: { name: "Example.org." }, csrf: adminSession.csrfToken });
     expect(screen.getByText("example.org added as entry #2104")).toBeTruthy();
     expect(screen.getByRole("link", { name: "See entry #2104" }).getAttribute("href")).toBe("/evidence/ledger?entry=2104");
     expect(await heading("Not checked yet", 2)).toBeTruthy();
@@ -169,7 +169,7 @@ describe("the proof of a domain", () => {
     routes[`POST /api/v1${path}/checks`] = () =>
       new Response(JSON.stringify(example("domain-check-too-soon")), { status: 429, headers: { "Content-Type": "application/problem+json", "Retry-After": "40" } });
     await userEvent.click(await screen.findByRole("button", { name: "Check again" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("No check was started. The domain was checked only just now. Try again in 40 seconds.");
+    expect((await screen.findByRole("alert")).textContent).toBe("No check was started. This domain was checked a short time ago. Try again in 40 seconds.");
   });
 
   test("once it is proven, the record is folded away and stays reachable", async () => {
@@ -228,7 +228,7 @@ describe("the proof of a domain", () => {
   });
 
   test("a viewer sees all of it and can start, add and remove nothing", async () => {
-    open("domain-undecided", {}, readsEverythingSession);
+    open("domain-undecided", {}, readerSession);
     await heading("Prove that you control example.org");
     await screen.findByText("No host names yet");
     const names = within(screen.getByRole("main")).getAllByRole("button").map((button) => button.textContent.trim());
@@ -321,7 +321,7 @@ describe("what to do after a check", () => {
   });
 
   test("a check in which nobody looked says nothing about the DNS", async () => {
-    const missing = (state: "no_answer" | "revoked"): DomainCheck["results"][number] => ({ vantage: { id: state, name: "vp-a", class: "operator" }, state });
+    const missing = (state: "no_answer" | "revoked"): DomainCheck["results"][number] => ({ vantage: { id: uuid(state === "revoked" ? 1 : 2), name: "vp-a", class: "operator" }, state });
     const nobody = { ...check("inconclusive", "insufficient_results"), results: [missing("no_answer"), missing("revoked")] };
     const failed: DomainCheck = check("inconclusive", "insufficient_results", []);
     for (const result of failed.results) if (result.state === "observed") result.outcomeReason = "vantage_error";

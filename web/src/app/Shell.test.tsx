@@ -6,14 +6,14 @@ import type { Session } from "../api/client";
 import { setMedia } from "../test/browser";
 import { adminSession, chooseInAccountMenu, json, never, orgA, orgB, renderApp, viewerSession } from "../test/server";
 
-const paletteField = () => screen.getByRole("combobox", { name: "Type a page or an action" });
+const paletteField = () => screen.getByRole("combobox", { name: "Type a page, a case or an action" });
 const listed = () => within(screen.getByRole("listbox", { name: "Pages and actions" }));
 const options = () => listed().queryAllByRole("option").map((option) => option.textContent);
 const selected = () => listed().getByRole("option", { selected: true });
 
 async function openPalette() {
   await userEvent.keyboard("{Control>}k{/Control}");
-  return screen.findByRole("dialog", { name: "Go to a page or start an action" });
+  return screen.findByRole("dialog", { name: "Go to a page or a case, or start an action" });
 }
 
 test("the bar comes first, with a link that skips it, and the page has one heading and named landmarks", async () => {
@@ -35,12 +35,29 @@ test("the palette lists exactly the pages and actions of this person", async () 
   await openPalette();
   expect(document.activeElement).toBe(paletteField());
   expect(options()).toEqual([
-    "HomePage",
+    "CasesPage",
+    "DomainsPage",
+    "LedgerPage",
+    "Evidence packsPage",
+    "Keys and checkpointsPage",
+    "Vantage pointsPage",
     "PeoplePage",
     "API keysPage",
     "Audit logPage",
+    "PolicyPage",
     "OrganisationsPage",
     "Your accountPage",
+    "Cases: Your movePage",
+    "Cases: OverduePage",
+    "Cases: Closed, on watchPage",
+    "Cases: AllPage",
+    "Import findingsAction",
+    "Add a findingAction",
+    "Add a domainAction",
+    "Create an evidence packAction",
+    "Download a checkpointAction",
+    "Enrol a vantage pointAction",
+    "Change the policyAction",
     "Add a personAction",
     "Create an API keyAction",
     "Create an organisationAction",
@@ -57,8 +74,18 @@ test("the palette offers a viewer nothing that the viewer may not do", async () 
   await screen.findByRole("heading", { name: "Your account" });
   await userEvent.click(screen.getByRole("button", { name: /^Go to or do…/ }));
   expect(options()).toEqual([
-    "HomePage",
+    "CasesPage",
+    "DomainsPage",
+    "LedgerPage",
+    "Keys and checkpointsPage",
+    "Vantage pointsPage",
+    "PolicyPage",
     "Your accountPage",
+    "Cases: Your movePage",
+    "Cases: OverduePage",
+    "Cases: Closed, on watchPage",
+    "Cases: AllPage",
+    "Download a checkpointAction",
     "Use the light themeAction",
     "Use the dark themeAction",
     "Show the keyboard shortcutsAction",
@@ -76,12 +103,12 @@ test("the palette is used with the keyboard alone, and gives the focus back at E
   expect(paletteField().getAttribute("aria-activedescendant")).toBe(selected().id);
   await userEvent.clear(paletteField());
   await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
-  expect(selected().textContent).toBe("PeoplePage");
+  expect(selected().textContent).toBe("DomainsPage");
   await userEvent.keyboard("{ArrowUp}{ArrowUp}");
   expect(selected().textContent).toBe("Sign outAction");
   await userEvent.keyboard("nowhere");
   expect(options()).toEqual([]);
-  expect(within(screen.getByRole("dialog")).getByRole("status").textContent).toBe("Nothing matches. Try the name of a page.");
+  expect(within(screen.getByRole("dialog")).getByRole("status").textContent).toBe("Nothing matches. Try a host name or a page.");
   await userEvent.keyboard("{Enter}{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(add);
@@ -120,7 +147,7 @@ test("Ctrl K does not cover another dialog, which can hold what somebody has typ
   await userEvent.click(await screen.findByRole("button", { name: "Add a person" }));
   await userEvent.keyboard("{Control>}k{/Control}");
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(screen.queryByRole("combobox", { name: "Type a page or an action" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: /^Type a page/ })).toBeNull();
 });
 
 test("? lists the keys that work here, and only those", async () => {

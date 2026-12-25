@@ -47,7 +47,9 @@ export const fetchWithin = (timeoutMs: number) => (request: Request) =>
 
 export const client = createClient<paths>({
   baseUrl: window.location.origin,
-  fetch: fetchWithin(10_000),
+  // A change can wait 20 seconds for its turn and 30 for a lock (internal/ledger/queue.go). Whoever gives up before the
+  // server does cannot know what became of it.
+  fetch: (request) => fetchWithin(request.method === "GET" ? 10_000 : 60_000)(request),
 });
 
 /** An answer from the server that is not what the operation promises on success. */

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { CaseDetail, Run, RunDetail, TimelineEntry } from "../api/cases";
 import { analystSession, answer, approverSession, caseRoutes, example, exampleNow, readerSession } from "../test/examples";
-import { internalError, json, never, problem, renderApp, type Routes } from "../test/server";
+import { internalError, json, never, problem, renderApp, uuid, type Routes } from "../test/server";
 import { witnessesOf } from "./CasePage";
 
 beforeEach(() => {
@@ -52,8 +52,8 @@ describe("a case that is being verified", () => {
     // The server says which links hold: the verification does not yet, so no bar leads to it.
     const joined = [...document.querySelectorAll(".chain .link-drawing")].map((drawing) => drawing.hasAttribute("data-joined"));
     expect(joined).toEqual([true, true, true, false, false, false]);
-    // The entry of the ownership belongs to the domain, so it is no link into this record.
-    expect(screen.queryByRole("link", { name: "#2109" })).toBeNull();
+    // The entry of the ownership belongs to the domain, so it leads into the ledger and not into this record.
+    expect(screen.getByRole("link", { name: "#2109" }).getAttribute("href")).toBe("/evidence/ledger?entry=2109");
   });
 
   test("shows who saw what in each run, who disagreed, and the clean runs", async () => {
@@ -164,7 +164,8 @@ describe("a case that is being verified", () => {
 
   test("a number in the chain leads to its entry", async () => {
     open("case-verifying");
-    await userEvent.click(await screen.findByRole("link", { name: "#1846" }));
+    const links = within(await screen.findByRole("list", { name: "From claim to verified closure" }));
+    await userEvent.click(links.getByRole("link", { name: "#1846" }));
     await waitFor(() => { expect(document.activeElement?.id).toBe("entry-1846"); });
   });
 
@@ -260,7 +261,7 @@ describe("other cases", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check again" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("No check was started. This host name was checked less than a minute ago.");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("No check was started. This host name was checked a short time ago.");
   });
 
   test("a used-up quota is told as that, and not as too many attempts", async () => {
@@ -268,7 +269,7 @@ describe("other cases", () => {
     open("case-undecided", {
       routes: {
         [`POST /api/v1/cases/${id}/reproductions`]: () =>
-          new Response(JSON.stringify({ type: "about:blank", title: "Too Many Requests", status: 429, code: "run_quota_exceeded", detail: "The quota of runs is used up." }), {
+          new Response(JSON.stringify({ type: "about:blank", title: "Too Many Requests", status: 429, code: "run_quota_exceeded", detail: "The organisation has started as many runs as its policy allows." }), {
             status: 429,
             headers: { "Content-Type": "application/problem+json", "Retry-After": "7200" },
           }),
@@ -277,7 +278,7 @@ describe("other cases", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check again" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("No check was started. The quota of runs is used up. Try again in 120 minutes.");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("No check was started. The quota of runs is used up. Try again in 2 hours.");
   });
 
   test("an act that has to wait keeps its button and says why", async () => {
@@ -443,7 +444,7 @@ describe("what does not fit in one answer", () => {
     const newest = detail.runGroups.flatMap((group) => group.runs);
     const older: Run[] = Array.from({ length: 24 }, (_, i) => ({
       ...(newest[0] as Run),
-      id: `older-${String(i)}`,
+      id: uuid(i),
       createdAt: new Date(Date.UTC(2026, 10, 24 + i, 14, 10)).toISOString(),
     }));
     const all = [...older, ...newest].reverse();

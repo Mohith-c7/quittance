@@ -33,7 +33,7 @@ test("shows that the keys are loading", async () => {
 });
 
 test("lists keys; a revoked one cannot be revoked again", async () => {
-  start({ "GET /api/v1/api-keys": json({ items: [key, { ...key, id: "2", name: "Old", revokedAt: key.createdAt }] }) });
+  start({ "GET /api/v1/api-keys": json({ items: [key, { ...key, id: "f0000000-0000-7000-8000-000000000006", name: "Old", revokedAt: key.createdAt }] }) });
   const active = within(await screen.findByRole("row", { name: /CI import/ }));
   // What the server stores in clear, so that a key that has leaked can be found and revoked.
   expect(screen.getByRole("columnheader", { name: "Begins with" })).toBeTruthy();
@@ -67,7 +67,7 @@ test("creates a key and shows the secret exactly once", async () => {
   expect(JSON.stringify(client.getMutationCache().getAll().map((m) => m.state))).not.toContain(secret);
   expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state))).not.toContain(secret);
   expect(sent.find((r) => r.route === "POST /api/v1/api-keys")).toMatchObject({
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
     body: { name: "CI import", role: "analyst" },
   });
   await userEvent.keyboard("{Escape}");
@@ -148,7 +148,7 @@ test("revokes a key only after confirmation, and shows a failure to do so", asyn
   await userEvent.click(dialog.getByRole("button", { name: "Revoke the key" }));
   await screen.findByText("The key CI import has been revoked");
   await screen.findByText("Revoked");
-  expect(sent.findLast((r) => r.route === route)?.csrf).toBe("csrf-of-ada");
+  expect(sent.findLast((r) => r.route === route)?.csrf).toBe(adminSession.csrfToken);
   // Its button is gone, so the focus goes to the page and is not lost.
   await waitFor(() => {
     expect(screen.queryByRole("button", { name: "Revoke CI import" })).toBeNull();

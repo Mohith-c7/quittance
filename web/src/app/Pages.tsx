@@ -186,6 +186,8 @@ const holders: Partial<Record<Permission, string>> = {
   "case.read": "for every member of an organisation",
   "domain.read": "for every member of an organisation",
   "vantage.read": "for every member of an organisation",
+  "ledger.read": "for every member of an organisation",
+  "policy.read": "for every member of an organisation",
   "finding.create": "for analysts, approvers and admins",
   "pack.export": "for approvers and admins",
 };

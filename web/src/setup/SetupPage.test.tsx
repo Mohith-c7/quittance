@@ -47,7 +47,7 @@ test("a new installation leads to the setup, which then leads into the applicati
   expect(screen.getByLabelText<HTMLInputElement>("Organisation short name").value).toBe("acme-sohne");
   await submit();
 
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
   expect(sent.find((r) => r.route === "POST /api/v1/setup")?.body).toEqual({
     setupToken: "the-token",
     organizationName: "Ácme & Söhne",

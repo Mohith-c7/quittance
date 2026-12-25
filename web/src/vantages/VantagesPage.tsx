@@ -256,6 +256,16 @@ function RevokeButton({ name, onPress }: { name: string; onPress: () => void }) 
 
 // ---------- enrolment ----------
 
+/** What `quittance vantage` reads (internal/config). A shell passes all of it on to the program, and nothing stays set. */
+export const enrolCommand = ({ name, token }: Pick<VantageEnrolmentToken, "name" | "token">, server = window.location.origin) =>
+  [
+    `QUITTANCE_VANTAGE_SERVER_URL=${server}`,
+    `QUITTANCE_VANTAGE_ENROLMENT_TOKEN=${token}`,
+    `QUITTANCE_VANTAGE_STATE_FILE=./${name}.json`,
+    "QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8",
+    "quittance vantage",
+  ].join(" \\\n");
+
 const nameRule = "Use lower case letters, digits and hyphens, at most 63, with a letter or digit at both ends.";
 
 function EnrolDialog({ onClose }: { onClose: () => void }) {
@@ -282,11 +292,12 @@ function EnrolDialog({ onClose }: { onClose: () => void }) {
         </p>
         <section className="border-t border-line pt-3">
           <h3 className="mb-1.5">On the other machine</h3>
-          <p className="mb-2">
-            Run <code>quittance vantage</code> there and give it the token and the address of this server. It makes its own key and proves that it
-            holds it.
-          </p>
-          <SecretValue label="Server address" value={window.location.origin} />
+          <p className="mb-2">Run this in a shell there, with the program that this server runs. It keeps running, and makes its own key.</p>
+          <SecretValue label="Command" value={enrolCommand(created)} lines />
+          <ul className="mt-2 list-disc pl-4.5 text-small text-ink-2 *:py-0.5">
+            <li>The key stays in the file beside it. Whoever has the file is this vantage point, so keep it secret. Later starts need the file and not the token.</li>
+            <li>The two name servers belong to Cloudflare and Google, who see which host names are checked. You can write others that answer everybody.</li>
+          </ul>
         </section>
       </OneTimeSecret>
     );

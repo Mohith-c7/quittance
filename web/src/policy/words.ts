@@ -6,6 +6,9 @@ import { formatCount, formatHours } from "../ui/clock";
 
 const day = 86_400;
 
+/** The value is signed with the policy already. What it is about comes in phase 6. */
+export const noProposals = "This version has no proposals yet, so nothing depends on this rule today.";
+
 /** "7 days", "48 h", "1 h 30 m", "5 minutes", "45 seconds". Exact, because a policy is. */
 export function formatSeconds(seconds: number, inDays = true): string {
   if (inDays && seconds >= day && seconds % day === 0) return seconds === day ? "1 day" : `${formatCount(seconds / day)} days`;
@@ -53,6 +56,7 @@ export function rulesOf(policy: Policy): Rule[] {
         policy.fourEyes
           ? "An approval must come from another person than the proposal."
           : "An approval may come from the person who made the proposal.",
+        noProposals,
       ],
     },
     {

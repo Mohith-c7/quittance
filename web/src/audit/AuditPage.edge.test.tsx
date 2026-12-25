@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
 import type { AuditEvent } from "../api/client";
-import { json, member, renderApp, type Answer, type Routes } from "../test/server";
+import { json, member, notFromQuittance, renderApp, uuid, type Answer, type Routes } from "../test/server";
 import { isDay, startOfDay } from "./dates";
 
 const event = (id: string, action: AuditEvent["action"] = "session.signed_in"): AuditEvent => ({
@@ -19,13 +19,13 @@ const event = (id: string, action: AuditEvent["action"] = "session.signed_in"): 
 const twoPages: Answer = (request) =>
   Response.json(
     new URL(request.url).searchParams.has("cursor")
-      ? { items: [event("old", "session.signed_out")] }
-      : { items: [event("new")], nextCursor: "c2" },
+      ? { items: [event(uuid(2), "session.signed_out")] }
+      : { items: [event(uuid(1))], nextCursor: "c2" },
   );
 
 const start = (search: string, routes: Routes = {}) =>
   renderApp(`/audit-log${search}`, {
-    "GET /api/v1/audit-events": json({ items: [event("new")] }),
+    "GET /api/v1/audit-events": json({ items: [event(uuid(1))] }),
     "GET /api/v1/members": json({ items: [member] }),
     ...routes,
   });
@@ -35,7 +35,7 @@ const asked = (sent: { route: string; url: URL }[]) => sent.filter((r) => r.rout
 // DESIGN.md, 4.2: "Reload, Back, Forward and a shared link restore the same screen." Newer events push an older one off
 // the first page, so a link that was right when it was copied leads to a list without its event soon after.
 test("a link to an event that is not on the first page shows the event, or says that it does not", async () => {
-  start("?event=old", { "GET /api/v1/audit-events": twoPages });
+  start(`?event=${uuid(2)}`, { "GET /api/v1/audit-events": twoPages });
   await screen.findByRole("row", { name: /Signed in/ });
   await waitFor(() => {
     const panel = screen.queryByRole("complementary", { name: "Selected event" });
@@ -44,21 +44,21 @@ test("a link to an event that is not on the first page shows the event, or says 
   });
 });
 
-/** A log without an end. Every page has one event, named after its number. */
+/** A log without an end. Every page has one event, with its number as its id. */
 const endless: Answer = (request) => {
   const n = Number(new URL(request.url).searchParams.get("cursor") ?? 1);
-  return Response.json({ items: [event(String(n))], nextCursor: String(n + 1) });
+  return Response.json({ items: [event(uuid(n))], nextCursor: String(n + 1) });
 };
 
 test("looks for the event of a link on further pages, and leaves the address as it is", async () => {
-  const { sent } = start("?event=4", { "GET /api/v1/audit-events": endless });
+  const { sent } = start(`?event=${uuid(4)}`, { "GET /api/v1/audit-events": endless });
   await screen.findByRole("complementary", { name: "Selected event" });
   expect(asked(sent)).toHaveLength(4);
-  expect(screen.getByTestId("address").textContent).toBe("?event=4");
+  expect(screen.getByTestId("address").textContent).toBe(`?event=${uuid(4)}`);
 });
 
 test("says that the event of a link is not there, and offers both ways on", async () => {
-  const { sent } = start("?event=11", { "GET /api/v1/audit-events": endless });
+  const { sent } = start(`?event=${uuid(11)}`, { "GET /api/v1/audit-events": endless });
   await screen.findByText("The event in this address is not among the events shown.");
   expect(asked(sent)).toHaveLength(10);
   await userEvent.click(screen.getByRole("button", { name: "Look further back" }));
@@ -93,12 +93,14 @@ test.each(["0", "-1", "1.5", "nonsense", "NaN", ""])("asks for one page when the
   expect(asked(sent)).toHaveLength(1);
 });
 
+const gateway = notFromQuittance(() => new Response("gateway", { status: 502 }));
+
 test("stops at the page that fails, and does not ask again by itself", async () => {
   const { sent } = start("?pages=5", {
     "GET /api/v1/audit-events": (request) =>
       new URL(request.url).searchParams.has("cursor")
-        ? new Response("gateway", { status: 502 })
-        : Response.json({ items: [event("new")], nextCursor: "c2" }),
+        ? gateway(request)
+        : Response.json({ items: [event(uuid(1))], nextCursor: "c2" }),
   });
   expect((await screen.findByRole("alert")).textContent).toContain("More events could not be loaded.");
   const before = asked(sent).length;
@@ -134,8 +136,8 @@ test("keys pressed while typing a day do not move through the list", async () =>
 });
 
 test("an event with nothing but the needed members is shown whole", async () => {
-  const bare: AuditEvent = { id: "bare", occurredAt: "2026-12-24T10:00:00Z", action: "setup.refused", details: { reason: "a reason that is new" } };
-  start("?event=bare", { "GET /api/v1/audit-events": json({ items: [bare] }) });
+  const bare: AuditEvent = { id: uuid(1), occurredAt: "2026-12-24T10:00:00Z", action: "setup.refused", details: { reason: "a reason that is new" } };
+  start(`?event=${uuid(1)}`, { "GET /api/v1/audit-events": json({ items: [bare] }) });
   const panel = within(await screen.findByRole("complementary", { name: "Selected event" }));
   expect(panel.getByText("a reason that is new")).toBeTruthy();
   expect(panel.queryByText("undefined")).toBeNull();

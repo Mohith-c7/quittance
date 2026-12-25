@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
 import { expect, vi } from "vitest";
 
-import type { Member, Meta, Permission, Readiness, Session } from "../api/client";
+import noCases from "../../../docs/api/examples/cases-counts-empty.json";
+import vantages from "../../../docs/api/examples/vantages-list.json";
+import type { Member, Meta, Readiness, Session } from "../api/client";
 import { createQueryClient } from "../app/queryClient";
 import { routes as appRoutes } from "../app/routes";
 // The application loads these when it needs them. Here they are ready before a test begins, or the first one of a file
@@ -12,6 +14,10 @@ import { routes as appRoutes } from "../app/routes";
 import "../account/ForcedPasswordPage";
 import "../app/Pages";
 import "../setup/SetupPage";
+import { brokenAnswers } from "./broken";
+import { breaksContract } from "./contract";
+import { ledgerKeys, listEntries } from "./ledger-answers";
+import { permissionsOf } from "./permissions";
 
 export type Answer = (request: Request) => Response | Promise<Response>;
 
@@ -22,6 +28,17 @@ export const json =
   (body: unknown, status = 200, contentType = "application/json"): Answer =>
   () =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": contentType } });
+
+const foreign = new WeakSet<Response>();
+
+/** An answer that no Quittance server gives: that of a proxy, or of a server with a fault. Every other one has to keep the contract. */
+export const notFromQuittance =
+  (answer: Answer): Answer =>
+  async (request) => {
+    const response = await answer(request);
+    foreign.add(response);
+    return response;
+  };
 
 export const noContent: Answer = () => new Response(null, { status: 204 });
 
@@ -41,19 +58,11 @@ export const unauthenticated = problem(401, "unauthenticated", "Valid credential
 export const internalError = problem(500, "internal_error", "An unexpected error occurred.");
 export const never: Answer = () => new Promise<Response>(() => undefined);
 
+/** An id in the form that the server gives. */
+export const uuid = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+
 export const orgA = { id: "a0000000-0000-7000-8000-000000000001", slug: "acme", name: "Acme", role: "admin" } as const;
 export const orgB = { id: "b0000000-0000-7000-8000-000000000002", slug: "beta", name: "Beta", role: "viewer" } as const;
-
-const adminPermissions: Permission[] = [
-  "member.read",
-  "member.manage",
-  "member.add_existing",
-  "api_key.read",
-  "api_key.manage",
-  "audit.read",
-  "organization.list",
-  "organization.create",
-];
 
 export const adminSession: Session = {
   user: {
@@ -65,8 +74,8 @@ export const adminSession: Session = {
   },
   activeOrganization: orgA,
   organizations: [orgA],
-  permissions: adminPermissions,
-  csrfToken: "csrf-of-ada",
+  permissions: permissionsOf("admin", true),
+  csrfToken: "csrf-of-ada-which-is-as-long-as-a-real-one-0",
   expiresAt: "2026-12-24T20:00:00Z",
 };
 
@@ -75,7 +84,7 @@ export const viewerSession: Session = {
   user: { ...adminSession.user, isOperator: false },
   activeOrganization: orgB,
   organizations: [orgB],
-  permissions: [],
+  permissions: permissionsOf("viewer"),
 };
 
 export const member: Member = {
@@ -112,6 +121,16 @@ export interface SentRequest {
   body: unknown;
 }
 
+/** The body as the page would read it: what is no JSON stays a text, which no operation answers with. */
+function parse(text: string): unknown {
+  if (text === "") return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
 /** Replaces the network. Everything above it, including the API client, is the real code. */
 export function serve(routes: Routes): SentRequest[] {
   const sent: SentRequest[] = [];
@@ -128,7 +147,13 @@ export function serve(routes: Routes): SentRequest[] {
     });
     const answer = routes[route];
     if (answer === undefined) throw new Error(`unexpected request: ${route}`);
-    return answer(request);
+    const response = await answer(request);
+    if (!foreign.has(response)) {
+      const given = await response.clone().text();
+      const broken = breaksContract(request.method, url.pathname, response.status, parse(given));
+      if (broken !== undefined) brokenAnswers.push(broken);
+    }
+    return response;
   });
   return sent;
 }
@@ -169,6 +194,13 @@ export function renderApp(path: string, routes: Routes = {}) {
     "GET /api/v1/meta": json(meta),
     "GET /readyz": json(ready),
     "GET /api/v1/members": json({ items: [] }),
+    // The start page of an organisation without cases, and the bottom line of every page.
+    "GET /api/v1/cases": json({ items: [] }),
+    "GET /api/v1/cases/counts": json(noCases.body),
+    "GET /api/v1/domains": json({ items: [] }),
+    "GET /api/v1/vantages": json(vantages.body),
+    "GET /api/v1/ledger/entries": (request) => json(listEntries(new URL(request.url).searchParams))(request),
+    "GET /api/v1/ledger/keys": json({ items: ledgerKeys }),
     ...routes,
   };
   const sent = serve(all);

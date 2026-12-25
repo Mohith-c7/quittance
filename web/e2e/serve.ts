@@ -1,13 +1,15 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import type { DomainDetail } from "../src/api/assets";
+import { breaksContract } from "../src/test/contract";
 import { checkpoint, ledgerEntry, ledgerKeys, listEntries, organizationPolicy } from "../src/test/ledger-answers";
+import { permissionsOf } from "../src/test/permissions";
 import { CaseAnswers, details, example, fewCases, now, packs, runAnswer } from "./case-answers";
 import * as sample from "./sample";
 
 /*
- * An invented server for the screens of phases 2 to 4, because no real one has their operations yet. It answers from
- * docs/api/examples and from src/test/ledger-answers.ts. The page and its policy still come from the real server.
+ * An invented server, for conditions and amounts that a real one would take hours to come to. It answers from docs/api/examples
+ * and from src/test/ledger-answers.ts. The page and its policy still come from the real server.
  */
 
 export interface Reply {
@@ -23,26 +25,16 @@ export const problem = (status: number, code: string, detail: string, errors?: {
   ok({ type: "about:blank", title: "Problem", status, code, detail, requestId: "01a288f0-77c1-7b1c-9a50-2d7a7c1f0e9b", errors }, status);
 export const failed = problem(500, "internal_error", "An unexpected error occurred.");
 
-const reading = ["policy.read", "ledger.read", "domain.read", "vantage.read", "case.read", "run.read"];
-const working = [...reading, "domain.manage", "case.work", "finding.create"];
-const { operator, viewer } = sample;
-
-export const reader = { ...viewer, permissions: reading };
-export const analyst = { ...viewer, user: { ...viewer.user, displayName: "Asha Rao" }, permissions: working };
-/** An admin who is also an operator, and so may do everything. */
-export const admin = {
-  ...operator,
-  permissions: [
-    ...operator.permissions,
-    ...working,
-    "domain.remove",
-    "vantage.manage",
-    "pack.export",
-    "ledger.issue_checkpoint",
-    "ledger.rotate_key",
-    "policy.manage",
-  ],
+export const reader = sample.viewer;
+export const analyst = {
+  ...sample.viewer,
+  user: { ...sample.viewer.user, displayName: "Asha Rao" },
+  activeOrganization: { ...sample.viewer.activeOrganization, role: "analyst" },
+  organizations: [{ ...sample.viewer.activeOrganization, role: "analyst" }],
+  permissions: permissionsOf("analyst"),
 };
+/** An admin who is also an operator, and so may do everything. */
+export const admin = sample.operator;
 
 const domains = new Map(
   ["domain-undecided", "domain-failed", "domain-proven"].map((name) => {
@@ -86,6 +78,15 @@ export function answerFrom(list: CaseAnswers, path: string, query: URLSearchPara
   return found === undefined ? problem(404, "not_found", `No answer for ${path}.`) : ok(found);
 }
 
+/** Answers a question of the page. An answer that no Quittance server could give fails the test. */
+export async function reply(route: Route, { status, body }: Reply, headers: Record<string, string> = {}): Promise<void> {
+  const text = JSON.stringify(body);
+  const request = route.request();
+  const broken = breaksContract(request.method(), new URL(request.url()).pathname, status, JSON.parse(text));
+  if (broken !== undefined) throw new Error(`The invented answer breaks docs/api/openapi.yaml. ${broken}`);
+  await route.fulfill({ status, contentType: status >= 400 ? "application/problem+json" : "application/json", headers, body: text });
+}
+
 /** Puts the invented server in place of the real one, for everything except the page itself. */
 export async function serve(page: Page, { cases = fewCases, replies = {} }: { cases?: typeof fewCases; replies?: Replies } = {}): Promise<Replies> {
   const list = new CaseAnswers(cases);
@@ -94,15 +95,10 @@ export async function serve(page: Page, { cases = fewCases, replies = {} }: { ca
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.replace("/api/v1", "");
-    const reply =
+    const answer =
       replies[`${request.method()} ${path}`] ??
       (request.method() === "GET" ? answerFrom(list, path, url.searchParams) : problem(404, "not_found", "No answer."));
-    if (reply === "never") return;
-    await route.fulfill({
-      status: reply.status,
-      contentType: reply.status >= 400 ? "application/problem+json" : "application/json",
-      body: JSON.stringify(reply.body),
-    });
+    if (answer !== "never") await reply(route, answer);
   });
   return replies;
 }

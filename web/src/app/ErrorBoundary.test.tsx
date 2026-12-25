@@ -3,8 +3,8 @@ import { expect, test, vi } from "vitest";
 
 import { renderApp } from "../test/server";
 
-vi.mock("../home/HomePage", () => ({
-  HomePage: () => {
+vi.mock("../cases/CasesPage", () => ({
+  CasesPage: () => {
     throw new Error("a fault in a page");
   },
 }));
