@@ -91,7 +91,7 @@ export function SignedRecord({ detail }: { detail: CaseDetail }) {
       title="Signed record"
       note="Missing numbers belong to other cases or to the organisation. The chain covers all of them."
       actions={
-        <div role="group" aria-label="Entries shown" className="inline-flex overflow-hidden rounded-control border border-line-strong">
+        <div role="group" aria-label="Entries shown" className="inline-flex overflow-hidden rounded-control border border-line-strong max-[16rem]:flex-wrap">
           {[true, false].map((value) => (
             <button
               key={String(value)}
