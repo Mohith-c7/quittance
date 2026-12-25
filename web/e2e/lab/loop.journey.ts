@@ -137,8 +137,9 @@ test("from an empty installation to a verified closure, a regression and a pack"
     await expect(heading("Cases")).toBeVisible();
   });
 
-  await test.step("the empty organisation offers the first step and nothing else", async () => {
-    await expect(page.getByRole("list", { name: "First steps" }).getByRole("link")).toHaveText(["Add a domain"]);
+  const firstSteps = page.getByRole("list", { name: "First steps" }).getByRole("link");
+  await test.step("the empty organisation offers what is missing: a domain, and vantage points for the default policy", async () => {
+    await expect(firstSteps).toHaveText(["Add a domain", "Add a vantage point"]);
     await expect(page.getByRole("contentinfo")).toContainText("Ledger head #");
     await look("first steps");
   });
@@ -172,6 +173,7 @@ test("from an empty installation to a verified closure, a regression and a pack"
 
   await test.step("add the domain with the keyboard", async () => {
     await page.goto("/cases");
+    await expect(firstSteps).toHaveText(["Add a domain"]); // One vantage point is enough now.
     await tabTo(page, page.getByRole("link", { name: "Add a domain" }));
     await page.keyboard.press("Enter");
     await expect(page.getByLabel("Domain", { exact: true })).toBeFocused();

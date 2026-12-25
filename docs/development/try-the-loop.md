@@ -51,7 +51,8 @@ Leave the window open. You need its last three lines later. *The first start tak
 2. Copy the setup token from the window. Choose a name for the organisation, such as `Lab`, and enter your name, an email address and a password. No
    email is sent. Press **Set up and sign in**.
 
-You see **Cases**, which is empty, and the first step: **Add a domain**. *1 minute.*
+You see **Cases**, which is empty, and the first steps. **Add a domain** comes after step 3. You need no second vantage point: step 3 makes the
+one of the lab enough. *1 minute.*
 
 ## 3. Allow one vantage point to decide
 
