@@ -213,7 +213,10 @@ export function ClosingQuestion({ children, keep, onKeep, lose, onLose, takesFoc
         >
           {keep}
         </Button>
-        <Button onClick={onLose}>{lose}</Button>
+        {/* The longest label, which has to fit on a phone in every font. */}
+        <Button className="max-md:text-balance max-md:whitespace-normal" onClick={onLose}>
+          {lose}
+        </Button>
       </div>
     </div>
   );

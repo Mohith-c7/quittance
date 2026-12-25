@@ -7,7 +7,7 @@
     "title": "Too Many Requests",
     "status": 429,
     "code": "check_spacing",
-    "detail": "This domain was checked less than a minute ago.",
+    "detail": "This domain was checked a short time ago.",
     "requestId": "req-dd637645154b"
   }
 }

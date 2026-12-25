@@ -1,15 +1,16 @@
-export type Severity = "critical" | "high" | "medium" | "low";
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
 
-const levels: Record<Severity, { label: string; bars: number }> = {
+export const severities: Record<Severity, { label: string; bars: number }> = {
   critical: { label: "Critical", bars: 4 },
   high: { label: "High", bars: 3 },
   medium: { label: "Medium", bars: 2 },
   low: { label: "Low", bars: 1 },
+  info: { label: "Info", bars: 0 },
 };
 
 /** Bars and a word. Severity is a claim and not an observation, so it has no hue. */
 export function SeverityMark({ severity }: { severity: Severity }) {
-  const { label, bars } = levels[severity];
+  const { label, bars } = severities[severity];
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap ${severity === "critical" ? "font-bold text-ink" : "text-ink-2"}`}

@@ -2,7 +2,7 @@ import { useId, type ComponentProps, type MouseEvent, type ReactNode } from "rea
 import { Link } from "react-router";
 
 const base =
-  "hover-motion inline-flex min-h-control items-center justify-center gap-1.5 rounded-control border py-1 font-medium whitespace-nowrap";
+  "hover-motion inline-flex min-h-control items-center justify-center gap-1.5 rounded-control border py-1 font-medium whitespace-nowrap max-[16rem]:whitespace-normal";
 
 const variants = {
   /** The one main act of a region. */

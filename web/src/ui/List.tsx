@@ -1,11 +1,12 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   type InfiniteData,
   type QueryKey,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import { useEffect, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useMemo, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router";
 
 import type { Cursor, Page } from "../api/client";
 import { describeError } from "../api/errors";
@@ -35,17 +36,29 @@ export interface ListQuery<T> {
   showMore: () => void;
 }
 
+interface ListOptions<T> {
+  /** The rows of the last question stay until those of the next one are there. */
+  keepPrevious?: boolean;
+  /**
+   * Tells the entry that the address names. Newer ones push it off the first page, so further pages are loaded until it
+   * is there.
+   */
+  sought?: ((row: T) => boolean) | undefined;
+  /** How long to wait before the rows are read again, in milliseconds. Without it they are read when somebody comes back to the window. */
+  readAgainAfter?: (rows: readonly T[]) => number;
+}
+
 /**
  * Loads a list of the server page by page. How many pages are shown is in the address, so that a reload, Back and a
- * shared link show as many. `sought` tells the entry that the address names: newer ones push it off the first page, so
- * further pages are loaded until it is there.
+ * shared link show as many.
  */
 export function useList<T>(
   queryKey: QueryKey,
   load: (cursor: Cursor, signal: AbortSignal) => Promise<Page<T>>,
-  sought?: (row: T) => boolean,
+  { keepPrevious = false, sought, readAgainAfter }: ListOptions<T> = {},
 ): ListQuery<T> {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation() as { state: unknown };
   const asked = Number(params.get(pagesParam) ?? 1);
   const wanted = Number.isInteger(asked) ? Math.min(asked, mostPages) : 1;
   const query = useInfiniteQuery({
@@ -53,11 +66,18 @@ export function useList<T>(
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     initialPageParam: undefined as Cursor,
     getNextPageParam: (page) => page.nextCursor,
+    ...(keepPrevious && { placeholderData: keepPreviousData }),
+    ...(readAgainAfter !== undefined && {
+      // Not after a failure of the first question: that one is told, and the person asks again.
+      refetchInterval: ({ state: { data } }: { state: { data: InfiniteData<Page<T>> | undefined } }) =>
+        data !== undefined && readAgainAfter(data.pages.flatMap((page) => page.items)),
+    }),
   });
-  const { data, hasNextPage, isFetching, isError, fetchNextPage } = query;
+  const { data, hasNextPage, isFetching, isError, fetchNextPage, isPlaceholderData } = query;
   const loaded = data?.pages.length ?? 0;
-  const rows = data?.pages.flatMap((page) => page.items) ?? [];
-  const goesOn = loaded > 0 && hasNextPage && !isError;
+  // The same array while nothing was loaded, so that a table that remembers its rows does not draw them again.
+  const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
+  const goesOn = !isPlaceholderData && loaded > 0 && hasNextPage && !isError;
   const seeking = goesOn && loaded < mostPages && sought !== undefined && !rows.some(sought);
   const missing = !isFetching && (seeking || (goesOn && loaded < wanted));
   useEffect(() => {
@@ -76,7 +96,7 @@ export function useList<T>(
           before.set(pagesParam, String(loaded + 1));
           return before;
         },
-        { replace: true },
+        { replace: true, state },
       );
     },
   };
@@ -156,7 +176,6 @@ export function List<T>({ nouns, list, empty, refused, ...rest }: ListProps<T>) 
             </>
           )}
         </p>
-        {rows.length > 0 && <p>All times are UTC.</p>}
       </div>
     </div>
   );

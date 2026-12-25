@@ -1,33 +1,47 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "./Button";
-import { formatClock, formatDay, useNow } from "./clock";
+import { formatClock, formatCount, formatDay, useNow } from "./clock";
 import { Duration } from "./Due";
 import { PlannedIcon } from "./icons";
-import { outcomes, reasonText, type Outcome } from "./Outcome";
+import { missingText, outcomes, reasonText, VerdictMarks, type Outcome } from "./Outcome";
 
 export interface WitnessRun {
   id: string;
   time: string;
   /** Runs of the same attempt stand together under its name, such as "First fix". */
   attempt: string;
-  /** Absent for a run that is planned. */
+  /** Absent for a run that is planned or under way. */
   verdict?: Outcome;
+  running?: boolean;
+  /** The policy of the run had one vantage point. */
+  single?: boolean;
+  /** Its observations were made with relaxed network rules. */
+  relaxed?: boolean;
   /** The count of clean runs after this run, such as "Still 2 of 3". */
   cleanRuns?: string;
 }
 
+export type WitnessResult = { outcome: Outcome; reason: string } | { missing: keyof typeof missingText };
+
 export interface Witness {
+  /** Not the name, which a new vantage point can have after another one was revoked. */
+  id: string;
   name: string;
   /** Who runs the vantage point, such as "built in". */
   operatorClass: string;
   /** What it saw, by the id of the run. */
-  results: Readonly<Record<string, { outcome: Outcome; reason: string }>>;
+  results: Readonly<Record<string, WitnessResult>>;
 }
 
 interface WitnessTableProps {
   /** Oldest first. */
   runs: readonly WitnessRun[];
+  /** Runs before those, which the server still has. */
+  notLoaded?: number;
+  /** Loads them. Called when a person goes back to them. */
+  onLoad?: () => void;
+  loading?: boolean;
   witnesses: readonly Witness[];
   chosen: string | undefined;
   onChoose: (runId: string) => void;
@@ -36,26 +50,48 @@ interface WitnessTableProps {
 const shownRuns = 7;
 
 /** A vantage point that decided the opposite of the verdict. One that could not tell contradicts nothing. */
-function disagrees(outcome: Outcome, verdict: Outcome | undefined): boolean {
+export function disagrees(outcome: Outcome, verdict: Outcome | undefined): boolean {
   return (
     (verdict === "exposed" && outcome === "not_exposed") || (verdict === "not_exposed" && outcome === "exposed")
   );
 }
 
 /** What each vantage point saw in the last runs, with the verdict of each run. */
-export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTableProps) {
+export function WitnessTable(props: WitnessTableProps) {
+  const { runs, notLoaded = 0, onLoad, loading = false, witnesses, chosen, onChoose } = props;
   const now = useNow();
-  // Where the table ended before each step back; the newest runs come first.
-  const [ends, setEnds] = useState<readonly number[]>([]);
-  const end = Math.min(ends.at(-1) ?? runs.length, runs.length);
+  // How many of the newest runs are left out, before each step back. A run that is added meanwhile changes nothing.
+  const [skips, setSkips] = useState<readonly number[]>([]);
+  // A run from the address can be older than those that are shown first.
+  const at = runs.findIndex(({ id }) => id === chosen);
+  const [found, setFound] = useState(false);
+  if (!found && at >= 0) {
+    setFound(true);
+    if (at < runs.length - shownRuns) setSkips([runs.length - Math.min(runs.length, at + shownRuns)]);
+  }
+  const end = Math.max(Math.min(shownRuns, runs.length), runs.length - (skips.at(-1) ?? 0));
   const start = Math.max(0, end - shownRuns);
   const shown = runs.slice(start, end);
 
-  const earlier = () => {
+  const goBack = () => {
     // By attempt: the step ends with the attempt of the newest hidden run, unless that shows nothing new.
     const attempt = runs[start - 1]?.attempt;
     const endOfAttempt = runs.findLastIndex((run) => run.attempt === attempt) + 1;
-    setEnds([...ends, endOfAttempt < end ? endOfAttempt : start]);
+    setSkips([...skips, runs.length - (endOfAttempt < end ? endOfAttempt : start)]);
+  };
+  // The runs before those that are here have to come from the server first.
+  const [waiting, setWaiting] = useState(false);
+  if (waiting && notLoaded === 0) {
+    setWaiting(false);
+    goBack();
+  }
+  const earlier = () => {
+    if (notLoaded === 0) {
+      goBack();
+      return;
+    }
+    setWaiting(true);
+    onLoad?.();
   };
 
   const attempts: { name: string; count: number }[] = [];
@@ -89,7 +125,7 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
             <th role="columnheader" scope="col">
               <span className="sr-only">Vantage point</span>
             </th>
-            {shown.map(({ id, time, verdict }) => {
+            {shown.map(({ id, time, verdict, running }) => {
               const date = new Date(time);
               const today = date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
               return (
@@ -104,7 +140,7 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
                     }}
                   >
                     {today ? "Today" : formatDay(date, now)} <span>{formatClock(date)}</span>
-                    {verdict === undefined && <span className="sr-only">planned</span>}
+                    {verdict === undefined && <span className="sr-only">{running === true ? "under way" : "planned"}</span>}
                   </button>
                 </th>
               );
@@ -112,14 +148,15 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {witnesses.map(({ name, operatorClass, results }) => (
-            <tr key={name} role="row">
+          {witnesses.map(({ id: witness, name, operatorClass, results }) => (
+            <tr key={witness} role="row">
               <th role="rowheader" scope="row">
                 {name} <span>{operatorClass}</span>
               </th>
-              {shown.map(({ id, verdict }) => {
+              {shown.map(({ id, verdict, running }) => {
                 const result = results[id];
-                const differs = result !== undefined && disagrees(result.outcome, verdict);
+                const seen = result !== undefined && "outcome" in result ? result : undefined;
+                const differs = seen !== undefined && disagrees(seen.outcome, verdict);
                 return (
                   <td
                     key={id}
@@ -127,10 +164,10 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
                     data-chosen={id === chosen ? "" : undefined}
                     data-disagrees={differs ? "" : undefined}
                   >
-                    {result !== undefined ? (
-                      <Cell outcome={result.outcome}>
-                        <span className="sr-only">{outcomes[result.outcome].label}: </span>
-                        {reasonText(result.reason)}
+                    {seen !== undefined ? (
+                      <Cell outcome={seen.outcome}>
+                        <span className="sr-only">{outcomes[seen.outcome].label}: </span>
+                        <Hyphenated>{reasonText(seen.reason)}</Hyphenated>
                         {differs && (
                           <>
                             <br />
@@ -138,8 +175,12 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
                           </>
                         )}
                       </Cell>
+                    ) : result !== undefined && "missing" in result && result.missing !== "waiting" ? (
+                      <Nothing>{missingText[result.missing]}</Nothing>
+                    ) : verdict === undefined ? (
+                      <Planned>{running === true ? missingText.waiting : "Planned"}</Planned>
                     ) : (
-                      <Planned>{verdict === undefined ? "Planned" : "Not run"}</Planned>
+                      <Nothing>Not run</Nothing>
                     )}
                   </td>
                 );
@@ -150,35 +191,47 @@ export function WitnessTable({ runs, witnesses, chosen, onChoose }: WitnessTable
             <th role="rowheader" scope="row">
               Verdict
             </th>
-            {shown.map(({ id, verdict, time }) => (
+            {shown.map(({ id, verdict, time, running, single = false, relaxed = false }) => (
               <td key={id} role="cell" data-outcome={verdict}>
                 {verdict !== undefined ? (
-                  <Cell outcome={verdict}>{outcomes[verdict].label}</Cell>
+                  <>
+                    <Cell outcome={verdict}>{outcomes[verdict].label}</Cell>
+                    {/* A phone has no room for it here. The evidence below has it. */}
+                    <div className="max-md:sr-only">
+                      <VerdictMarks single={single} relaxed={relaxed} />
+                    </div>
+                  </>
                 ) : (
-                  <Planned>{until(time, now)}</Planned>
+                  <Planned>{running === true ? "Under way" : until(time, now)}</Planned>
                 )}
               </td>
             ))}
           </tr>
-          <tr role="row" className="streak">
-            <th role="rowheader" scope="row">
-              Clean runs
-            </th>
-            {shown.map(({ id, cleanRuns }) => (
-              <td key={id} role="cell" data-chosen={id === chosen ? "" : undefined}>
-                {cleanRuns}
-              </td>
-            ))}
-          </tr>
+          {shown.some(({ cleanRuns }) => cleanRuns !== undefined) && (
+            <tr role="row" className="streak">
+              <th role="rowheader" scope="row">
+                Clean runs
+              </th>
+              {shown.map(({ id, cleanRuns }) => (
+                <td key={id} role="cell" data-chosen={id === chosen ? "" : undefined}>
+                  {cleanRuns}
+                </td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
-      {(start > 0 || ends.length > 0) && (
+      {(start + notLoaded > 0 || end < runs.length) && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {start > 0 && <Button onClick={earlier}>Earlier runs ({start})</Button>}
-          {ends.length > 0 && (
+          {start + notLoaded > 0 && (
+            <Button pending={loading} pendingLabel="Loading…" onClick={earlier}>
+              Earlier runs ({formatCount(start + notLoaded)})
+            </Button>
+          )}
+          {end < runs.length && (
             <Button
               onClick={() => {
-                setEnds(ends.slice(0, -1));
+                setSkips(skips.slice(0, -1));
               }}
             >
               Later runs ({runs.length - end})
@@ -205,6 +258,28 @@ function Cell({ outcome, children }: { outcome: Outcome; children: ReactNode }) 
   return (
     <div className="cell">
       <Icon className={`size-4 ${color}`} />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+/** The longest words of the reasons can break between these two parts, with a hyphen, where a column is narrower than they are. */
+function Hyphenated({ children: text }: { children: string }) {
+  return text.split(/(?<=\bunreach)(?=able\b)|(?<=\bcertifi)(?=cate\b)/i).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <span className="hyphen" />}
+      {part}
+    </Fragment>
+  ));
+}
+
+/** A vantage point without an outcome. A phone shows only drawings, so the stroke stands for the words there. */
+function Nothing({ children }: { children: string }) {
+  return (
+    <div className="cell text-ink-2">
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0 stroke-current" strokeWidth="1.5">
+        <path d="M5 8h6" />
+      </svg>
       <span>{children}</span>
     </div>
   );

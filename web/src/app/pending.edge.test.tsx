@@ -5,12 +5,12 @@ import { expect, test } from "vitest";
 import { internalError, json, member, noContent, renderApp } from "../test/server";
 
 const key = {
-  id: "k1",
+  id: "f0000000-0000-7000-8000-000000000001",
   name: "CI import",
   prefix: "qtn_abcdefgh",
   role: "analyst",
   createdAt: "2026-12-01T10:00:00Z",
-  createdBy: { userId: "u", email: "ada@example.com" },
+  createdBy: { userId: member.userId, email: "ada@example.com" },
 };
 
 /** An answer that waits until the test lets it go. */
@@ -34,7 +34,7 @@ function held(answer: (request: Request) => Response | Promise<Response>) {
 // still learn that the key works on: they believe that they have just revoked it.
 test("a revocation that fails after its dialog was closed is reported", async () => {
   const revoke = held(internalError);
-  renderApp("/api-keys", { "GET /api/v1/api-keys": json({ items: [key] }), "DELETE /api/v1/api-keys/k1": revoke.answer });
+  renderApp("/api-keys", { "GET /api/v1/api-keys": json({ items: [key] }), [`DELETE /api/v1/api-keys/${key.id}`]: revoke.answer });
   await userEvent.click(await screen.findByRole("button", { name: "Revoke CI import" }));
   await userEvent.click(screen.getByRole("button", { name: "Revoke the key" }));
   await userEvent.keyboard("{Escape}");
@@ -44,7 +44,7 @@ test("a revocation that fails after its dialog was closed is reported", async ()
 
 test("a revocation that succeeds after its dialog was closed is reported", async () => {
   const revoke = held(noContent);
-  renderApp("/api-keys", { "GET /api/v1/api-keys": json({ items: [key] }), "DELETE /api/v1/api-keys/k1": revoke.answer });
+  renderApp("/api-keys", { "GET /api/v1/api-keys": json({ items: [key] }), [`DELETE /api/v1/api-keys/${key.id}`]: revoke.answer });
   await userEvent.click(await screen.findByRole("button", { name: "Revoke CI import" }));
   await userEvent.click(screen.getByRole("button", { name: "Revoke the key" }));
   await userEvent.keyboard("{Escape}");
@@ -67,7 +67,8 @@ test("disabling a person that fails after its dialog was closed is reported", as
 });
 
 test("the new API key cannot be lost by closing the form while it is made", async () => {
-  const create = held(json({ apiKey: key, secret: "qtn_canary" }, 201));
+  const secret = `qtn_${"canary-".repeat(6)}0`;
+  const create = held(json({ apiKey: key, secret }, 201));
   renderApp("/api-keys", { "GET /api/v1/api-keys": json({ items: [] }), "POST /api/v1/api-keys": create.answer });
   await userEvent.click(await screen.findByRole("button", { name: "Create an API key" }));
   await userEvent.type(screen.getByLabelText("Name"), "CI import");
@@ -75,7 +76,7 @@ test("the new API key cannot be lost by closing the form while it is made", asyn
   await userEvent.keyboard("{Escape}{Escape}");
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   create.release();
-  expect(await screen.findByText("qtn_canary")).toBeTruthy();
+  expect(await screen.findByText(secret)).toBeTruthy();
 });
 
 // React Router opens a page with a slash at its end too.

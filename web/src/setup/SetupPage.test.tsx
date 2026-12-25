@@ -47,7 +47,7 @@ test("a new installation leads to the setup, which then leads into the applicati
   expect(screen.getByLabelText<HTMLInputElement>("Organisation short name").value).toBe("acme-sohne");
   await submit();
 
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
   expect(sent.find((r) => r.route === "POST /api/v1/setup")?.body).toEqual({
     setupToken: "the-token",
     organizationName: "Ácme & Söhne",
@@ -135,6 +135,7 @@ test("checks what only the browser can know before it asks the server", async ()
   await screen.findByRole("heading", { name: "Set up Quittance" });
   await submit();
   const token = screen.getByLabelText("Setup token");
+  expect(screen.getByText("It is in the output of the server when it starts, unless the operator has chosen one.")).toBeTruthy();
   expect(token.getAttribute("aria-invalid")).toBe("true");
   expect(token.getAttribute("aria-describedby")).toMatch(/-error$/);
   expect(document.activeElement).toBe(token);
@@ -153,7 +154,7 @@ test("shows a wrong token and rejected values at their fields", async () => {
   await waitFor(() => {
     expect(document.activeElement).toBe(token);
   });
-  expect(screen.getByText("The setup token is not right. Copy it from the server log.").id).toBe(token.getAttribute("aria-describedby")?.split(" ")[1]);
+  expect(screen.getByText("The setup token is not right. Copy it from the output of the server when it starts.").id).toBe(token.getAttribute("aria-describedby")?.split(" ")[1]);
 
   routes["POST /api/v1/setup"] = problem(422, "validation_failed", "The request is not valid.", [
     { field: "password", message: "Must have 12 to 256 characters." },

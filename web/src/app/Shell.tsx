@@ -1,9 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
 import { switchOrganization, type Organization, type Permission } from "../api/client";
 import { describeError } from "../api/errors";
+import { useFoundCases } from "../cases/data";
+import { views } from "../cases/view";
+import { titleOf } from "../cases/words";
+import { LedgerFooter } from "../ledger/LedgerFooter";
 import { usePreference } from "../preference";
 import { roleLabels } from "../session/roles";
 import { startSession, useSession } from "../session/session";
@@ -19,7 +23,20 @@ import { isModalOpen } from "../ui/modal";
 import { Notice } from "../ui/Notice";
 import { CommandPalette, type Command } from "./CommandPalette";
 import { commandKey } from "./keys";
-import { accountPage, destinations, homePage, isAt, keepsFocus, permitted, settingsPages } from "./navigation";
+import {
+  accountPage,
+  casesPage,
+  destinations,
+  domainsPage,
+  evidencePages,
+  homePage,
+  isAt,
+  keepsFocus,
+  permitted,
+  settingsPages,
+  vantagesPage,
+} from "./navigation";
+import { CurrentPageCommands, PageCommands } from "./pageCommands";
 import { openForm } from "./requestedForm";
 import { ShortcutHelp } from "./ShortcutHelp";
 
@@ -86,117 +103,122 @@ function Frame() {
     if (outdated) void navigate({ search: "" }, { replace: true });
   }, [outdated, navigate]);
 
+  const [pageCommands] = useState(() => new PageCommands());
   return (
-    <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only z-40 rounded-control border border-line-strong bg-surface px-3.5 py-2.5 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
-      >
-        Skip to content
-      </a>
-      <header className="sticky top-0 z-20 flex h-bar shrink-0 items-center gap-1 border-b border-line bg-surface px-gutter">
-        <IconButton
-          ref={menuButton}
-          label="Menu"
-          className="-ml-2 lg:hidden"
-          aria-expanded={open}
-          aria-controls="navigation"
-          onClick={() => {
-            setOpenOn(open ? null : pathname);
-          }}
+    <CurrentPageCommands value={pageCommands}>
+      <div className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only z-40 rounded-control border border-line-strong bg-surface px-3.5 py-2.5 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
         >
-          <MenuIcon />
-        </IconButton>
-        <Link to="/" className="mr-3 flex min-h-control items-center">
-          <Logo />
-        </Link>
-        {open && (
-          <OnEscape
-            run={() => {
-              setOpenOn(null);
-              menuButton.current?.focus();
+          Skip to content
+        </a>
+        {/* On a phone the buttons stay as wide as a finger needs, whatever the size of the text: with it they would not fit. */}
+        <header className="sticky top-0 z-20 flex h-bar shrink-0 items-center gap-1 border-b border-line bg-surface px-gutter">
+          <IconButton
+            ref={menuButton}
+            label="Menu"
+            className="-ml-2 max-md:max-w-[44px] lg:hidden"
+            aria-expanded={open}
+            aria-controls="navigation"
+            onClick={() => {
+              setOpenOn(open ? null : pathname);
+            }}
+          >
+            <MenuIcon />
+          </IconButton>
+          <Link to="/" className="mr-3 flex min-h-control items-center max-[16rem]:mr-0">
+            <Logo />
+          </Link>
+          {open && (
+            <OnEscape
+              run={() => {
+                setOpenOn(null);
+                menuButton.current?.focus();
+              }}
+            />
+          )}
+          <div
+            id="navigation"
+            className={`max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:max-h-[calc(100dvh-var(--spacing-bar))] max-lg:overflow-y-auto max-lg:border-b max-lg:border-line-strong max-lg:bg-surface max-lg:p-1.5 max-lg:shadow-float lg:flex lg:items-center lg:gap-3 lg:self-stretch ${open ? "" : "max-lg:hidden"}`}
+          >
+            <div className="border-line max-lg:mb-1.5 max-lg:border-b max-lg:pb-1.5 max-lg:pl-1.5 lg:border-l lg:pl-3">
+              <OrganizationSwitcher {...organization} />
+            </div>
+            <nav aria-label="Main" className="lg:self-stretch">
+              <ul className="flex h-full max-lg:block">
+                {destinations(session).map(({ label, to, pages }) => (
+                  <li key={label}>
+                    <Link
+                      to={to}
+                      aria-current={pages.some((page) => isAt(page, pathname)) ? "page" : undefined}
+                      onClick={() => {
+                        setOpenOn(null);
+                      }}
+                      className="hover-motion flex h-full items-center border-transparent px-3 whitespace-nowrap text-ink-2 hover:bg-sunken hover:text-ink aria-[current]:border-ink aria-[current]:font-bold aria-[current]:text-ink max-lg:min-h-11 max-lg:border-l-3 lg:border-t-3 lg:border-b-3 lg:border-t-transparent!"
+                    >
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              title={`Go to or do… (${commandKey} K)`}
+              onClick={() => {
+                setOverlay("palette");
+              }}
+              className="hover-motion flex min-h-control min-w-control max-md:min-w-[44px] items-center gap-2 rounded-control border border-line-strong bg-surface text-ink-2 hover:bg-sunken max-xl:justify-center xl:w-54 xl:pr-2 xl:pl-2.5"
+            >
+              <SearchIcon />
+              <span className="flex-1 text-left max-xl:sr-only">Go to or do…</span>
+              <kbd className="rounded-label border border-line bg-sunken px-1.5 font-mono text-key font-medium max-xl:hidden">
+                {commandKey} K
+              </kbd>
+            </button>
+            <AccountMenu onShortcuts={showShortcuts} onSignOut={signOut} />
+          </div>
+        </header>
+        <main id="main" ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col px-gutter pt-3 pb-10 outline-none">
+          {activeOrganization === undefined && (
+            <div className="mb-4">
+              <Notice tone="info">
+                {organizations.length === 0
+                  ? "You are not a member of any organisation."
+                  : "No organisation is chosen. Choose one in the bar at the top."}
+              </Notice>
+            </div>
+          )}
+          {/* The key starts every page afresh in another organisation: open dialogs belong to the previous one. */}
+          {!outdated && (
+            <div key={organizationId} className="min-w-0 flex-1">
+              <Outlet />
+            </div>
+          )}
+        </main>
+        <LedgerFooter />
+        {overlay === "palette" && (
+          <Palette
+            onClose={() => {
+              setOverlay(null);
+            }}
+            onShortcuts={showShortcuts}
+            onSignOut={signOut}
+            onSwitch={organization.onSwitch}
+          />
+        )}
+        {overlay === "shortcuts" && (
+          <ShortcutHelp
+            onClose={() => {
+              setOverlay(null);
             }}
           />
         )}
-        <div
-          id="navigation"
-          className={`max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:max-h-[calc(100dvh-var(--spacing-bar))] max-lg:overflow-y-auto max-lg:border-b max-lg:border-line-strong max-lg:bg-surface max-lg:p-1.5 max-lg:shadow-float lg:flex lg:items-center lg:gap-3 lg:self-stretch ${open ? "" : "max-lg:hidden"}`}
-        >
-          <div className="border-line max-lg:mb-1.5 max-lg:border-b max-lg:pb-1.5 max-lg:pl-1.5 lg:border-l lg:pl-3">
-            <OrganizationSwitcher {...organization} />
-          </div>
-          <nav aria-label="Main" className="lg:self-stretch">
-            <ul className="flex h-full max-lg:block">
-              {destinations(session).map(({ label, to, pages }) => (
-                <li key={label}>
-                  <Link
-                    to={to}
-                    aria-current={pages.some((page) => isAt(page, pathname)) ? "page" : undefined}
-                    onClick={() => {
-                      setOpenOn(null);
-                    }}
-                    className="hover-motion flex h-full items-center border-transparent px-3 whitespace-nowrap text-ink-2 hover:bg-sunken hover:text-ink aria-[current]:border-ink aria-[current]:font-bold aria-[current]:text-ink max-lg:min-h-11 max-lg:border-l-3 lg:border-t-3 lg:border-b-3 lg:border-t-transparent!"
-                  >
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            title={`Go to or do… (${commandKey} K)`}
-            onClick={() => {
-              setOverlay("palette");
-            }}
-            className="hover-motion flex min-h-control min-w-control items-center gap-2 rounded-control border border-line-strong bg-surface text-ink-2 hover:bg-sunken max-xl:justify-center xl:w-54 xl:pr-2 xl:pl-2.5"
-          >
-            <SearchIcon />
-            <span className="flex-1 text-left max-xl:sr-only">Go to or do…</span>
-            <kbd className="rounded-label border border-line bg-sunken px-1.5 font-mono text-key font-medium max-xl:hidden">
-              {commandKey} K
-            </kbd>
-          </button>
-          <AccountMenu onShortcuts={showShortcuts} onSignOut={signOut} />
-        </div>
-      </header>
-      <main id="main" ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col px-gutter pt-3 pb-10 outline-none">
-        {activeOrganization === undefined && (
-          <div className="mb-4">
-            <Notice tone="info">
-              {organizations.length === 0
-                ? "You are not a member of any organisation."
-                : "No organisation is chosen. Choose one in the bar at the top."}
-            </Notice>
-          </div>
-        )}
-        {/* The key starts every page afresh in another organisation: open dialogs belong to the previous one. */}
-        {!outdated && (
-          <div key={organizationId} className="min-w-0 flex-1">
-            <Outlet />
-          </div>
-        )}
-      </main>
-      {overlay === "palette" && (
-        <Palette
-          onClose={() => {
-            setOverlay(null);
-          }}
-          onShortcuts={showShortcuts}
-          onSignOut={signOut}
-          onSwitch={organization.onSwitch}
-        />
-      )}
-      {overlay === "shortcuts" && (
-        <ShortcutHelp
-          onClose={() => {
-            setOverlay(null);
-          }}
-        />
-      )}
-    </div>
+      </div>
+    </CurrentPageCommands>
   );
 }
 
@@ -283,7 +305,7 @@ function AccountMenu({ onShortcuts, onSignOut }: { onShortcuts: () => void; onSi
   const [theme, setTheme] = usePreference(themePreference);
   return (
     <Menu
-      button={{ variant: "quiet", className: "max-md:min-w-control" }}
+      button={{ variant: "quiet", className: "max-md:min-w-[44px]" }}
       trigger={
         <>
           <PersonIcon />
@@ -313,8 +335,19 @@ function AccountMenu({ onShortcuts, onSignOut }: { onShortcuts: () => void; onSi
   );
 }
 
+/** Pages that begin something new. */
+const findingPages = [
+  { label: "Import findings", to: "/cases/import" },
+  { label: "Add a finding", to: "/cases/new" },
+];
+
 /** Actions that open the form of a page. */
 const forms: readonly { label: string; to: string; permission: Permission }[] = [
+  { label: "Add a domain", to: "/domains", permission: "domain.manage" },
+  { label: "Create an evidence pack", to: "/evidence/packs", permission: "pack.export" },
+  { label: "Download a checkpoint", to: "/evidence/keys", permission: "ledger.issue_checkpoint" },
+  { label: "Enrol a vantage point", to: "/vantage-points", permission: "vantage.manage" },
+  { label: "Change the policy", to: "/policy/edit", permission: "policy.manage" },
   { label: "Add a person", to: "/members", permission: "member.manage" },
   { label: "Create an API key", to: "/api-keys", permission: "api_key.manage" },
   { label: "Create an organisation", to: "/organizations", permission: "organization.create" },
@@ -332,9 +365,25 @@ function Palette({ onClose, onShortcuts, onSignOut, onSwitch }: PaletteProps) {
   const navigate = useNavigate();
   const [theme, setTheme] = usePreference(themePreference);
   const { permissions, organizations, activeOrganization } = session;
+  const pageCommands = useContext(CurrentPageCommands);
+  // Those of the page from which the palette was opened.
+  const [ofPage] = useState(() => pageCommands.list());
+  const startPages = permitted([casesPage], session);
+  const canAdd = permissions.includes("finding.create");
+  const pages = [
+    ...(startPages.length > 0 ? startPages : [homePage]),
+    ...permitted([domainsPage, ...evidencePages, vantagesPage, ...settingsPages], session),
+    accountPage,
+  ];
   const commands: Command[] = [
-    ...[homePage, ...permitted(settingsPages, session), accountPage].map(
-      ({ label, to }): Command => ({ id: to, kind: "Page", label, run: () => void navigate(to) }),
+    ...ofPage.map((command): Command => ({ id: `here ${command.label}`, kind: "Action", ...command })),
+    ...pages.map(({ label, to }): Command => ({ id: to, kind: "Page", label, run: () => void navigate(to) })),
+    ...(startPages.length > 0 ? views.slice(1) : []).map(({ id, label }): Command => {
+      const to = `/cases?view=${id}`;
+      return { id: to, kind: "Page", label: `Cases: ${label}`, run: () => void navigate(to) };
+    }),
+    ...(canAdd ? findingPages : []).map(
+      ({ label, to }): Command => ({ id: to, kind: "Action", label, run: () => void navigate(to) }),
     ),
     ...forms
       .filter(({ permission }) => permissions.includes(permission))
@@ -362,5 +411,17 @@ function Palette({ onClose, onShortcuts, onSignOut, onSwitch }: PaletteProps) {
     { id: "shortcuts", kind: "Action", label: "Show the keyboard shortcuts", run: onShortcuts },
     { id: "sign-out", kind: "Action", label: "Sign out", run: onSignOut },
   ];
-  return <CommandPalette commands={commands} onClose={onClose} />;
+  const [text, setText] = useState("");
+  const cases = useFoundCases(text, startPages.length > 0);
+  return (
+    <CommandPalette
+      commands={commands}
+      found={cases.map(
+        (c): Command => ({ kind: "Case", id: c.id, label: `${titleOf(c)}, ${c.hostname}`, run: () => void navigate(`/cases/${c.id}`) }),
+      )}
+      withCases={startPages.length > 0}
+      onText={setText}
+      onClose={onClose}
+    />
+  );
 }

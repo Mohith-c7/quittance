@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
+import type { Session } from "../api/client";
 import { adminSession, internalError, json, never, orgA, orgB, problem, renderApp, type Routes } from "../test/server";
 import { slugFrom } from "./slug";
 
@@ -43,7 +44,7 @@ test("creates an organisation, which can then be switched to", async () => {
   await screen.findByRole("row", { name: /beta-corp/ });
   await screen.findByRole("button", { name: "Switch organisation. Now: Acme" });
   expect(sent.find((r) => r.route === "POST /api/v1/organizations")).toMatchObject({
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
     body: { name: "Beta Corp.", slug: "beta-corp" },
   });
 });
@@ -77,4 +78,11 @@ test.each([
   [`${"a".repeat(62)} b`, "a".repeat(62)],
 ])("suggests a short name for %s", (name, slug) => {
   expect(slugFrom(name)).toBe(slug);
+});
+
+test("tells an operator whose work begins with the cases how the server is", async () => {
+  const session: Session = { ...adminSession, permissions: [...adminSession.permissions, "case.read"] };
+  renderApp("/organizations", { "GET /api/v1/session": json(session), "GET /api/v1/organizations": json({ items: [] }) });
+  expect(await screen.findByRole("heading", { name: "Server" })).toBeTruthy();
+  expect(await screen.findByText("Ready")).toBeTruthy();
 });

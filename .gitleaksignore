@@ -12,3 +12,4 @@ ea4f178aed561c7c44edf2171759c28db7fa73b8:pkg/verifier/mutation_test.go:generic-a
 
 # A made-up canary with which a browser test looks for leaks of a new API key.
 6822ff729774a2fbb840bf5872759af1d9ed7f05:web/e2e/edges.spec.ts:generic-api-key:242
+8f8870983c5e6953aaabbc2fec0a93068915b8fb:web/e2e/edges.spec.ts:generic-api-key:252

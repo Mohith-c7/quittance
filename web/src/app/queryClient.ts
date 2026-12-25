@@ -15,7 +15,13 @@ export function createQueryClient(): QueryClient {
   };
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+    mutationCache: new MutationCache({
+      onError,
+      // Most of what a person does becomes an entry, and the footer names the last one.
+      onSuccess: () => {
+        void client.invalidateQueries({ predicate: ({ queryKey: [, , part, what] }) => part === "ledger" && (what === "head" || what === "list") });
+      },
+    }),
     defaultOptions: {
       queries: {
         // Show a failure at once; the page offers to try again.

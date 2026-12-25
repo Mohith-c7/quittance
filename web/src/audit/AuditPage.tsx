@@ -57,7 +57,7 @@ export function AuditPage() {
   const list = useList(
     useOrganizationKey("audit", filter),
     (cursor, signal) => listAuditEvents(filter, cursor, signal),
-    id === null ? undefined : (event) => event.id === id,
+    { sought: id === null ? undefined : (event) => event.id === id },
   );
   const { rows, query } = list;
   const refusal =
@@ -285,6 +285,8 @@ function EventDetails({ event }: { event: AuditEvent }) {
           <Fact key={label} label={label}>
             {kind === "digest" ? (
               <Digest label={label.charAt(0).toLowerCase() + label.slice(1)} value={value} />
+            ) : kind === "time" ? (
+              <Time value={value} />
             ) : (
               <span className={kind === "data" ? "data" : ""}>{value}</span>
             )}

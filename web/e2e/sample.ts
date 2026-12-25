@@ -1,3 +1,5 @@
+import { permissionsOf } from "../src/test/permissions";
+
 /* Answers of a server for e2e/screens.spec.ts. All of it is invented, and none of it is in the product. */
 
 const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -20,20 +22,8 @@ export const operator = {
     { ...example, role: "admin" },
     { ...lab, role: "viewer" },
   ],
-  permissions: [
-    "member.read",
-    "member.manage",
-    "member.add_existing",
-    "api_key.read",
-    "api_key.manage",
-    "audit.read",
-    "organization.list",
-    "organization.create",
-    "action.approve",
-    "case.accept_risk",
-    "case.attest_closure",
-  ],
-  csrfToken: "sample",
+  permissions: permissionsOf("admin", true),
+  csrfToken: "sample-token-that-is-not-a-real-secret-0123",
   expiresAt: "2026-12-24T19:40:00Z",
 };
 
@@ -42,17 +32,18 @@ export const viewer = {
   user: { ...user, displayName: "Priya Nair", email: "priya.nair@example.com", isOperator: false },
   activeOrganization: { ...example, role: "viewer" },
   organizations: [{ ...example, role: "viewer" }],
-  permissions: [],
+  permissions: permissionsOf("viewer"),
 };
 
 export const withoutOrganization = {
   ...operator,
   activeOrganization: undefined,
   organizations: [],
-  permissions: ["organization.list", "organization.create"],
+  permissions: permissionsOf(undefined, true),
 };
 
-export const temporary = { ...viewer, user: { ...viewer.user, mustChangePassword: true } };
+/** Holds nothing before the password is another one. */
+export const temporary = { ...viewer, user: { ...viewer.user, mustChangePassword: true }, permissions: [] };
 
 const names = [
   ["Daniel Okafor", "admin"],

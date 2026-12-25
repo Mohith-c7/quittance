@@ -585,10 +585,10 @@ func TestEntriesOfEveryKind(t *testing.T) {
 		{KindKeyEvent, "vantage_enrolled", "enrolled with key ed25519:", func(h evidence.EntryHeader) evidence.LedgerPredicate {
 			return &evidence.KeyEvent{EntryHeader: h, Event: evidence.KeyVantageEnrolled, Key: enrolment}
 		}},
-		{KindOwnershipProof, "issued", "Ownership proof of example.com: issued", func(h evidence.EntryHeader) evidence.LedgerPredicate {
+		{KindOwnershipProof, "issued", "Challenge issued for example.com", func(h evidence.EntryHeader) evidence.LedgerPredicate {
 			return &evidence.OwnershipProof{EntryHeader: h, Event: evidence.OwnershipIssued, Domain: "example.com", Method: "dns_txt", ChallengeDigest: digest}
 		}},
-		{KindCaseEvent, "created", host + ": created; now new", func(h evidence.EntryHeader) evidence.LedgerPredicate {
+		{KindCaseEvent, "created", "Case opened for " + host, func(h evidence.EntryHeader) evidence.LedgerPredicate {
 			return &evidence.CaseEvent{EntryHeader: h, Hostname: host, CaseID: caseID, Fingerprint: digest, Event: evidence.CaseCreated,
 				To: evidence.StateNew, Source: "manual", Severity: evidence.SeverityHigh,
 				Recipe: &evidence.Recipe{ID: "tcp.port_open", Version: 1}, Params: []byte(`{"port":5432}`)}

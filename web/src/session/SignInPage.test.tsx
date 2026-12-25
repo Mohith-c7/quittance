@@ -16,7 +16,7 @@ async function signIn() {
 test("signs in", async () => {
   const { sent } = start(json(adminSession));
   await signIn();
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
   expect(sent.find((r) => r.route === "POST /api/v1/session")?.body).toEqual({
     email: "ada@example.com",
     password: "correct horse battery",
@@ -64,7 +64,7 @@ test.each([
 ])("says how long to wait after too many attempts (%s)", async (seconds, text) => {
   start(
     () =>
-      new Response(JSON.stringify({ type: "about:blank", title: "Too Many Requests", status: 429, code: "rate_limited" }), {
+      new Response(JSON.stringify({ type: "about:blank", title: "Too Many Requests", status: 429, code: "rate_limited", detail: "Too many attempts. Try again later." }), {
         status: 429,
         headers: { "Content-Type": "application/problem+json", "Retry-After": seconds },
       }),

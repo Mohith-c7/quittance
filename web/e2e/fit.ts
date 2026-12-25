@@ -22,37 +22,54 @@ export async function setWideFont(page: Page, on: boolean): Promise<void> {
     on ? ([`"${wide.text}"`, `"${wide.data}"`] as const) : ([null, null] as const),
   );
   if (!on) return;
-  const widths = await textWidths(page);
-  // Without the font the two would have the widths of their second choices, which differ.
-  expect(widths.first, `this machine has the font ${wide.text}`).toBe(widths.second);
-  expect(widths.first, `${wide.text} is a wide font`).toBeGreaterThan(widths.serif * 1.2);
-  expect(widths.page, `the page has the font ${wide.text}`).toBe(widths.first);
+  for (const [use, font] of Object.entries(wide) as [keyof typeof wide, string][]) {
+    const widths = await textWidths(page, use);
+    // Without the font the two would have the widths of their second choices, which differ.
+    expect(widths.first, `this machine has the font ${font}`).toBe(widths.second);
+    // Compared with a number, and not with another font: which one a machine has for a generic name is not known, and it
+    // can be as wide. Segoe UI and Arial have 10 here, and Cascadia Mono 11.7.
+    expect(widths.first, `${font} is a wide font`).toBeGreaterThan(leastWidth[use]);
+    expect(widths.page, `the page has the font ${font} for ${use}`).toBe(widths.first);
+  }
 }
+
+/** How wide the text of `textWidths` is at least in a wide font, in times the size of the text. */
+const leastWidth = { text: 11, data: 11.9 };
 
 /** Whether the text of the page is as wide as in the wide font. On Linux that may be so without `setWideFont`. */
 export async function hasWideFont(page: Page): Promise<boolean> {
-  const widths = await textWidths(page);
+  const widths = await textWidths(page, "text");
   return widths.page > widths.first * 0.95;
 }
 
-/** How wide a text is in the font of the page, in the wide font with two different second choices, and in another font. */
-function textWidths(page: Page) {
-  return page.evaluate((font) => {
-    const probe = document.createElement("span");
-    probe.textContent = "Mild wool 0123456789";
-    probe.style.cssText = "position: absolute; white-space: nowrap; font-size: 100px";
-    document.body.append(probe);
-    const width = (family: string) => {
-      probe.style.fontFamily = family;
-      return probe.getBoundingClientRect().width;
-    };
-    const result = { page: width(""), first: width(`"${font}", serif`), second: width(`"${font}", monospace`), serif: width("serif") };
-    probe.remove();
-    return result;
-  }, wide.text);
+/**
+ * How wide a text is, in times its size: in the font that the page has for text or for data, and in the wide font with two
+ * different second choices.
+ */
+function textWidths(page: Page, use: keyof typeof wide) {
+  return page.evaluate(
+    ([font, className]) => {
+      const probe = document.createElement("span");
+      probe.textContent = "Mild wool 0123456789";
+      probe.className = className;
+      probe.style.cssText = "position: absolute; white-space: nowrap; font-size: 100px";
+      document.body.append(probe);
+      const width = (family: string) => {
+        probe.style.fontFamily = family;
+        return probe.getBoundingClientRect().width / 100;
+      };
+      const result = { page: width(""), first: width(`"${font}", serif`), second: width(`"${font}", monospace`) };
+      probe.remove();
+      return result;
+    },
+    [wide[use], use === "data" ? "data" : ""] as const,
+  );
 }
 
-/** What does not fit at the present width: the page itself, and each text that leaves an element that it is in. */
+/**
+ * What does not fit at the present width: the page itself, each text that leaves an element that it is in at the side, and
+ * each drawing that leaves one at any side. A number in a ring counts as a drawing.
+ */
 function misfits(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const found = new Set<string>();
@@ -88,6 +105,30 @@ function misfits(page: Page): Promise<string[]> {
       }
     }
 
+    const drawings = [...document.querySelectorAll("svg, .link-drawing > span > span")];
+    for (const drawing of drawings) {
+      if (!drawing.checkVisibility({ visibilityProperty: true })) continue;
+      const own = drawing.getBoundingClientRect();
+      // A row far from the window has only an estimated height until it is drawn.
+      const drawn = drawing.checkVisibility({ contentVisibilityAuto: true });
+      for (let element = drawing.parentElement; element !== null && element !== document.body; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        if (style.clipPath !== "none") break;
+        if (style.display === "inline" || style.display === "contents") continue;
+        const box = element.getBoundingClientRect();
+        const scrolls = style.overflowY === "auto" || style.overflowY === "scroll";
+        const across = Math.max(box.left - own.left, own.right - box.right);
+        const by = scrolls || !drawn ? across : Math.max(across, box.top - own.top, own.bottom - box.bottom);
+        if (by > 1) {
+          const near = element.closest("li, tr, button, a, section")?.textContent.trim().slice(0, 40) ?? "";
+          found.add(`the drawing at "${near}" leaves <${element.localName} class="${element.getAttribute("class")?.slice(0, 60) ?? ""}"> by ${by.toFixed(1)} px`);
+          break;
+        }
+        // It lies over the page, or can be scrolled into sight.
+        if (style.position === "fixed" || style.position === "absolute" || scrolls) break;
+      }
+    }
+
     // The example in an empty field, and a value that is as short.
     for (const field of document.querySelectorAll<HTMLInputElement>("input[maxlength][placeholder]")) {
       if (field.checkVisibility() && field.maxLength <= 20 && field.scrollWidth > field.clientWidth) found.add(`the field "${field.placeholder}" is too narrow`);
@@ -95,6 +136,9 @@ function misfits(page: Page): Promise<string[]> {
     return [...found];
   });
 }
+
+/** Those of DESIGN.md, and 1200 px, where the lists get more columns and the pages a wider second one. */
+export const fitWidths = [320, 375, 768, 1024, 1200, 1440] as const;
 
 /** Checks the present view at some widths, and leaves the last one set. */
 export async function expectFits(page: Page, view: string, widths: readonly number[]): Promise<void> {
@@ -120,16 +164,36 @@ async function withTextOfTwiceTheSize(page: Page, check: () => Promise<void>): P
 /** Checks the present view with a wide font, at the normal size of text and at twice that. */
 export async function expectFitsInWideFont(page: Page, view: string): Promise<void> {
   await setWideFont(page, true);
-  await expectFits(page, `${view} in ${wide.text}`, [320, 375, 768, 1024, 1440]);
+  await expectFits(page, `${view} in ${wide.text}`, fitWidths);
   await withTextOfTwiceTheSize(page, () => expectFits(page, `${view} in ${wide.text} at 200 %`, [768, 1024, 1440]));
   await setWideFont(page, false);
+}
+
+/** The words of which one part stands on another line than the rest. A word can break after a hyphen, and where the page divides it. */
+export function brokenWords(elements: Locator): Promise<string[]> {
+  return elements.evaluateAll((all) => {
+    const range = document.createRange();
+    return all.flatMap((element) => {
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      while (texts.nextNode() !== null) {
+        if (texts.currentNode.parentElement?.closest(".sr-only") != null || getComputedStyle(element).clipPath !== "none") continue;
+        for (const { 0: word, index } of (texts.currentNode.textContent ?? "").matchAll(/[^\s-]+-?/g)) {
+          range.setStart(texts.currentNode, index);
+          range.setEnd(texts.currentNode, index + word.length);
+          if (new Set([...range.getClientRects()].map(({ top }) => top)).size > 1) found.push(word);
+        }
+      }
+      return found;
+    });
+  });
 }
 
 /** On how many lines the text of each element stands. */
 export function lines(elements: Locator): Promise<number[]> {
   return elements.evaluateAll((all) =>
     all
-      .filter((element) => element.checkVisibility())
+      .filter((element) => element.checkVisibility() && getComputedStyle(element).clipPath === "none")
       .map((element) => {
         const middles: number[] = [];
         const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);

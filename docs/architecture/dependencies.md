@@ -77,6 +77,7 @@ Not part of the bundle.
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks` | 10.17.0, 10.0.1, 8.77.0, 7.1.1 | MIT |
 | `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom` | 5.1.2, 31.3.0, 16.3.3, 10.4.2 | MIT |
 | `@testing-library/user-event` | 14.6.15 | MIT |
+| `@redocly/ajv`, `js-yaml` (check the invented answers of the tests against `docs/api/openapi.yaml`; `openapi-typescript` brings both) | 8.11.2, 4.3.3 | MIT |
 | `@playwright/test` (with `playwright`, `playwright-core`) | 1.66.1 | Apache-2.0 |
 | `@axe-core/playwright`, `axe-core` | 4.14.1, 4.14.1 | MPL-2.0 |
 | `@types/react`, `@types/react-dom`, `@types/node` | 19.3.4, 19.3.0, 22.20.8 | MIT |

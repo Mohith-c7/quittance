@@ -5,7 +5,7 @@ export interface BulkAction {
   /** Such as "Claim fix". */
   label: string;
   /** "Assign owner to 5", but "Claim fix for 2 of 5". */
-  preposition?: "for" | "to";
+  preposition?: "for" | "to" | "on";
   /** To how many of the selected entries it applies. */
   applies: number;
   onSelect: () => void;

@@ -46,6 +46,8 @@ class Keyboard {
     // A dialog and an open menu handle their own keys.
     if (event.defaultPrevented || event.isComposing || isModalOpen()) return;
     if (event.key === "Escape") {
+      // Browsers empty a search field at this key, and somebody only wants to leave it.
+      event.preventDefault();
       const close = this.escapes.at(-1);
       if (close !== undefined) close();
       else if (isTyping(event.target)) (event.target as HTMLElement).blur();

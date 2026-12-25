@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -120,7 +121,12 @@ func ServerError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, er
 		WriteProblem(w, r, http.StatusServiceUnavailable, CodeBusy, "Too much is being changed at the same time, and nothing has been done. Try again in a moment.")
 		return
 	}
-	logger.LogAttrs(r.Context(), slog.LevelError, "request failed",
+	level, msg := slog.LevelError, "request failed"
+	// A client that has gone away is no fault of the server. An error with another cause stays one, even then.
+	if errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
+		level, msg = slog.LevelInfo, "request abandoned by the client"
+	}
+	logger.LogAttrs(r.Context(), level, msg,
 		slog.String("request_id", RequestID(r.Context())),
 		slog.String("error", err.Error()),
 	)

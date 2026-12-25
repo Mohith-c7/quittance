@@ -32,14 +32,14 @@ async function change(currentLabel: string, repeated = "a new long password") {
 test.each(["/", "/members", "/profile"])("%s is closed until a temporary password is replaced", async (path) => {
   const { sent } = renderApp(path, {
     "GET /api/v1/session": json(temporary),
-    "PUT /api/v1/account/password": json({ ...adminSession, csrfToken: "second" }),
+    "PUT /api/v1/account/password": json({ ...adminSession, csrfToken: "second-token-that-is-as-long-as-a-real-one-is" }),
   });
   await screen.findByRole("heading", { name: "Choose a new password" });
   expect(screen.queryByRole("navigation")).toBeNull();
   await change("Temporary password");
-  await screen.findByRole("heading", { level: 1, name: "Acme" });
+  await screen.findByRole("heading", { level: 1, name: "Cases" });
   expect(sent.find((r) => r.route === "PUT /api/v1/account/password")).toMatchObject({
-    csrf: "csrf-of-ada",
+    csrf: adminSession.csrfToken,
     body: { currentPassword: "the old password", newPassword: "a new long password" },
   });
 });
@@ -67,7 +67,7 @@ test("the account page shows the account and its roles", async () => {
 
 test("changing the password in the profile uses the new session and empties the form", async () => {
   const { routes, sent } = renderApp("/profile", {
-    "PUT /api/v1/account/password": json({ ...adminSession, csrfToken: "second" }),
+    "PUT /api/v1/account/password": json({ ...adminSession, csrfToken: "second-token-that-is-as-long-as-a-real-one-is" }),
     "DELETE /api/v1/session": never,
   });
   await change("Current password");
@@ -76,7 +76,7 @@ test("changing the password in the profile uses the new session and empties the 
   routes["GET /api/v1/session"] = never;
   await chooseInAccountMenu("Sign out");
   await waitFor(() => {
-    expect(sent.find((r) => r.route === "DELETE /api/v1/session")?.csrf).toBe("second");
+    expect(sent.find((r) => r.route === "DELETE /api/v1/session")?.csrf).toBe("second-token-that-is-as-long-as-a-real-one-is");
   });
 });
 

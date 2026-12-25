@@ -24,6 +24,7 @@ coverage/
 web/coverage/
 web/playwright-report/
 web/test-results/
+web/test-results-gallery/
 
 # Local development state and caches
 /.dev/

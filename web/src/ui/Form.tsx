@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import { ApiError } from "../api/client";
-import { describeError } from "../api/errors";
+import { describeError, isOutcomeUnknown } from "../api/errors";
 import { pressMainButton } from "./Button";
 import { AlertIcon } from "./icons";
 import { Notice } from "./Notice";
@@ -35,6 +35,11 @@ interface FormProps<Field extends string> {
    */
   errorFields?: Readonly<Record<string, { field?: Field; message?: string }>>;
   /**
+   * For a form that records something, two sentences around an error that does not say whether it was recorded: that this is
+   * not known, and where to look before it is sent again.
+   */
+  unknownOutcome?: readonly [what: string, next: string];
+  /**
    * Checks what only the browser can know, such as a repeated password, and returns messages by field. All
    * other rules are the server's.
    */
@@ -50,7 +55,7 @@ interface FormProps<Field extends string> {
  * person leaves it, and all of them when the form is sent.
  */
 export function Form<Field extends string>(props: FormProps<Field>) {
-  const { fields, error, errorFields, validate, onSubmit, className, label, children } = props;
+  const { fields, error, errorFields, unknownOutcome, validate, onSubmit, className, label, children } = props;
   const form = useRef<HTMLFormElement>(null);
   // What the browser has found, and which of the server's messages are about a value that has changed since.
   const [own, setOwn] = useState<Messages>({});
@@ -72,6 +77,8 @@ export function Form<Field extends string>(props: FormProps<Field>) {
       for (const [name, message] of Object.entries(error.fields)) {
         if (!(fields as readonly string[]).includes(name)) general.push(`${name}: ${message}`);
       }
+    } else if (unknownOutcome !== undefined && isOutcomeUnknown(error)) {
+      general.push(unknownOutcome[0], describeError(error), unknownOutcome[1]);
     } else {
       general.push(describeError(error));
     }
@@ -100,7 +107,9 @@ export function Form<Field extends string>(props: FormProps<Field>) {
     ) as Record<Field, string>;
     const missing: Record<string, string> = {};
     for (const control of element.querySelectorAll<HTMLInputElement>("[required]")) {
-      if (control.value === "") missing[control.name] = "Fill in this field.";
+      // Spaces say nothing, except in a password.
+      const value = control.type === "password" ? control.value : control.value.trim();
+      if (value === "") missing[control.name] = "Fill in this field.";
     }
     const problems: Messages = { ...validate?.(values), ...missing };
     return { values, problems };
@@ -176,7 +185,7 @@ export function Actions({ children }: { children: ReactNode }) {
   );
 }
 
-const controlStyle =
+export const controlStyle =
   "block min-h-9 w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-ink placeholder:text-ink-3 placeholder:opacity-100 aria-invalid:border-exposed aria-invalid:ring aria-invalid:ring-exposed max-md:min-h-11";
 
 interface FieldProps {
@@ -196,7 +205,7 @@ interface ControlProps {
 }
 
 /** The error of one field, and what describes its control. */
-function useFieldState(name: string, hasHint: boolean) {
+export function useFieldState(name: string, hasHint: boolean) {
   const id = useId();
   const message = useContext(FormMessages)[name];
   const described = [hasHint && `${id}-hint`, message !== undefined && `${id}-error`].filter((part) => part !== false);

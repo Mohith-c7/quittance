@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createOrganization, listOrganizations, type Organization } from "../api/client";
 import { useRequestedForm } from "../app/requestedForm";
 import { sessionKey, usePermission } from "../session/session";
+import { ServerStatus } from "../system/ServerStatus";
 import { Button } from "../ui/Button";
 import { CancelButton, Dialog } from "../ui/Dialog";
 import { Actions, Form, TextField } from "../ui/Form";
@@ -26,6 +27,8 @@ const columns: Column<Organization>[] = [
 export function OrganizationsPage() {
   const list = useList(listKey, listOrganizations);
   const canCreate = usePermission("organization.create");
+  // The start page has it for an operator who reads no cases.
+  const showsServer = usePermission("case.read");
   const [creating, setCreating] = useState(false);
   const messages = useMessages();
   const startCreating = () => {
@@ -60,6 +63,11 @@ export function OrganizationsPage() {
           }
         />
       </div>
+      {showsServer && (
+        <div className="mt-8 max-w-form">
+          <ServerStatus />
+        </div>
+      )}
       {creating && (
         <CreateDialog
           onCreated={(o) => {

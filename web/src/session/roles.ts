@@ -7,23 +7,23 @@ export const roleLabels: Record<Role, string> = {
   viewer: "Viewer",
 };
 
-// What a role may do in this version, as docs/security/permissions.md says. A phase that gives a role more rights
-// must change these sentences with it.
+// What a role may do now. roles.test.ts compares every sentence with docs/security/permissions.md, so that a phase which
+// gives a role more rights changes it.
 
 /** For a person. */
 export const roleRights: Record<Role, string> = {
-  admin: "Manages people and API keys, and reads the audit log.",
-  approver: "The same as a viewer in this version.",
-  analyst: "The same as a viewer in this version.",
-  viewer: "Can sign in, and manages neither people nor keys.",
+  admin: "The same as an approver. Also manages people, API keys and the policy, removes domains, replaces the ledger key and reads the audit log.",
+  approver: "The same as an analyst. Also exports evidence packs.",
+  analyst: "The same as a viewer. Also adds and proves domains, adds findings, works on cases and claims fixes.",
+  viewer: "Reads cases, domains, vantage points, the ledger and the policy. Downloads checkpoints. Changes nothing.",
 };
 
 /** For an API key, which never manages people or keys. */
 export const keyRights: Record<Role, string> = {
-  admin: "Reads the people, the API keys and the audit log. Changes nothing.",
-  approver: "The same as a viewer in this version.",
-  analyst: "The same as a viewer in this version.",
-  viewer: "Reads nothing of the organisation.",
+  admin: "The same as an approver. Also reads the people, the API keys and the audit log.",
+  approver: "The same as an analyst. Also exports evidence packs.",
+  analyst: "The same as a viewer. Also adds and proves domains, adds findings, works on cases and claims fixes.",
+  viewer: "Reads cases, domains, vantage points, the ledger and the policy. Downloads checkpoints. Changes nothing.",
 };
 
 /** The roles with what each may do, the least powerful first. */

@@ -7,10 +7,10 @@ export type Meta = Schemas["Meta"];
 export type Readiness = Schemas["Readiness"];
 export type SetupStatus = Schemas["SetupStatus"];
 export type SetupRequest = Schemas["SetupRequest"];
+export type Permission = Schemas["Permission"];
 export type Session = Schemas["Session"];
 export type SignInRequest = Schemas["SignInRequest"];
 export type ChangePasswordRequest = Schemas["ChangePasswordRequest"];
-export type Permission = Schemas["Permission"];
 export type Role = Schemas["Role"];
 export type Member = Schemas["Member"];
 export type CreateMemberRequest = Schemas["CreateMemberRequest"];
@@ -20,8 +20,9 @@ export type CreateApiKeyRequest = Schemas["CreateApiKeyRequest"];
 export type CreatedApiKey = Schemas["CreatedApiKey"];
 export type Organization = Schemas["Organization"];
 export type CreateOrganizationRequest = Schemas["CreateOrganizationRequest"];
-export type AuditEvent = Schemas["AuditEvent"];
 export type AuditAction = Schemas["AuditAction"];
+export type AuditEvent = Schemas["AuditEvent"];
+export type OrganizationPolicy = Schemas["OrganizationPolicy"];
 type Problem = Schemas["Problem"];
 
 /** One page of a list. */
@@ -40,13 +41,15 @@ export interface AuditFilter {
   to?: string;
 }
 
-const timeoutMs = 10_000;
+/** Gives up after a time. Without that, a server that accepts connections but never answers looks like slow loading. */
+export const fetchWithin = (timeoutMs: number) => (request: Request) =>
+  fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]) });
 
-const client = createClient<paths>({
+export const client = createClient<paths>({
   baseUrl: window.location.origin,
-  // Without a timeout a server that accepts connections but never answers would look like slow loading.
-  fetch: (request) =>
-    fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]) }),
+  // A change can wait 20 seconds for its turn and 30 for a lock (internal/ledger/queue.go). Whoever gives up before the
+  // server does cannot know what became of it.
+  fetch: (request) => fetchWithin(request.method === "GET" ? 10_000 : 60_000)(request),
 });
 
 /** An answer from the server that is not what the operation promises on success. */
@@ -75,7 +78,7 @@ export class ApiError extends Error {
 // The secret that proves that a request comes from this page. It stays in this variable: it is never
 // written to storage, where it would outlive the page.
 let csrfToken = "";
-const csrf = () => ({ "X-CSRF-Token": csrfToken });
+export const csrf = () => ({ "X-CSRF-Token": csrfToken });
 
 /** Forgets the secret of a session that has ended. */
 export function forgetSession(): void {
@@ -138,19 +141,8 @@ export async function listMembers(cursor: Cursor, signal: AbortSignal): Promise<
 }
 
 /** Follows the pages to the end, for controls that offer every member. */
-export async function listAllMembers(signal: AbortSignal): Promise<Member[]> {
-  const members: Member[] = [];
-  let cursor: Cursor;
-  do {
-    const page: Page<Member> = take(
-      await client.GET("/api/v1/members", { params: { query: { ...at(cursor), limit: 200 } }, signal }),
-      isPageOf(isMember),
-    );
-    members.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor !== undefined);
-  return members;
-}
+export const listAllMembers = (signal: AbortSignal): Promise<Member[]> =>
+  everyPage((cursor) => listMembers(cursor, signal));
 
 export async function createMember(body: CreateMemberRequest): Promise<Member> {
   return take(await client.POST("/api/v1/members", { params: { header: csrf() }, body }), isMember);
@@ -194,7 +186,7 @@ export async function listAuditEvents(
           ...others,
           ...at(cursor),
           // The value can come from the address bar. The server decides whether it is an action.
-          ...(action !== undefined && { action: action as AuditAction }),
+          ...(action !== undefined && { action: action as Schemas["AuditAction"] }),
         },
       },
       signal,
@@ -214,9 +206,34 @@ export async function createOrganization(body: CreateOrganizationRequest): Promi
   return take(await client.POST("/api/v1/organizations", { params: { header: csrf() }, body }), isOrganization);
 }
 
+export async function getPolicy(signal: AbortSignal): Promise<OrganizationPolicy> {
+  return take(await client.GET("/api/v1/policy", { signal }), isPolicy);
+}
+
+export const isPolicy = (body: unknown): body is OrganizationPolicy =>
+  isRecord(body) &&
+  typeof body["version"] === "number" &&
+  isRecord(body["policy"]) &&
+  typeof body["policy"]["closureK"] === "number" &&
+  isRecord(body["policy"]["slaDays"]) &&
+  isRecord(body["quotas"]) &&
+  Array.isArray(body["runningWork"]);
+
 /** How many entries of a list are loaded at once. */
-const pageSize = 100;
-const at = (cursor: Cursor) => ({ limit: pageSize, ...(cursor !== undefined && { cursor }) });
+export const pageSize = 100;
+export const at = (cursor: Cursor) => ({ limit: pageSize, ...(cursor !== undefined && { cursor }) });
+
+/** Follows the pages of a list to the end. */
+export async function everyPage<T>(load: (cursor: Cursor) => Promise<Page<T>>): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: Cursor;
+  do {
+    const page: Page<T> = await load(cursor);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  return items;
+}
 
 interface Result {
   data?: unknown;
@@ -224,7 +241,7 @@ interface Result {
   response: Response;
 }
 
-function take<T>({ data, error, response }: Result, isExpected: (body: unknown) => body is T): T {
+export function take<T>({ data, error, response }: Result, isExpected: (body: unknown) => body is T): T {
   if (response.ok && isExpected(data)) return data;
   throw new ApiError(response, data ?? error);
 }
@@ -237,7 +254,7 @@ function takeSession(result: Result, signal?: AbortSignal): Session {
   return session;
 }
 
-function takeNothing({ error, response }: Result): void {
+export function takeNothing({ error, response }: Result): void {
   if (!response.ok) throw new ApiError(response, error);
 }
 
@@ -278,7 +295,7 @@ const isApiKey = (value: unknown): value is ApiKey =>
 const isAuditEvent = (value: unknown): value is AuditEvent =>
   hasStrings(value, "id", "occurredAt", "action") && isRecord(value["details"]);
 
-const isPageOf =
+export const isPageOf =
   <T>(isItem: (value: unknown) => value is T) =>
   (body: unknown): body is Page<T> =>
     isRecord(body) &&
@@ -307,10 +324,10 @@ function isCheckResult(value: unknown): boolean {
   return value === "ok" || value === "failed" || value === "not_checked";
 }
 
-function hasStrings(value: unknown, ...names: string[]): value is Record<string, unknown> {
+export function hasStrings(value: unknown, ...names: string[]): value is Record<string, unknown> {
   return isRecord(value) && names.every((name) => typeof value[name] === "string");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }

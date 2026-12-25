@@ -95,9 +95,14 @@ jobs:
         run: go test ./cmd/quittance -run '^TestEmbeddedWebApp$'
 
   e2e:
-    name: End to end
+    name: End to end (${{ matrix.part }} of 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Each part has a server and a database of its own.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     services:
       postgres:
         image: postgres:16
@@ -133,12 +138,41 @@ jobs:
       - name: Install Chromium
         run: . scripts/env.sh && cd web && pnpm exec playwright install --with-deps --only-shell chromium
       - name: Component gallery
+        if: matrix.part == 1
         run: . scripts/env.sh && cd web && pnpm run test:gallery
       # The production binary, with the roles made as docs/deployment/database.md describes.
       - name: Journey
-        run: bash scripts/e2e.sh
+        run: bash scripts/e2e.sh --shard=${{ matrix.part }}/2
         env:
           QUITTANCE_E2E_ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+
+  loop:
+    name: The closure loop in the lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: . scripts/env.sh && cd web && pnpm exec playwright install --with-deps --only-shell chromium
+      # Real checks at the pace of the real clock, about five minutes. `quittance dev` downloads its own PostgreSQL.
+      - name: Journey
+        run: bash scripts/e2e.sh --lab
 
   secrets:
     name: Secret scan

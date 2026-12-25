@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -193,6 +194,32 @@ func TestServerErrorWhenBusy(t *testing.T) {
 		wantProblem(t, w, want.status, want.code)
 		if got := w.Header().Get("Retry-After"); got != want.retryAfter {
 			t.Errorf("%v: Retry-After = %q, want %q", err, got, want.retryAfter)
+		}
+	}
+}
+
+// A client that goes away is no fault of the server, but its going away hides none.
+func TestServerErrorOfAnAbandonedRequest(t *testing.T) {
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	late, cancelLate := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancelLate()
+	for name, tt := range map[string]struct {
+		ctx   context.Context
+		err   error
+		level string
+	}{
+		"the client went away":              {gone, fmt.Errorf("store: %w", context.Canceled), "INFO"},
+		"another error, the client is gone": {gone, errors.New("canary"), "ERROR"},
+		"cancelled inside the server":       {t.Context(), context.Canceled, "ERROR"},
+		"the time was up":                   {late, context.DeadlineExceeded, "ERROR"},
+	} {
+		var log strings.Builder
+		w := httptest.NewRecorder()
+		ServerError(w, httptest.NewRequestWithContext(tt.ctx, http.MethodPost, "/", nil), slog.New(slog.NewJSONHandler(&log, nil)), tt.err)
+		wantProblem(t, w, http.StatusInternalServerError, CodeInternal)
+		if !strings.Contains(log.String(), `"level":"`+tt.level+`"`) {
+			t.Errorf("%s: log = %s", name, log.String())
 		}
 	}
 }

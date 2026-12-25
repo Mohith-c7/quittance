@@ -10,7 +10,7 @@
     "title": "Conflict",
     "status": 409,
     "code": "case_changed",
-    "detail": "The case has changed since you read it.",
+    "detail": "The case has changed since the version that the request names. Read it again.",
     "requestId": "req-44870aa9ceca"
   }
 }

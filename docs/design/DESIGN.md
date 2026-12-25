@@ -268,14 +268,35 @@ Reasons of one check. Show the short text in the witness table; add the code in 
 | `rate_limited` | Rate limited | `no_address` | No address |
 | `server_error` | Server error | `non_public_address` | Private address |
 | `tls_error` | TLS failed | `protocol_error` | Bad response |
-| `vantage_error` | Vantage point error | | |
+| `vantage_error` | Vantage point error | `address_family_unavailable` | No route to this address |
+| `too_many_addresses` | Too many addresses | | |
+
+Certificates and aliases (`tls.certificate`, `dns.dangling_cname`):
+
+| `outcomeReason` | Short text | `outcomeReason` | Short text |
+|---|---|---|---|
+| `certificate_expired` | Certificate expired | `no_alias` | No alias |
+| `certificate_name_mismatch` | Certificate for another name | `alias_target_exists` | Alias target exists |
+| `certificate_not_yet_valid` | Certificate not valid yet | `alias_target_not_found` | Alias target missing |
+| `certificate_untrusted` | Certificate not trusted | `alias_domain_not_found` | Domain of the alias missing |
+| `certificate_valid` | Certificate valid | `alias_within_domain` | Alias inside the domain |
+| `watched_defect_absent` | Watched defect absent | `service_name_not_found` | Name missing at the service |
+| `validity_boundary` | Too close to its dates | `service_says_unclaimed` | Service says unclaimed |
+| `service_name_in_use` | Name in use at the service | `service_answer_unclear` | Service answer unclear |
+| `service_unreachable` | Service unreachable | | |
+
+- A vantage point without an outcome is "At work" (`waiting`), "No result" (`no_answer`) or "Revoked" (`revoked`). None of
+  them has an outcome icon, and none is counted.
 
 - `access_denied` and `filtered` always add in the evidence: "The path may still be public elsewhere", or "The port
   may still be reachable from elsewhere".
 - **Domain proof is different.** For `ownership.dns_txt`, `exposed` means the record is there. Show "Published" (page
   with a tick), "Not published" (page with a cross) in `ink`, and "Could not tell" as above. Never red, teal or
-  green. The reasons are "Both servers agree" or "All servers agree", "No server has it", "The name servers disagree"
-  and "No name server answered".
+  green. The reasons are "Both servers agree", "All servers agree" or "The only server has it" (`value_published`), "No server
+  has it" (`value_absent`), "The name servers disagree" (`authoritative_disagreement`), and "No name server answered" or "No
+  name server found" (`resolver_failure`). What one name server said is "Record found" (`match`), "Answered without it" or
+  "Another value" (`no_match`), "An alias, which does not count" (`alias`), "Does not know the domain" (`not_authoritative`) or
+  "No answer" (`no_answer`).
 - **One vantage point.** When the policy sets N = 1, the label "Single vantage point" (dashed ink border) stands
   beside every verdict, clean run, closure and exported summary. It cannot be hidden or dismissed.
 
@@ -406,7 +427,7 @@ first clean run against the minimum ("46 h 40 m of 48 h"), and time left in the 
 
 Newest first, grouped by day, planned run on top with a dashed line. Each entry: number, knot, one sentence with the
 actor, one line of detail, time, entry digest. Entries that changed the state name both states. A switch chooses "All
-entries" or "Runs and state changes". Say once: "Missing numbers belong to other cases."
+entries" or "Runs and state changes". Say once: "Missing numbers belong to other cases or to the organisation."
 
 ### 6.9 Buttons and links
 
@@ -489,7 +510,7 @@ Every screen has all conditions of 6.13, a page title in the form "Case title ·
 
 ### 7.1 Phase 1: identity
 
-- **Set up** (`/setup`): a single column of 400 px. Setup token with "It is in the server log", organisation name, your name,
+- **Set up** (`/setup`): a single column of 400 px. Setup token with "It is in the output of the server when it starts", organisation name, your name,
   email, password. Say "This page closes for good after setup". Afterwards go to the application. If setup is
   done, say so and link to sign-in.
 - **Sign in:** email, password, one button. One error for every wrong combination: "The email or password is not right." Somebody

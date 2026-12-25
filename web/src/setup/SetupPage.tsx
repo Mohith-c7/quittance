@@ -71,7 +71,7 @@ function SetupForm() {
         fields={fields}
         error={setup.error}
         errorFields={{
-          setup_token_invalid: { field: "setupToken", message: "The setup token is not right. Copy it from the server log." },
+          setup_token_invalid: { field: "setupToken", message: "The setup token is not right. Copy it from the output of the server when it starts." },
         }}
         validate={({ password, repeatedPassword }) =>
           password === repeatedPassword ? {} : { repeatedPassword: "The passwords are not the same." }
@@ -83,7 +83,7 @@ function SetupForm() {
         <TextField
           name="setupToken"
           label="Setup token"
-          hint="It is in the server log, unless the operator has chosen one."
+          hint="It is in the output of the server when it starts, unless the operator has chosen one."
           autoComplete="off"
           spellCheck={false}
           required

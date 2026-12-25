@@ -18,7 +18,7 @@ import {
 } from "./client";
 
 const signal = new AbortController().signal;
-const organization = { ...orgA, createdAt: "2026-12-01T10:00:00Z" };
+const organization = { id: orgA.id, slug: orgA.slug, name: orgA.name, createdAt: "2026-12-01T10:00:00Z" };
 const apiKey = {
   id: "e0000000-0000-7000-8000-000000000005",
   name: "k",
@@ -37,7 +37,7 @@ const routes: Routes = {
   "PUT /api/v1/account/password": json(adminSession),
   "POST /api/v1/members": json(member, 201),
   [`PATCH ${memberRoute}`]: json(member),
-  "POST /api/v1/api-keys": json({ apiKey, secret: "s" }, 201),
+  "POST /api/v1/api-keys": json({ apiKey, secret: `qtn_${"s".repeat(43)}` }, 201),
   [`DELETE /api/v1/api-keys/${apiKey.id}`]: noContent,
   "POST /api/v1/organizations": json(organization, 201),
 };
@@ -62,7 +62,7 @@ test.each(Object.entries(changes))("%s sends the token of the session", async (_
   await getSession(signal);
   await change();
   expect(sent).toHaveLength(2);
-  expect(sent[1]?.csrf).toBe("csrf-of-ada");
+  expect(sent[1]?.csrf).toBe(adminSession.csrfToken);
 });
 
 test("reading sends no token, and a session that has ended leaves none behind", async () => {

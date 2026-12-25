@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 
-import { expectFitsInWideFont, setWideFont } from "./fit";
+import { expectFits, expectFitsInWideFont, fitWidths, setWideFont } from "./fit";
 
 /** Set to a directory to keep pictures of every view for a design review. */
 const pictures = process.env["QUITTANCE_E2E_PICTURES"];
@@ -35,7 +35,7 @@ export async function watch(context: BrowserContext, problems: string[]): Promis
 
 /**
  * Checks the current view in both themes: nothing scrolls sideways from 320 px on, and axe finds nothing at 1440 and
- * 375 px. Then whether it fits in the wider fonts of other systems. Leaves the size, the theme and the font as they were.
+ * 375 px. Then whether it fits in the font of this system and in the wider ones of others. Leaves the size, the theme and the font as they were.
  */
 export async function inspect(page: Page, view: string): Promise<void> {
   const before = page.viewportSize();
@@ -70,6 +70,7 @@ export async function inspect(page: Page, view: string): Promise<void> {
     }
     await setWideFont(page, false);
   }
+  await expectFits(page, view, fitWidths);
   await expectFitsInWideFont(page, view);
   if (before !== null) await page.setViewportSize(before);
 }

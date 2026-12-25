@@ -7,7 +7,7 @@
     "title": "Conflict",
     "status": 409,
     "code": "hostname_in_use",
-    "detail": "A case is about this host name.",
+    "detail": "There is a case about this host name.",
     "requestId": "req-12e3b91b7e64"
   }
 }
