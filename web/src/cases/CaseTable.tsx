@@ -121,10 +121,13 @@ function withFewNew(rows: readonly Case[], there: ReadonlySet<string>): readonly
 /**
  * The list is read again while somebody uses it, and rows come, go and change their group. The row in use stays where it is on
  * the screen, and the page scrolls under it: else a press would meet another case. In use is the row with the focus, or that
- * under the pointer, or that of the open panel. A class, because only this method of one runs before the page changes.
+ * under the pointer, or that of the open panel. The answer to another question, such as another order, begins at its top
+ * instead. A class, because only this method of one runs before the page changes.
  */
-class RowInUseStays extends Component {
-  override getSnapshotBeforeUpdate(): { row: Element; top: number } | null {
+class RowInUseStays extends Component<{ question: string; waiting: boolean }> {
+  override getSnapshotBeforeUpdate(before: Readonly<{ question: string; waiting: boolean }>): { row: Element; top: number } | null {
+    // While the answer is awaited, the rows are still those of the question before.
+    if (before.question !== this.props.question || before.waiting) return null;
     const row = ["[data-case]:focus-within", "[data-case]:hover", "[data-case][data-selected]"]
       .map((which) => document.querySelector(which))
       .find((found) => found !== null);
@@ -282,7 +285,7 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
           ))}
         </tr>
       </thead>
-      <RowInUseStays />
+      <RowInUseStays question={address} waiting={busy} />
       <tbody role="rowgroup" onClick={onClick}>
         {instead !== undefined ? (
           <tr role="row" className="instead">

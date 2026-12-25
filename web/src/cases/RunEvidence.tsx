@@ -305,7 +305,7 @@ function Observations({ run, check, loading }: { run: Run; check: Check | undefi
                   <td role="cell" className={`${cell} md:w-px`}>
                     {observation !== undefined && <Signed by={observation} />}
                   </td>
-                  <td role="cell" className={`${cell} whitespace-nowrap md:w-px`}>
+                  <td role="cell" className={`${cell} min-[16rem]:whitespace-nowrap md:w-px`}>
                     {observation !== undefined && <Digest label={`envelope digest of ${vantage.name}`} value={observation.envelopeDigest} />}
                   </td>
                 </>

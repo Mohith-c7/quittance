@@ -374,7 +374,7 @@ test("every page fits when the browser is set to text of twice the size", async 
   for (const path of ["/cases", `/cases?case=${confirmed}`, `/cases/${verifying}`, "/cases/new", "/cases/import", "/evidence/packs"]) {
     await page.goto(`${baseURL ?? ""}${path}`);
     await page.waitForLoadState("networkidle");
-    for (const width of [375, 640, 768, 1024, 1440, 1920]) {
+    for (const width of [320, 375, 640, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoSidewaysScroll(page, `${path} with text of 200 %`);
     }
@@ -408,6 +408,22 @@ test("an open list follows the checks by itself, and the row in use stays under 
     expect(Math.abs((await top(30)) - before), `the row with the ${use} has moved`).toBeLessThanOrEqual(1);
     if (use === "focus") await expect(link(30)).toBeFocused();
   }
+});
+
+test("another order or view of the list begins at its top, also with the panel of a case open", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const cases = manyCases(90).map((c, i): Case => ({ ...c, title: `Case ${String(i)}` }));
+  const replies = await serve(page, { replies: { "GET /cases": ok({ items: cases }) } });
+  await page.goto("/cases?sort=title");
+  await page.getByRole("link", { name: "Case 3", exact: true }).click();
+  await expect(page).toHaveURL(/case=/);
+  const first = page.locator("[data-case]").first();
+
+  // The open case is near the end of the next answer.
+  replies["GET /cases"] = ok({ items: [...cases].reverse() });
+  await page.getByRole("columnheader", { name: "Severity" }).getByRole("button").click();
+  await expect(first).toContainText("Case 89");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test("on a phone the entries in the sentence about a pack stand as close as other words", async ({ page }) => {

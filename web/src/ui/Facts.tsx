@@ -27,7 +27,7 @@ export function Section({ title, note, actions, children }: SectionProps) {
  * panel the limit is lower, because a digest there needs the room to stay on one line.
  */
 export function Facts({ inPanel = false, children }: { inPanel?: boolean; children: ReactNode }) {
-  return <dl className={`grid ${inPanel ? "grid-cols-[fit-content(min(7.5rem,45%))_minmax(0,1fr)]" : "grid-cols-[fit-content(min(13rem,45%))_minmax(0,1fr)]"} max-md:grid-cols-[fit-content(min(8.5rem,42%))_minmax(0,1fr)] gap-x-4 gap-y-1.5`}>{children}</dl>;
+  return <dl className={`grid ${inPanel ? "grid-cols-[fit-content(min(7.5rem,45%))_minmax(0,1fr)]" : "grid-cols-[fit-content(min(13rem,45%))_minmax(0,1fr)]"} max-md:grid-cols-[fit-content(min(8.5rem,42%))_minmax(0,1fr)] max-[16rem]:grid-cols-1 gap-x-4 gap-y-1.5`}>{children}</dl>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {

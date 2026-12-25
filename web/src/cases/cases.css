@@ -849,3 +849,17 @@
     }
   }
 }
+/* A phone with large text: beside the number and the knot no word would fit, so the text stands below, without the line. */
+@media (width < 16rem) {
+  .record > .day {
+    padding-left: 0;
+  }
+  .record > .day::before,
+  .record > .entry > .knot::after {
+    display: none;
+  }
+  .record > .entry > :is(.what, .when) {
+    grid-column: 1 / -1;
+    padding-left: 0;
+  }
+}

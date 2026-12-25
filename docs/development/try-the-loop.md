@@ -16,8 +16,8 @@ prepared a result. If you skip a step, the case does not close.
 - The website with the mistake is a small program that you start and stop.
 - One vantage point does all checks. A real installation has several in different networks, and more than one has to agree. Several on one computer
   would see the same and prove nothing more, so the lab has none. The screens say **Single vantage point** wherever this matters.
-- The vantage point may reach your own computer, which it otherwise refuses. The screens say **Relaxed network rules**, and the check of the pack
-  warns of it.
+- The vantage point may reach your own computer, which it otherwise refuses. The screens say **Relaxed network rules** beside what it
+  saw. The page of a pack does not say it yet, but the check of the pack warns of it.
 
 Only your own computer can open this Quittance. Do not change that: whoever may add findings to it can look for open ports in your network.
 
@@ -145,7 +145,8 @@ You see **VERIFIED**, then the warnings about the lab, and one closure that says
 first and it still works.
 
 Now open the downloaded file with Notepad. Find the word `chain`, change one digit in the first long number after it, for example a 1 to a 2, and save. In
-the window of the check press the arrow up key and then Enter. You see **VERIFICATION FAILED** and which entry is not the one that was signed. *2 minutes.*
+the window of the check press the arrow up key and then Enter. You see **VERIFICATION FAILED** and which entry is not the one that was signed. To see it pass again, delete the changed file first, and then download the pack once
+more. *2 minutes.*
 
 In real use the recipient must have the fingerprint after `--trusted-key` from you, and not from the message with the pack.
 
