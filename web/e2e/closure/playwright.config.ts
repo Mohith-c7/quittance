@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// `pnpm test:closure` builds the product first. It is no part of scripts/check.sh yet: its answers are invented, and the
-// journey in e2e/journey.spec.ts takes over once a server has these operations.
+// `pnpm test:closure` builds the product first. It is no part of scripts/check.sh: its answers are invented, and e2e/lab goes
+// through the loop against the real server. This one stays for what the lab cannot show, because it has one vantage point, one
+// name server and the real clock: vantage points that disagree, a name server that lags behind, clean runs over days.
 export default defineConfig({
   testDir: ".",
   testMatch: "*.journey.ts",

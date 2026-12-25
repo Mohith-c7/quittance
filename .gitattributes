@@ -6,3 +6,5 @@
 *.png binary
 *.ico binary
 *.woff2 binary
+# cmd.exe needs the line endings of Windows.
+*.cmd text eol=crlf

@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { actOnCase, findCases, getCase, type Case, type CaseActionName, type CaseDetail } from "../api/cases";
+import { actOnCase, findCases, getCase, type Case, type CaseActionName, type CaseDetail, type NextStep } from "../api/cases";
 import type { Page } from "../api/client";
 import { useOrganizationKey } from "../session/session";
 
@@ -18,13 +18,15 @@ export function useCaseDetail(id: string | undefined) {
     queryKey: useCaseKey(id),
     queryFn: ({ signal }) => getCase(id ?? "", signal),
     enabled: id !== undefined,
-    refetchInterval: ({ state }) => {
-      const step = state.data?.case.nextStep;
-      if (step?.actor !== "check") return 60 * second;
-      const due = step.running || (step.at !== undefined && new Date(step.at).getTime() <= Date.now());
-      return due ? 5 * second : 60 * second;
-    },
+    refetchInterval: ({ state }) => untilNextLook(state.data?.case.nextStep, Date.now()),
   });
+}
+
+/** How long the page of a case waits before it reads the case again: until its check is due, and at most a minute. */
+export function untilNextLook(step: NextStep | undefined, now: number): number {
+  if (step?.actor !== "check") return 60 * second;
+  const left = step.running ? 0 : step.at === undefined ? Infinity : new Date(step.at).getTime() - now;
+  return Math.min(Math.max(left, 5 * second), 60 * second);
 }
 
 /** Stores what the server answered, so that every view shows the case as it is now. */
