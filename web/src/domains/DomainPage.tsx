@@ -9,6 +9,7 @@ import { RunEvidence, useRun } from "../cases/RunEvidence";
 import { evidenceAnchor, runParam } from "../cases/RunLink";
 import { actorName, atText } from "../cases/words";
 import { EntryLink } from "../ledger/EntryLink";
+import { useEntryShown } from "../ledger/head";
 import { usePermission } from "../session/session";
 import { Breadcrumb } from "../ui/Breadcrumb";
 import { Button, ButtonLink } from "../ui/Button";
@@ -19,7 +20,7 @@ import { CopyButton } from "../ui/Copy";
 import { CouldNotTellIcon, DownIcon, KeyIcon, NotPublishedIcon, PlannedIcon, PublishedIcon, RecordIcon } from "../ui/icons";
 import { useMessages } from "../ui/Messages";
 import { Note, Notice } from "../ui/Notice";
-import { SingleVantagePoint } from "../ui/Outcome";
+import { RelaxedNetworkRules, SingleVantagePoint } from "../ui/Outcome";
 import { ErrorState, Loading } from "../ui/States";
 import { Time } from "../ui/Time";
 import { useDomainDetail, useDomainKey, useDomainsKey, useStoreDomain } from "./data";
@@ -81,6 +82,8 @@ function DomainView({ detail, title, stale, now }: DomainViewProps) {
   const canRemove = usePermission("domain.remove");
   const [search] = useSearchParams();
   const run = search.get(runParam);
+  useEntryShown(Math.max(detail.issuedEntry, proof.entry ?? 0, lastCheck?.entry ?? 0));
+  const relaxed = useRelaxed(lastCheck);
   return (
     <>
       <Breadcrumb to="/domains" label="Domains" here={name} />
@@ -104,14 +107,14 @@ function DomainView({ detail, title, stale, now }: DomainViewProps) {
         </div>
       )}
       <div className="-mx-gutter">
-        <ProofChain detail={detail} />
+        <ProofChain detail={detail} relaxed={relaxed} />
       </div>
       <div className="grid gap-x-10 gap-y-8 pt-5 xl:grid-cols-[minmax(0,1fr)_23.75rem]">
         <div className="grid min-w-0 content-start gap-8">
           {proven && domain.hostnames === 0 && <NextStep />}
           {!proven && <RecordToCreate detail={detail} />}
-          <LastCheck detail={detail} now={now} />
-          {run !== null && <CheckEvidence runId={run} domain={domain} />}
+          <LastCheck detail={detail} relaxed={relaxed} now={now} />
+          {run !== null && <CheckEvidence runId={run} domain={domain} last={lastCheck?.summary.runId} />}
           {!proven && <Help recordName={record.name} checked={lastCheck !== undefined} />}
           {proven && <RecordToKeep detail={detail} />}
           <HostnamesSection domain={domain} />
@@ -135,6 +138,13 @@ function DomainView({ detail, title, stale, now }: DomainViewProps) {
       </div>
     </>
   );
+}
+
+/** Whether the last check was made with relaxed network rules. Only its run tells, which not everybody may read. */
+function useRelaxed(check: DomainCheck | undefined): boolean {
+  const canRead = usePermission("run.read");
+  const run = useRun(canRead ? check?.summary.runId : undefined, false).data?.run;
+  return run?.state === "concluded" && run.netguard === "relaxed";
 }
 
 /** What the state of the proof means for the checks. */
@@ -177,7 +187,7 @@ function Waiting({ domain: { id, blockedCases: count } }: { domain: Domain }) {
 
 // ---------- the four steps ----------
 
-function ProofChain({ detail }: { detail: DomainDetail }) {
+function ProofChain({ detail, relaxed }: { detail: DomainDetail; relaxed: boolean }) {
   const { domain, issuedEntry, addedBy, lastCheck, runningCheck } = detail;
   const { proof } = domain;
   return (
@@ -193,7 +203,7 @@ function ProofChain({ detail }: { detail: DomainDetail }) {
           detail: <Time value={domain.addedAt} />,
         },
         { title: "Record published", ...published(lastCheck) },
-        { title: "Quorum agrees", ...agreed(lastCheck, runningCheck !== undefined) },
+        { title: "Quorum agrees", ...agreed(lastCheck, runningCheck !== undefined, relaxed) },
         {
           title: "Control proven",
           Icon: KeyIcon,
@@ -241,7 +251,7 @@ function published(check: DomainCheck | undefined): Step {
   };
 }
 
-function agreed(check: DomainCheck | undefined, running: boolean): Step {
+function agreed(check: DomainCheck | undefined, running: boolean, relaxed: boolean): Step {
   if (check === undefined) {
     return running
       ? { state: "in_progress", holds: false, Icon: PlannedIcon, fact: "Check under way" }
@@ -254,11 +264,17 @@ function agreed(check: DomainCheck | undefined, running: boolean): Step {
   const points = `${String(agreeing)} of ${String(results.length)} vantage ${results.length === 1 ? "point" : "points"}`;
   const fact = n === 1 ? points : `${points}, ${String(m)} must agree`;
   const link = entry !== undefined && { entry: <EntryLink entry={entry} /> };
+  const marks = (n === 1 || relaxed) && (
+    <span className="flex flex-wrap gap-x-2">
+      {n === 1 && <SingleVantagePoint />}
+      {relaxed && <RelaxedNetworkRules />}
+    </span>
+  );
   switch (summary.verdict) {
     case "exposed":
-      return { state: "recorded", Icon: PublishedIcon, ...link, fact, detail: n === 1 && <SingleVantagePoint /> };
+      return { state: "recorded", Icon: PublishedIcon, ...link, fact, detail: marks };
     case "not_exposed":
-      return { state: "blocked", Icon: NotPublishedIcon, ...link, fact: `Not found by ${fact}`, detail: n === 1 && <SingleVantagePoint /> };
+      return { state: "blocked", Icon: NotPublishedIcon, ...link, fact: `Not found by ${fact}`, detail: marks };
     case "inconclusive":
       return { state: "unsure", Icon: CouldNotTellIcon, ...link, fact, detail: "Not settled yet" };
   }
@@ -349,7 +365,7 @@ function Part({ label, copy, children }: { label: string; copy?: ReactNode; chil
 
 const noteTones = { exposed: "neutral", not_exposed: "neutral", inconclusive: "unsure" } as const;
 
-function LastCheck({ detail, now }: { detail: DomainDetail; now: Date }) {
+function LastCheck({ detail, relaxed, now }: { detail: DomainDetail; relaxed: boolean; now: Date }) {
   const { domain, record, lastCheck, runningCheck, nextCheckAt } = detail;
   const store = useStoreDomain();
   const client = useQueryClient();
@@ -381,6 +397,7 @@ function LastCheck({ detail, now }: { detail: DomainDetail; now: Date }) {
               </span>
             )}
             {lastCheck.summary.policy.n === 1 && <SingleVantagePoint />}
+            {relaxed && <RelaxedNetworkRules />}
           </p>
         )}
         {canManage && (
@@ -451,9 +468,10 @@ function LastCheck({ detail, now }: { detail: DomainDetail; now: Date }) {
   );
 }
 
-/** The run that the address names, for example from an entry of the ledger. */
-function CheckEvidence({ runId, domain }: { runId: string; domain: Domain }) {
+/** The run that the address names, for example from an entry of the ledger. A newer check does not take its place, so it says so. */
+function CheckEvidence({ runId, domain, last }: { runId: string; domain: Domain; last: string | undefined }) {
   const query = useRun(runId, false);
+  const title = query.data?.run.state === "concluded" && last !== undefined && last !== runId ? "Signed evidence of an earlier check" : "Signed evidence";
   const other = query.data !== undefined && query.data.domainId !== domain.id;
   useEffect(() => {
     const frame = document.getElementById(evidenceAnchor);
@@ -461,9 +479,9 @@ function CheckEvidence({ runId, domain }: { runId: string; domain: Domain }) {
     frame?.focus({ preventScroll: true });
   }, [runId]);
   return (
-    <section aria-label="Signed evidence" className="min-w-0">
+    <section aria-label={title} className="min-w-0">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2>Signed evidence</h2>
+        <h2>{title}</h2>
         <Link to={{ search: "" }} replace className="link ml-auto text-small max-md:inline-flex max-md:min-h-11 max-md:items-center">
           Hide it
         </Link>

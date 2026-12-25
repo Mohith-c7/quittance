@@ -83,7 +83,7 @@ export function Digest({ label, value }: DigestProps) {
         type="button"
         title={value}
         onClick={copy}
-        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex items-center gap-1.5 rounded-control px-1.5 text-left text-ink-2 max-md:py-3.25 hover:bg-sunken hover:text-ink md:min-h-6"
+        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex items-center gap-1.5 rounded-control px-1.5 text-left text-ink-2 max-[16rem]:wrap-anywhere max-md:py-3.25 hover:bg-sunken hover:text-ink md:min-h-6"
       >
         {shorten(value)}
         {result === "copied" ? <span className="font-sans">Copied</span> : <CopyIcon className="size-3.5" />}

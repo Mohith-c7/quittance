@@ -427,7 +427,7 @@ first clean run against the minimum ("46 h 40 m of 48 h"), and time left in the 
 
 Newest first, grouped by day, planned run on top with a dashed line. Each entry: number, knot, one sentence with the
 actor, one line of detail, time, entry digest. Entries that changed the state name both states. A switch chooses "All
-entries" or "Runs and state changes". Say once: "Missing numbers belong to other cases."
+entries" or "Runs and state changes". Say once: "Missing numbers belong to other cases or to the organisation."
 
 ### 6.9 Buttons and links
 
@@ -510,7 +510,7 @@ Every screen has all conditions of 6.13, a page title in the form "Case title ·
 
 ### 7.1 Phase 1: identity
 
-- **Set up** (`/setup`): a single column of 400 px. Setup token with "It is in the server log", organisation name, your name,
+- **Set up** (`/setup`): a single column of 400 px. Setup token with "It is in the output of the server when it starts", organisation name, your name,
   email, password. Say "This page closes for good after setup". Afterwards go to the application. If setup is
   done, say so and link to sign-in.
 - **Sign in:** email, password, one button. One error for every wrong combination: "The email or password is not right." Somebody

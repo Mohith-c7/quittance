@@ -6,6 +6,7 @@ import { countCases, listCases, type Case, type CaseActionName, type CaseCounts,
 import { ApiError } from "../api/client";
 import { describeError } from "../api/errors";
 import { useDomainDetail } from "../domains/data";
+import { useEntryShown } from "../ledger/head";
 import { usePreference } from "../preference";
 import { usePermission } from "../session/session";
 import { BulkBar } from "../ui/BulkBar";
@@ -25,7 +26,7 @@ import { BulkForm, type BulkAct } from "./BulkForm";
 import { CaseForm } from "./CaseForms";
 import { CasePanel } from "./CasePanel";
 import { CaseTable, inGroups, withoutRepeats, type TableListener } from "./CaseTable";
-import { useCaseDetail, useCasesKey } from "./data";
+import { untilNextLookAtList, useCaseDetail, useCasesKey } from "./data";
 import { densityPreference, filterOf, params as names, readAddress, toAddress, views, withChange, type ListState } from "./view";
 import { FirstSteps } from "./FirstSteps";
 import { groupNames } from "./words";
@@ -48,7 +49,7 @@ export function CasesPage() {
   const list = useList(
     useCasesKey("list", filter, sort),
     (cursor, signal) => listCases(filter, sort, cursor, signal),
-    { keepPrevious: true },
+    { keepPrevious: true, readAgainAfter: (cases) => untilNextLookAtList(cases, Date.now()) },
   );
   const { query, showMore } = list;
   const grouped = sort === "next";
@@ -60,8 +61,11 @@ export function CasesPage() {
     queryKey: useCasesKey("counts", filter),
     queryFn: ({ signal }) => countCases(filter, signal),
     placeholderData: keepPreviousData,
+    // With the rows, so that the numbers above them belong to them.
+    refetchInterval: ({ state }) => state.data !== undefined && untilNextLookAtList(list.rows, Date.now()),
   });
   const counts = numbers.data;
+  useEntryShown(Math.max(0, ...rows.map(({ version }) => version)));
 
   const canReadDomains = usePermission("domain.read");
   const domain = useDomainDetail(canReadDomains ? domainId : undefined).data?.domain.name;
@@ -104,7 +108,11 @@ export function CasesPage() {
   const at = rows.findIndex(({ id }) => id === address.selected);
   // A link can name a case that the list does not show, or not any more.
   const elsewhere = useCaseDetail(at === -1 ? address.selected : undefined);
-  const selected: Case | undefined = rows[at] ?? elsewhere.data?.case;
+  const found: Case | undefined = rows[at] ?? elsewhere.data?.case;
+  // A case that leaves the list while its panel is open is asked for by itself, and the panel stays meanwhile.
+  const [lastFound, setLastFound] = useState(found);
+  if (found !== undefined && found !== lastFound) setLastFound(found);
+  const selected = found ?? (lastFound?.id === address.selected && !elsewhere.isError ? lastFound : undefined);
   const [slide, setSlide] = useState(false);
   const select = (id: string) => {
     // The first case is a step that Back undoes. Going on to others is not.

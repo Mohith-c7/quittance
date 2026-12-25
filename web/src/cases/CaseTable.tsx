@@ -1,4 +1,4 @@
-import { Fragment, memo, useDeferredValue, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { Component, Fragment, memo, useDeferredValue, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { Link } from "react-router";
 
 import type { Case, CaseCounts, NextActor } from "../api/cases";
@@ -112,6 +112,38 @@ export function withoutRepeats(rows: readonly Case[]): readonly Case[] {
   return once.length === rows.length ? rows : once;
 }
 
+/** The rows without the new ones that are more than a screen shows. */
+function withFewNew(rows: readonly Case[], there: ReadonlySet<string>): readonly Case[] {
+  let left = atOnce;
+  return rows.filter(({ id }) => there.has(id) || left-- > 0);
+}
+
+/**
+ * The list is read again while somebody uses it, and rows come, go and change their group. The row in use stays where it is on
+ * the screen, and the page scrolls under it: else a press would meet another case. In use is the row with the focus, or that
+ * under the pointer, or that of the open panel. A class, because only this method of one runs before the page changes.
+ */
+class RowInUseStays extends Component {
+  override getSnapshotBeforeUpdate(): { row: Element; top: number } | null {
+    const row = ["[data-case]:focus-within", "[data-case]:hover", "[data-case][data-selected]"]
+      .map((which) => document.querySelector(which))
+      .find((found) => found !== null);
+    if (row == null) return null;
+    const { top, bottom } = row.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight ? { row, top } : null;
+  }
+
+  override componentDidUpdate(_props: unknown, _state: unknown, before: { row: Element; top: number } | null) {
+    if (before === null || !before.row.isConnected) return;
+    const moved = before.row.getBoundingClientRect().top - before.top;
+    if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+  }
+
+  override render() {
+    return null;
+  }
+}
+
 /** One table for all views of the cases. */
 export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
   const { ref, listener, rows, groups, onlyGroup, sort, selected, marked } = props;
@@ -186,10 +218,10 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
     );
   };
 
-  // The rows that are in view are painted first, and the others right after. Rows that were there already stay.
+  // Of new rows only as many as are in view are painted first, and the others right after. Rows that were there already stay,
+  // wherever they are now: the focus can be in one of them.
   const settled = useDeferredValue(rows);
-  const known = settled === rows ? rows.length : rows.findIndex((row, i) => row !== settled[i]);
-  const drawn = rows.slice(0, Math.max(atOnce, known === -1 ? rows.length : known));
+  const drawn = settled === rows ? rows : withFewNew(rows, new Set(settled.map(({ id }) => id)));
 
   const body: ReactNode[] = [];
   let last: NextActor | undefined;
@@ -250,6 +282,7 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
           ))}
         </tr>
       </thead>
+      <RowInUseStays />
       <tbody role="rowgroup" onClick={onClick}>
         {instead !== undefined ? (
           <tr role="row" className="instead">

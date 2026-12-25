@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 import type { Case, CaseDetail, ConcludedRun, TimelineEntry } from "../api/cases";
 import { EntryLink } from "../ledger/EntryLink";
 import { ChainBand, ChainRow, type Chain, type ChainLink, type LinkState } from "../ui/Chain";
-import { formatHours } from "../ui/clock";
+import { formatSpan } from "../ui/clock";
 import {
   ActionIcon,
   ClosedVerifiedIcon,
@@ -146,7 +146,9 @@ export function CaseChainBand({ detail }: { detail: CaseDetail }) {
             case "undecided":
               return { fact: "Could not tell", detail: when };
             case "in_progress":
-              return { fact: "Check under way", detail: "The claim is being tested" };
+              return c.nextStep.actor === "check" && !c.nextStep.running
+                ? { fact: "Check planned", detail: c.nextStep.at !== undefined && <Time value={c.nextStep.at} /> }
+                : { fact: "Check under way", detail: "The claim is being tested" };
             default:
               return c.mapping.verifiable
                 ? { fact: "Not checked yet", detail: "A quorum has to see it" }
@@ -157,7 +159,7 @@ export function CaseChainBand({ detail }: { detail: CaseDetail }) {
           const by = found.entry === undefined ? undefined : entries.get(found.entry);
           const when = found.at !== undefined && <Time value={found.at} />;
           if (found.state === "in_progress") return { fact: workText(by), detail: when };
-          if (found.state !== "recorded") return { fact: "None yet" };
+          if (found.state !== "recorded") return c.fixAttempts === 0 ? { fact: "None yet" } : { fact: "No new fix claimed", detail: lastAttempt(c) };
           const claim = runGroups.findLast((group) => group.claim !== undefined)?.claim;
           return {
             fact: claim === undefined ? "Fix claimed" : `Fix claimed by ${actorName(claim.actor)}`,
@@ -201,13 +203,13 @@ export function CaseChainBand({ detail }: { detail: CaseDetail }) {
               fact: `${String(closure.runEntries.length)} clean ${closure.runEntries.length === 1 ? "run" : "runs"}`,
               detail: (
                 <>
-                  {closure.runEntries.length > 1 && <>Over {formatHours(span)}</>}
+                  {span >= 1000 && <>Over {formatSpan(span)}</>}
                   {closureMarks}
                 </>
               ),
             };
           }
-          return { fact: "Not started", detail: "Begins when a fix is claimed" };
+          return { fact: c.fixAttempts === 0 ? "Not started" : "Not started again", detail: "Begins when a fix is claimed" };
         }),
         link("closure", "Closure", c.state === "closed_verified" ? ClosedVerifiedIcon : ClosureIcon, (found) =>
           found.state === "closed_verified"
@@ -228,6 +230,20 @@ export function CaseChainBand({ detail }: { detail: CaseDetail }) {
 }
 
 type Words = (found: ServerLink) => Pick<ChainLink, "fact" | "detail">;
+
+/** What became of the last claim, for a case that waits for another one. Nothing if something else has happened since. */
+function lastAttempt({ stateChange: { event, reason } }: Case): string | undefined {
+  switch (reason ?? event) {
+    case "still_exposed":
+      return "The last fix did not work";
+    case "verification_stalled":
+      return "The last attempt ran out of time";
+    case "regression":
+      return "The last fix did not last";
+    default:
+      return undefined;
+  }
+}
 
 const workText = (entry: TimelineEntry | undefined) =>
   entry === undefined ? "Work has started" : `${actorName(entry.actor)} is working on it`;

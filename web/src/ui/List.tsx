@@ -44,6 +44,8 @@ interface ListOptions<T> {
    * is there.
    */
   sought?: ((row: T) => boolean) | undefined;
+  /** How long to wait before the rows are read again, in milliseconds. Without it they are read when somebody comes back to the window. */
+  readAgainAfter?: (rows: readonly T[]) => number;
 }
 
 /**
@@ -53,7 +55,7 @@ interface ListOptions<T> {
 export function useList<T>(
   queryKey: QueryKey,
   load: (cursor: Cursor, signal: AbortSignal) => Promise<Page<T>>,
-  { keepPrevious = false, sought }: ListOptions<T> = {},
+  { keepPrevious = false, sought, readAgainAfter }: ListOptions<T> = {},
 ): ListQuery<T> {
   const [params, setParams] = useSearchParams();
   const { state } = useLocation() as { state: unknown };
@@ -65,6 +67,11 @@ export function useList<T>(
     initialPageParam: undefined as Cursor,
     getNextPageParam: (page) => page.nextCursor,
     ...(keepPrevious && { placeholderData: keepPreviousData }),
+    ...(readAgainAfter !== undefined && {
+      // Not after a failure of the first question: that one is told, and the person asks again.
+      refetchInterval: ({ state: { data } }: { state: { data: InfiniteData<Page<T>> | undefined } }) =>
+        data !== undefined && readAgainAfter(data.pages.flatMap((page) => page.items)),
+    }),
   });
   const { data, hasNextPage, isFetching, isError, fetchNextPage, isPlaceholderData } = query;
   const loaded = data?.pages.length ?? 0;

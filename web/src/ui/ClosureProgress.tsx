@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Slots } from "./Chain";
-import { formatDuration, formatHours, useNow } from "./clock";
+import { formatSpan, formatWait, useNow } from "./clock";
 import { NotExposedIcon, PlannedIcon } from "./icons";
 import { Note } from "./Notice";
 import { RelaxedNetworkRules, SingleVantagePoint } from "./Outcome";
@@ -26,7 +26,7 @@ interface ClosureProgressProps {
   next: string | undefined;
   /** The next run is under way. */
   running?: boolean;
-  /** The shortest time between the first and the last clean run. */
+  /** The shortest time between the first and the last clean run. 0 if the policy asks for none. */
   minimumMs: number;
   attempt: { start: string; end: string };
   /** After the count went back to 0: a sentence that names who still saw it. */
@@ -114,18 +114,21 @@ export function ClosureProgress(props: ClosureProgressProps) {
           Next run <Time value={next} />
         </p>
       )}
-      <Gauge
-        label="Since the first clean run"
-        value={first === undefined ? "None yet" : `${formatHours(since)} of ${formatHours(minimumMs)}`}
-        share={minimumMs === 0 ? 1 : since / minimumMs}
-      />
+      {/* A policy can ask for no time between the runs. Then there is nothing to wait for. */}
+      {minimumMs > 0 && (
+        <Gauge
+          label="Since the first clean run"
+          value={first === undefined ? "None yet" : `${formatSpan(since)} of ${formatSpan(minimumMs)}`}
+          share={since / minimumMs}
+        />
+      )}
       <Gauge
         label={
           <>
             Attempt {left > 0 ? "ends" : "ended"} <Time value={attempt.end} />
           </>
         }
-        value={left > 0 ? `${formatDuration(left)} left` : "No time left"}
+        value={left > 0 ? `${formatWait(left)} left` : "No time left"}
         share={(now - at(attempt.start)) / (at(attempt.end) - at(attempt.start))}
       />
     </div>

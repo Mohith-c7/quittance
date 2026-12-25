@@ -67,7 +67,9 @@ function checkTools() {
   if (go === undefined) missing.push("Go is missing. Install it from https://go.dev/dl/.");
   else if (!atLeast(go, "1.21")) missing.push(`Go ${go} is too old. Install the current version from https://go.dev/dl/.`);
   if (ask("pnpm", ["--version"]) === undefined) {
-    missing.push(`pnpm is missing. It comes through Node.js. Type this and press Enter: npm install --global pnpm@${wantedPnpm}`);
+    // Not "npm": Windows PowerShell takes that for npm.ps1, and runs no scripts unless somebody has allowed them.
+    const npm = windows ? "npm.cmd" : "npm";
+    missing.push(`pnpm is missing. It comes through Node.js. In a terminal, type this and press Enter: ${npm} install --global pnpm@${wantedPnpm}`);
   }
   if (missing.length > 0) {
     throw new Problem([...missing, "Then open a new window and start this again. A window that is open already does not find new programs."].join("\n"));

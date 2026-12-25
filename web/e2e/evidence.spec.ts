@@ -232,7 +232,7 @@ test("every page fits when the browser is set to text of twice the size", async 
   for (const path of pages) {
     await page.goto(`${baseURL ?? ""}${path}`);
     await page.waitForLoadState("networkidle");
-    for (const width of [640, 768, 1024, 1440, 1920]) {
+    for (const width of [375, 640, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoSidewaysScroll(page, `${path} with text of 200 %`);
     }

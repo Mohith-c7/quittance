@@ -23,10 +23,17 @@ Only your own computer can open this Quittance. Do not change that: whoever may 
 
 ## 1. Start
 
-Install two programs, if you do not have them:
+Install three programs, if you do not have them:
 
 - Node.js 22.22.2 or later, from <https://nodejs.org>
 - Go, from <https://go.dev/dl/>
+- pnpm, which comes through Node.js. Open a new terminal after installing Node.js, type this and press Enter:
+
+  ```
+  npm.cmd install --global pnpm@10.12.4
+  ```
+
+  Write `npm.cmd` and not `npm`: PowerShell does not run the latter unless somebody has allowed scripts on the computer.
 
 Then open the folder of Quittance and double-click `try-quittance.cmd`. In a terminal, type `.\try-quittance` in that folder.
 
@@ -120,7 +127,8 @@ before the third run: Quittance waits a minute longer than the policy asks befor
 1. Go to the window of the website and press Enter. It says **OPEN** again.
 2. Quittance checks a closed case once a day. A new finding makes it look at once: import `findings.jsonl` again as in step 6. The page says that
    the finding was joined to the case that exists already.
-3. Wait about 10 seconds, press **Show the open cases**, and open the case as before. If no case is open yet, press F5.
+3. Wait about 10 seconds, press **Show the open cases**, and open the case as before. If no case is open yet, wait: the
+   list follows the checks by itself.
 
 It is **Confirmed**, and says **Reopened. The case was closed as verified, and then a quorum saw the exposure again.** The closure
 stays on the record. *1 minute.*
@@ -130,6 +138,7 @@ stays on the record. *1 minute.*
 1. At the end of the page of the case press **Export a pack from** and the date. The days are filled in. Press **Create the pack**.
 2. Press **Download the pack**. The file goes to your folder for downloads.
 3. Press **Copy** below **Check it offline**.
+   The name of the file ends with the beginning of its digest, so the command finds this pack and no older one in the folder.
 4. Double-click `scripts\lab\check-pack.cmd`. A window opens in your folder for downloads. Paste the command with a right click and press Enter.
 
 You see **VERIFIED**, then the warnings about the lab, and one closure that says **REOPENED**. This check needs no server and no internet. You can stop Quittance
@@ -147,6 +156,9 @@ In real use the recipient must have the fingerprint after `--trusted-key` from y
 - **Start afresh:** stop Quittance and delete the folder `.cache\lab`. This deletes the organisation, its cases, its ledger and its keys for good.
 
 If port 8080 is in use, the window says so. `.\try-quittance 8081` in a terminal uses another port. The address in the text above changes with it.
+
+One browser can be signed in to only one Quittance on this computer. The port makes no difference to the cookie of the sign-in, so signing in to a
+second one ends the session in the first. Use another browser or a private window for the second.
 
 ## For engineers: the same with curl
 
@@ -282,8 +294,8 @@ fingerprint=$(api GET ledger/keys | get items.0.fingerprint)
 go run ./cmd/quittance verify .cache/lab/pack.json --trusted-key "$fingerprint"
 ```
 
-It ends with exit code 0 and prints `VERIFIED`, two closures, the first of them reopened, and a warning of the relaxed checks. Change any character of an
-envelope in the file and it fails. On a real installation the operator reads the fingerprint with `quittance key` and gives it to the recipient on
+It ends with exit code 0 and prints `VERIFIED`, two closures, the first of them reopened, and a warning of the relaxed checks. Change any character of
+a signed payload or of a signature in the file and it fails. On a real installation the operator reads the fingerprint with `quittance key` and gives it to the recipient on
 another way than the pack.
 
 ### 8. Clean up

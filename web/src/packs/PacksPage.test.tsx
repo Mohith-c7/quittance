@@ -21,7 +21,9 @@ const digestOf = async (bytes: Uint8Array<ArrayBuffer>) => Buffer.from(await cry
 const pack: Pack = { ...example<Pack>("pack-created"), sizeBytes: file.length, sha256: await digestOf(file) };
 const download = `GET /api/v1/packs/${pack.id}/download`;
 const sendFile: Answer = () => new Response(file, { headers: { "Content-Type": "application/json" } });
-const command = `quittance verify quittance-pack-1826-2121.json --trusted-key ${pack.ledgerKey}`;
+/** Two packs of the same entries have names that differ, so that the command never checks the older file. */
+const name = `quittance-pack-1826-2121-${pack.sha256.slice(0, 8)}.json`;
+const command = `quittance verify ${name} --trusted-key ${pack.ledgerKey}`;
 
 test("lists the packs with their period, range, size, maker and digest", async () => {
   open();
@@ -57,9 +59,9 @@ test("a new pack covers whole days, and comes with its download and the exact co
     names.push(this.download);
   });
   await userEvent.click(within(ready).getByRole("button", { name: "Download the pack" }));
-  expect(await screen.findByText("quittance-pack-1826-2121.json was downloaded")).toBeTruthy();
+  expect(await screen.findByText(`${name} was downloaded`)).toBeTruthy();
   // The name is the one in the command.
-  expect(names).toEqual(["quittance-pack-1826-2121.json"]);
+  expect(names).toEqual([name]);
   expect(saved).toHaveLength(1);
   click.mockRestore();
 });
@@ -94,7 +96,7 @@ test("a pack whose making got no clear answer is not told as a failure", async (
 });
 
 test("a pack from the list can be downloaded and checked later, and a failure changes nothing", async () => {
-  open({ [`GET /api/v1/packs/${pack.id}/download`]: internalError });
+  open({ "GET /api/v1/packs": json({ items: [pack] }), [`GET /api/v1/packs/${pack.id}/download`]: internalError });
   await userEvent.click(await screen.findByRole("button", { name: /entries 1826 to 2121/ }));
   const dialog = await screen.findByRole("dialog", { name: "Evidence pack" });
   expect(within(dialog).getByText(command)).toBeTruthy();

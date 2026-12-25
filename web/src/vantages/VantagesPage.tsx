@@ -256,15 +256,26 @@ function RevokeButton({ name, onPress }: { name: string; onPress: () => void }) 
 
 // ---------- enrolment ----------
 
-/** What `quittance vantage` reads (internal/config). A shell passes all of it on to the program, and nothing stays set. */
-export const enrolCommand = ({ name, token }: Pick<VantageEnrolmentToken, "name" | "token">, server = window.location.origin) =>
-  [
-    `QUITTANCE_VANTAGE_SERVER_URL=${server}`,
-    `QUITTANCE_VANTAGE_ENROLMENT_TOKEN=${token}`,
-    `QUITTANCE_VANTAGE_STATE_FILE=./${name}.json`,
-    "QUITTANCE_DNS_RESOLVERS=1.1.1.1,8.8.8.8",
-    "quittance vantage",
-  ].join(" \\\n");
+/** What `quittance vantage` reads (internal/config). */
+const enrolSettings = ({ name, token }: Pick<VantageEnrolmentToken, "name" | "token">) => [
+  ["QUITTANCE_VANTAGE_SERVER_URL", window.location.origin],
+  ["QUITTANCE_VANTAGE_ENROLMENT_TOKEN", token],
+  ["QUITTANCE_VANTAGE_STATE_FILE", `./${name}.json`],
+  ["QUITTANCE_DNS_RESOLVERS", "1.1.1.1,8.8.8.8"],
+] as const;
+
+type EnrolCommand = (created: Pick<VantageEnrolmentToken, "name" | "token">) => string;
+
+/** For sh and those like it, which pass the settings on to the program and keep none. No value needs quotes. */
+const posixCommand: EnrolCommand = (created) =>
+  [...enrolSettings(created).map(([name, value]) => `${name}=${value}`), "quittance vantage"].join(" \\\n");
+
+/** PowerShell has no such form: it sets them for its window. */
+const powerShellCommand: EnrolCommand = (created) =>
+  [...enrolSettings(created).map(([name, value]) => `$env:${name} = '${value}'`), "quittance vantage"].join("\n");
+
+/** Whether the address of this page leads every computer to itself. */
+const onLoopback = () => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/.test(window.location.hostname);
 
 const nameRule = "Use lower case letters, digits and hyphens, at most 63, with a letter or digit at both ends.";
 
@@ -292,8 +303,22 @@ function EnrolDialog({ onClose }: { onClose: () => void }) {
         </p>
         <section className="border-t border-line pt-3">
           <h3 className="mb-1.5">On the other machine</h3>
-          <p className="mb-2">Run this in a shell there, with the program that this server runs. It keeps running, and makes its own key.</p>
-          <SecretValue label="Command" value={enrolCommand(created)} lines />
+          <p className="mb-2">
+            Run one of these there, with the program that this server runs. It keeps running, and makes its own key. If the shell does not find{" "}
+            <span className="data">quittance</span>, write the whole path of the program instead.
+          </p>
+          {onLoopback() && (
+            <div className="mb-3">
+              <Note>
+                <b>{window.location.origin} is this computer only.</b> On another machine write the address at which it reaches this server. If the
+                server listens only here, no other machine can.
+              </Note>
+            </div>
+          )}
+          <div className="grid gap-3">
+            <SecretValue label="Command for a Linux or macOS shell" value={posixCommand(created)} lines />
+            <SecretValue label="Command for PowerShell on Windows" value={powerShellCommand(created)} lines />
+          </div>
           <ul className="mt-2 list-disc pl-4.5 text-small text-ink-2 *:py-0.5">
             <li>The key stays in the file beside it. Whoever has the file is this vantage point, so keep it secret. Later starts need the file and not the token.</li>
             <li>The two name servers belong to Cloudflare and Google, who see which host names are checked. You can write others that answer everybody.</li>

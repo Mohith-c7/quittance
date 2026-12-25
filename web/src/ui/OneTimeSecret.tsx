@@ -30,7 +30,7 @@ export function SecretValue({ label, value, lines = false }: { label: string; va
         >
           {value}
         </code>
-        <CopyButton what={/^[A-Z]{2}/.test(label) ? label : label.toLowerCase()} value={value} onFailure={() => text.current?.focus()} />
+        <CopyButton what={/^[A-Z]{2}/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)} value={value} onFailure={() => text.current?.focus()} />
       </div>
     </div>
   );

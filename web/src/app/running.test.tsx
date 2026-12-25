@@ -49,7 +49,7 @@ test.each(forms)("the form behind '$opener' stays until the answer is there, and
   expect(within(form).queryByRole("alert")).toBeNull();
   expect(form.isConnected).toBe(true);
 
-  const refused = await problem(500, "internal", "Something went wrong.")(new Request("http://localhost/"));
+  const refused = await problem(500, "internal_error", "Something went wrong.")(new Request("http://localhost/"));
   await act(async () => {
     answer(refused);
     await Promise.resolve();

@@ -35,6 +35,16 @@ export function formatDuration(ms: number): string {
   return ms < day ? formatHours(ms) : `${String(Math.floor(ms / day))} d`;
 }
 
+/** How long until something or since it. Less than a minute has words, because "in 0 m" says that it is now. */
+export function formatWait(ms: number): string {
+  return ms < minute ? "under a minute" : formatDuration(ms);
+}
+
+/** A span that a policy sets or that was measured: "48 h", and "30 s" where minutes would say nothing. */
+export function formatSpan(ms: number): string {
+  return ms < minute ? `${String(Math.floor(ms / 1000))} s` : formatHours(ms);
+}
+
 /** Exact, with a comma for thousands. */
 export function formatCount(n: number): string {
   return n.toLocaleString("en-GB");

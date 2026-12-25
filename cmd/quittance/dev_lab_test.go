@@ -20,6 +20,27 @@ import (
 	"github.com/Mohith-c7/quittance/pkg/verifier"
 )
 
+// A lab reaches this machine and its network for whoever may add findings, so nobody else may reach the lab.
+func TestTheLabListensOnlyOnThisMachine(t *testing.T) {
+	for addr, refused := range map[string]bool{
+		":8080": true, "0.0.0.0:0": true, "[::]:0": true, "192.0.2.1:0": true, "lab.example.com:0": true,
+		"127.0.0.1:0": false, "127.0.0.2:0": false, "[::1]:0": false, "localhost:0": false,
+	} {
+		getenv := func(name string) string {
+			return map[string]string{config.ListenAddrVar: addr, labDomainVar: "not a domain"}[name]
+		}
+		// The next thing that a start looks at is the domain, so nothing begins either way.
+		devDir := t.TempDir()
+		err := runDev(t.Context(), getenv, io.Discard, devDir, devDir)
+		if err == nil || !strings.Contains(err.Error(), labDomainVar) {
+			t.Fatalf("%s: %v", addr, err)
+		}
+		if got := strings.Contains(err.Error(), "listens only on this machine"); got != refused {
+			t.Errorf("%s: refused = %t, want %t: %v", addr, got, refused, err)
+		}
+	}
+}
+
 // The closure loop as README.md describes it for a developer: `quittance dev` with the lab, in real time, with the zone file and
 // a program on this machine as the only things that the developer changes.
 func TestTheLoopInTheLab(t *testing.T) {

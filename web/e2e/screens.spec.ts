@@ -404,7 +404,7 @@ test("every page fits when the browser is set to text of twice the size", async 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "44px");
     await page.waitForLoadState("networkidle");
-    for (const width of [640, 768, 1024, 1440, 1920]) {
+    for (const width of [375, 640, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoSidewaysScroll(page, `${path} with text of 200 %`);
     }

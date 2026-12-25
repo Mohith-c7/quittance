@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import { listAllCaseRuns, type Case, type CaseActionName, type CaseDetail, type CaseOwnership, type Run, type RunGroup } from "../api/cases";
+import { useEntryShown } from "../ledger/head";
 import { useOrganizationKey, usePermission } from "../session/session";
 import { isolated } from "../ui/bidi";
 import { ButtonLink } from "../ui/Button";
@@ -82,6 +83,7 @@ function CaseView({ detail, stale }: { detail: CaseDetail; stale: boolean }) {
   const [acting, setActing] = useState<{ action: CaseActionName; of: Case }>();
   const [search, setSearch] = useSearchParams();
   const { state, hash } = useLocation() as { state: unknown; hash: string };
+  useEntryShown(Math.max(c.version, ownership.entry ?? 0));
 
   // ---------- the runs ----------
 

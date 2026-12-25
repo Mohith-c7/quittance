@@ -26,7 +26,11 @@ import { EmptyState } from "../ui/States";
 import type { Column } from "../ui/Table";
 import { Time } from "../ui/Time";
 
-const fileName = ({ fromEntry, toEntry }: Pack) => `quittance-pack-${String(fromEntry)}-${String(toEntry)}.json`;
+/**
+ * With the beginning of its digest: two packs can cover the same entries, and the browser would give the second a name of its
+ * own, so that the command below checked the first.
+ */
+const fileName = ({ fromEntry, toEntry, sha256 }: Pack) => `quittance-pack-${String(fromEntry)}-${String(toEntry)}-${sha256.slice(0, 8)}.json`;
 
 /** The command of the offline verifier, for exactly this file and this key. */
 const command = (pack: Pack) => `quittance verify ${fileName(pack)} --trusted-key ${pack.ledgerKey}`;
@@ -51,7 +55,7 @@ function Period({ of: { from, to } }: { of: Pack }) {
 
 const Entries = ({ of: { fromEntry, toEntry } }: { of: Pack }) => (
   <span className="whitespace-nowrap">
-    <EntryLink entry={fromEntry} /> to <EntryLink entry={toEntry} />
+    <EntryLink entry={fromEntry} inSentence /> to <EntryLink entry={toEntry} inSentence />
   </span>
 );
 
@@ -259,7 +263,7 @@ function PackDialog({ pack, isNew, onClose }: { pack: Pack; isNew: boolean; onCl
           <Entries of={pack} />, all of them without a gap
         </Fact>
         <Fact label="Ledger head">
-          <EntryLink entry={pack.headEntry} /> when the pack was made
+          <EntryLink entry={pack.headEntry} inSentence /> when the pack was made
         </Fact>
         <Fact label="Observations">{formatCount(pack.observations)}</Fact>
         <Fact label="Created">

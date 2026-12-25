@@ -1,8 +1,9 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { DomainCheck, DomainDetail, NameServerAnswer } from "../api/assets";
+import type { RunDetail } from "../api/cases";
 import { answer, everythingSession, evidenceRoutes, example, exampleNow, readerSession } from "../test/examples";
 import { adminSession, internalError, json, noContent, problem, renderApp, uuid, type Routes } from "../test/server";
 import { adviceFor, answerText, proofReason, serverAnswers } from "./words";
@@ -197,6 +198,28 @@ describe("the proof of a domain", () => {
     await heading("example.com is proven until 23 Jan 2027");
     expect(screen.getAllByText("Single vantage point")).toHaveLength(2);
     expect(screen.getByText("1 of 1 saw the record. One vantage point decides alone.")).toBeTruthy();
+  });
+
+  test("relaxed network rules stand beside the verdict of a check", async () => {
+    const run = example<RunDetail>("run-domain-proof");
+    if (run.run.state !== "concluded") throw new Error("the example has no result");
+    run.run.netguard = "relaxed";
+    open("domain-undecided", { [`GET /api/v1/runs/${run.run.id}`]: json(run) });
+    const last = await screen.findByRole("region", { name: "Last check could not tell" });
+    expect(await within(last).findByText("Relaxed network rules")).toBeTruthy();
+  });
+
+  test("evidence that is open says so once a newer check has taken its place", async () => {
+    const run = example<RunDetail>("run-domain-proof");
+    const { detail, path, routes, client } = open("domain-undecided", { [`GET /api/v1/runs/${run.run.id}`]: json(run) }, everythingSession, `?run=${run.run.id}`);
+    await screen.findByRole("heading", { name: "Signed evidence" });
+    await screen.findByText("ownership.dns_txt v1");
+    if (detail.lastCheck === undefined) throw new Error("the example has no check");
+    detail.lastCheck.summary.runId = uuid(77);
+    routes[`GET /api/v1${path}`] = json(detail);
+    await act(() => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === "domain" }));
+    expect(await screen.findByRole("heading", { name: "Signed evidence of an earlier check" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Show the signed evidence of this check" }).getAttribute("href")).toContain(uuid(77));
   });
 
   test("the signed evidence of a check is one link away, with the words of a proof", async () => {

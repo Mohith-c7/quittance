@@ -89,7 +89,7 @@ export function SignedRecord({ detail }: { detail: CaseDetail }) {
   return (
     <Section
       title="Signed record"
-      note="Missing numbers belong to other cases. The chain covers all of them."
+      note="Missing numbers belong to other cases or to the organisation. The chain covers all of them."
       actions={
         <div role="group" aria-label="Entries shown" className="inline-flex overflow-hidden rounded-control border border-line-strong">
           {[true, false].map((value) => (

@@ -8,14 +8,14 @@ export const entryParam = "entry";
 export const entryAddress = (seq: number) => `/evidence/ledger?${entryParam}=${String(seq)}`;
 
 /** The number of a ledger entry, which leads to the entry for those who may read the ledger. */
-export function EntryLink({ entry }: { entry: number }) {
+export function EntryLink({ entry, inSentence = false }: { entry: number; /** Words stand beside it, so it takes no more room than its own. */ inSentence?: boolean }) {
   const canRead = usePermission("ledger.read");
   const text = `#${String(entry)}`;
   if (!canRead) return <span className="data font-medium text-ink-2">{text}</span>;
   return (
     <Link
       to={entryAddress(entry)}
-      className="data -my-1 inline-flex min-h-6 min-w-6 items-center font-medium text-accent hover:underline max-md:-my-3 max-md:min-h-11 max-md:min-w-11"
+      className={`data -my-1 inline-flex min-h-6 items-center font-medium text-accent hover:underline max-md:-my-3 max-md:min-h-11 ${inSentence ? "" : "min-w-6 max-md:min-w-11"}`}
     >
       {text}
     </Link>

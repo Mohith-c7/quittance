@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { CaseDetail, RunDetail } from "../src/api/cases";
+import type { Case, CaseDetail, RunDetail } from "../src/api/cases";
 import { example, fewCases, manyCases, withOnePoint } from "./case-answers";
 import { brokenWords, setWideFont } from "./fit";
 import { expectNoSidewaysScroll, inspect, watch } from "./inspect";
@@ -374,10 +374,54 @@ test("every page fits when the browser is set to text of twice the size", async 
   for (const path of ["/cases", `/cases?case=${confirmed}`, `/cases/${verifying}`, "/cases/new", "/cases/import", "/evidence/packs"]) {
     await page.goto(`${baseURL ?? ""}${path}`);
     await page.waitForLoadState("networkidle");
-    for (const width of [640, 768, 1024, 1440, 1920]) {
+    for (const width of [375, 640, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoSidewaysScroll(page, `${path} with text of 200 %`);
     }
   }
   await browser.close();
+});
+
+test("an open list follows the checks by itself, and the row in use stays under the eye and the pointer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cases = manyCases(90).map((c, i): Case => ({ ...c, title: `Case ${String(i)}`, nextStep: i === 0 ? { actor: "check", purpose: "reproduce", running: true } : c.nextStep }));
+  const replies = await serve(page, { replies: { "GET /cases": ok({ items: cases }) } });
+  await page.goto("/cases?sort=title");
+  const link = (i: number) => page.getByRole("link", { name: `Case ${String(i)}`, exact: true });
+  const top = async (i: number) => (await link(i).boundingBox())?.y ?? NaN;
+  const [first, ...rest] = cases;
+  if (first === undefined) throw new Error("there are no cases");
+
+  for (const use of ["focus", "pointer"] as const) {
+    if (use === "focus") {
+      await link(30).focus();
+    } else {
+      await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); });
+      await link(30).hover();
+    }
+    const before = await top(30);
+    // The answer to the next question: a new row at the top, and the row in use somewhere else.
+    const title = `New for the ${use}`;
+    const order = [...rest.slice(0, 29), ...rest.slice(30, 60), rest[29] ?? first, ...rest.slice(60)];
+    replies["GET /cases"] = ok({ items: [{ ...first, title }, ...(use === "focus" ? order : rest)] });
+    await expect(page.getByRole("link", { name: title })).toBeAttached({ timeout: 15_000 });
+    expect(Math.abs((await top(30)) - before), `the row with the ${use} has moved`).toBeLessThanOrEqual(1);
+    if (use === "focus") await expect(link(30)).toBeFocused();
+  }
+});
+
+test("on a phone the entries in the sentence about a pack stand as close as other words", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await serve(page);
+  await page.goto("/evidence/packs");
+  await page.getByRole("button", { name: /entries 1 to/ }).click();
+  const gaps = await page.getByRole("dialog").locator("dd", { hasText: "all of them without a gap" }).locator("a").evaluateAll((links) =>
+    links.map((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      return link.getBoundingClientRect().width - range.getBoundingClientRect().width;
+    }),
+  );
+  expect(gaps).toHaveLength(2);
+  expect(Math.max(...gaps)).toBeLessThan(1);
 });

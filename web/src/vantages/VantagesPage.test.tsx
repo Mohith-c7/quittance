@@ -79,7 +79,7 @@ test("a new one gets a token that is shown once and is nowhere afterwards", asyn
   const secret = await screen.findByRole("dialog", { name: "Copy the token for vp-tokyo now" });
   expect(within(secret).getByRole("textbox", { name: "Enrolment token" }).textContent).toBe(token);
   expect(secret.textContent).toContain("It enrols one vantage point, once, until 24 Dec, 08:35.");
-  expect(within(secret).getByRole("textbox", { name: "Command" }).textContent).toBe(
+  expect(within(secret).getByRole("textbox", { name: "Command for a Linux or macOS shell" }).textContent).toBe(
     [
       `QUITTANCE_VANTAGE_SERVER_URL=${window.location.origin}`,
       `QUITTANCE_VANTAGE_ENROLMENT_TOKEN=${token}`,
@@ -88,6 +88,17 @@ test("a new one gets a token that is shown once and is nowhere afterwards", asyn
       "quittance vantage",
     ].join(" \\\n"),
   );
+  expect(within(secret).getByRole("textbox", { name: "Command for PowerShell on Windows" }).textContent).toBe(
+    [
+      `$env:QUITTANCE_VANTAGE_SERVER_URL = '${window.location.origin}'`,
+      `$env:QUITTANCE_VANTAGE_ENROLMENT_TOKEN = '${token}'`,
+      "$env:QUITTANCE_VANTAGE_STATE_FILE = './vp-tokyo.json'",
+      "$env:QUITTANCE_DNS_RESOLVERS = '1.1.1.1,8.8.8.8'",
+      "quittance vantage",
+    ].join("\n"),
+  );
+  // This page has the address of its own computer, which is of no use on another one.
+  expect(secret.textContent).toContain(`${window.location.origin} is this computer only.`);
   await userEvent.keyboard("{Escape}");
   expect(screen.getByRole("dialog")).toBe(secret);
   const done = within(secret).getByRole("button", { name: "Done" });

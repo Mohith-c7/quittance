@@ -1,18 +1,36 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent } from "react";
 
 import { getLedgerHead, listLedgerKeys } from "../api/ledger";
-import { useOrganizationKey } from "../session/session";
+import { useOrganizationKey, usePermission } from "../session/session";
 
 const minute = 60_000;
 
-/** The last entry of the ledger. */
-export const useLedgerHead = (enabled = true) =>
-  useQuery({
+function useHeadQuery() {
+  return {
     queryKey: useOrganizationKey("ledger", "head"),
-    queryFn: ({ signal }) => getLedgerHead(signal),
-    enabled,
-    refetchInterval: minute,
-  });
+    queryFn: ({ signal }: { signal: AbortSignal }) => getLedgerHead(signal),
+  };
+}
+
+/** The last entry of the ledger. */
+export const useLedgerHead = (enabled = true) => useQuery({ ...useHeadQuery(), enabled, refetchInterval: minute });
+
+/**
+ * For a page that shows this entry: the footer below it must not name an older one as the last. So the last entry is read again
+ * as soon as the page has a newer one.
+ */
+export function useEntryShown(entry: number): void {
+  const client = useQueryClient();
+  const head = useHeadQuery();
+  // It only listens. The footer asks.
+  const last = useQuery({ ...head, enabled: usePermission("ledger.read"), staleTime: Infinity }).data;
+  const behind = last !== undefined && (last?.seq ?? 0) < entry;
+  const readAgain = useEffectEvent(() => void client.invalidateQueries({ queryKey: head.queryKey }));
+  useEffect(() => {
+    if (behind) readAgain();
+  }, [behind, entry]);
+}
 
 /** The key that signs the ledger now. */
 export const useCurrentKey = (enabled = true) =>

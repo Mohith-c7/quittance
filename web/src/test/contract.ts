@@ -8,6 +8,9 @@ import type { default as Ajv, ValidateFunction } from "@redocly/ajv/dist/2020";
  * a type says nothing about a missing status, a form of an id or a member too many. So every invented server, the one of the unit
  * tests and the one of the tests in a browser, asks here before it answers. docs/api/contract_test.go and
  * cmd/quittance/contract_test.go hold the examples and the real server to the same document.
+ *
+ * It compares the status of a success and the form of every body. Of a refusal it knows neither which status and code the
+ * operation can give, because the contract names them in sentences, nor the headers, such as Retry-After.
  */
 
 interface Response {
@@ -51,7 +54,7 @@ paths.sort((a, b) => a.parameters - b.parameters);
 const compiled = new Map<string, ValidateFunction>();
 const escaped = (key: string) => encodeURIComponent(key.replaceAll("~", "~0").replaceAll("/", "~1"));
 
-/** What is wrong with an answer. Undefined if a Quittance server could give it. */
+/** What is wrong with an answer. Undefined if its status and its body have the form that the contract describes. */
 export function breaksContract(method: string, path: string, status: number, body: unknown): string | undefined {
   const known = paths.find(({ pattern }) => pattern.test(path))?.path;
   const operation = known === undefined ? undefined : contract.paths[known]?.[method.toLowerCase()];

@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 
 import { expectNoSidewaysScroll, watch } from "../inspect";
+import { reply } from "../serve";
 import { World } from "./world";
 
 /*
@@ -78,8 +79,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.route(/\/api\/v1\//, async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      const { status, body } = world.answer(request.method(), url.pathname.replace("/api/v1", ""), url.searchParams, request.postDataJSON());
-      await route.fulfill({ status, contentType: status >= 400 ? "application/problem+json" : "application/json", body: JSON.stringify(body) });
+      await reply(route, world.answer(request.method(), url.pathname.replace("/api/v1", ""), url.searchParams, request.postDataJSON()));
     });
 
     let step = 0;

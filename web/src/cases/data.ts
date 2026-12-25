@@ -29,6 +29,17 @@ export function untilNextLook(step: NextStep | undefined, now: number): number {
   return Math.min(Math.max(left, 5 * second), 60 * second);
 }
 
+/**
+ * How long an open list waits before it reads its rows and numbers again: until the first check of a row is due. A case that is
+ * not in the list says nothing about itself, so it never waits long. Each page of the list is a question of its own, and a long
+ * list asks less often.
+ */
+export function untilNextLookAtList(rows: readonly Pick<Case, "nextStep">[], now: number): number {
+  const pages = Math.max(1, Math.ceil(rows.length / 100));
+  const first = Math.min(30 * second, ...rows.map(({ nextStep }) => untilNextLook(nextStep, now)));
+  return Math.max(first, pages * 5 * second);
+}
+
 /** Stores what the server answered, so that every view shows the case as it is now. */
 export function useStoreCase() {
   const client = useQueryClient();

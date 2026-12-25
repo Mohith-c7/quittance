@@ -180,7 +180,7 @@ function WhatFollows({ of: c }: { of: Case }) {
   return (
     <ul className="mt-3">
       {(["not_exposed", "exposed", "inconclusive"] as const).map((outcome) => (
-        <li key={outcome} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2.5 border-t border-line py-1.5 text-small">
+        <li key={outcome} className="grid grid-cols-[7rem_minmax(0,1fr)] max-[16rem]:grid-cols-1 gap-2.5 border-t border-line py-1.5 text-small">
           <OutcomeMark outcome={outcome} />
           <span>{follows[outcome]}</span>
         </li>

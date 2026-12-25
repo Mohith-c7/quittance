@@ -295,8 +295,8 @@ const details = new Map(recorded.map((entry): [number, LedgerEntryDetail] => [en
 
 export const ledgerEntry = (seq: number): LedgerEntryDetail | undefined => details.get(seq);
 
-/** As the list has them: without the statement, the envelope and the key. */
-export const ledgerEntries: readonly LedgerEntry[] = [...details.values()].map(({ seq, kind, event, summary, recordedAt, actor, entryHash }) => ({
+/** As the list has it: without the statement, the envelope and the key. */
+const listed = ({ seq, kind, event, summary, recordedAt, actor, entryHash }: LedgerEntry): LedgerEntry => ({
   seq,
   kind,
   event,
@@ -304,7 +304,9 @@ export const ledgerEntries: readonly LedgerEntry[] = [...details.values()].map((
   recordedAt,
   actor,
   entryHash,
-}));
+});
+
+export const ledgerEntries: readonly LedgerEntry[] = [...details.values()].map(listed);
 
 /** The list with the filters and the pages of the contract. */
 export function listEntries(query: URLSearchParams, entries: readonly LedgerEntry[] = ledgerEntries): { items: LedgerEntry[]; nextCursor?: string } {
@@ -317,7 +319,7 @@ export function listEntries(query: URLSearchParams, entries: readonly LedgerEntr
   );
   const start = Number(query.get("cursor") ?? 0);
   const end = start + Number(query.get("limit") ?? 50);
-  return { items: found.slice(start, end), ...(end < found.length && { nextCursor: String(end) }) };
+  return { items: found.slice(start, end).map(listed), ...(end < found.length && { nextCursor: String(end) }) };
 }
 
 export const checkpoint: LedgerCheckpoint = {

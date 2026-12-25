@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -178,6 +178,65 @@ describe("the list", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Compact" }));
     expect((await table()).hasAttribute("data-compact")).toBe(true);
     expect(localStorage.getItem("quittance-density")).toBe("compact");
+  });
+});
+
+describe("while the list is open", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+    // Those that ask the server again. Everything else goes on by itself.
+    vi.useFakeTimers({ now: exampleNow, toFake: ["Date", "setInterval", "clearInterval"] });
+  });
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const counts = example<CaseCounts>("cases-counts");
+  const nowVerifying = { ...verifying, id: confirmed.id, title: confirmed.title, hostname: confirmed.hostname };
+
+  test("it shows what the checks find, with its numbers, and leaves the focus where it is", async () => {
+    const { routes } = open();
+    const title = within(await row("cache-eu.example.com")).getByRole("link", { name: "Redis Service - Detect" });
+    title.focus();
+    routes["GET /api/v1/cases"] = json({ items: cases.map((c) => (c.id === confirmed.id ? nowVerifying : c)) });
+    routes["GET /api/v1/cases/counts"] = json({ ...counts, views: { ...counts.views, all: 12 } });
+    await pass(30_000);
+    await waitFor(async () => { expect((await row("cache-eu.example.com")).querySelector(".state")?.textContent).toBe("Verifying"); });
+    expect(await within(screen.getByRole("navigation", { name: "Views" })).findByText("12")).toBeTruthy();
+    expect(document.activeElement).toBe(title);
+    expect(title.isConnected).toBe(true);
+  });
+
+  test("the panel follows its case, and stays when the case leaves the list", async () => {
+    const detail = { ...example<CaseDetail>("case-verifying"), case: nowVerifying };
+    const { routes } = open(`/cases?case=${confirmed.id}`);
+    await row("cache-eu.example.com");
+    const opened = panel();
+    expect(opened?.textContent).toContain("Confirmed");
+    let send: (response: Response) => void = () => undefined;
+    routes[`GET /api/v1/cases/${confirmed.id}`] = () => new Promise<Response>((resolve) => (send = resolve));
+    routes["GET /api/v1/cases"] = json({ items: cases.filter(({ id }) => id !== confirmed.id) });
+    await pass(30_000);
+    await waitFor(() => { expect(document.querySelector(`[data-case="${confirmed.id}"]`)).toBeNull(); });
+    expect(panel()).toBe(opened);
+    const response = await json(detail)(new Request("http://localhost/"));
+    await act(async () => {
+      send(response);
+      await Promise.resolve();
+    });
+    await waitFor(() => { expect(panel()?.textContent).toContain("Verifying"); });
+    expect(panel()).toBe(opened);
+  });
+
+  test("a change at the top of a long list does not take away the row further down that has the focus", async () => {
+    const many = Array.from({ length: 80 }, (_, i): Case => ({ ...confirmed, id: uuid(i + 1), title: `Case ${String(i)}`, hostname: `h${String(i)}.example.com` }));
+    const { routes } = open("/cases?sort=title", { "GET /api/v1/cases": json({ items: many }) });
+    const title = await screen.findByRole("link", { name: "Case 60" });
+    title.focus();
+    const lost = vi.fn();
+    title.addEventListener("blur", lost);
+    routes["GET /api/v1/cases"] = json({ items: many.map((c, i) => (i === 2 ? { ...c, title: "Another title" } : c)) });
+    await pass(30_000);
+    await screen.findByRole("link", { name: "Another title" });
+    expect(document.activeElement).toBe(title);
+    expect(lost).not.toHaveBeenCalled();
   });
 });
 

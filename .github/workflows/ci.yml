@@ -95,9 +95,14 @@ jobs:
         run: go test ./cmd/quittance -run '^TestEmbeddedWebApp$'
 
   e2e:
-    name: End to end
+    name: End to end (${{ matrix.part }} of 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Each part has a server and a database of its own.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     services:
       postgres:
         image: postgres:16
@@ -133,10 +138,11 @@ jobs:
       - name: Install Chromium
         run: . scripts/env.sh && cd web && pnpm exec playwright install --with-deps --only-shell chromium
       - name: Component gallery
+        if: matrix.part == 1
         run: . scripts/env.sh && cd web && pnpm run test:gallery
       # The production binary, with the roles made as docs/deployment/database.md describes.
       - name: Journey
-        run: bash scripts/e2e.sh
+        run: bash scripts/e2e.sh --shard=${{ matrix.part }}/2
         env:
           QUITTANCE_E2E_ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
 

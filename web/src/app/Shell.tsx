@@ -113,11 +113,12 @@ function Frame() {
         >
           Skip to content
         </a>
+        {/* On a phone the buttons stay as wide as a finger needs, whatever the size of the text: with it they would not fit. */}
         <header className="sticky top-0 z-20 flex h-bar shrink-0 items-center gap-1 border-b border-line bg-surface px-gutter">
           <IconButton
             ref={menuButton}
             label="Menu"
-            className="-ml-2 lg:hidden"
+            className="-ml-2 max-md:max-w-[44px] lg:hidden"
             aria-expanded={open}
             aria-controls="navigation"
             onClick={() => {
@@ -126,7 +127,7 @@ function Frame() {
           >
             <MenuIcon />
           </IconButton>
-          <Link to="/" className="mr-3 flex min-h-control items-center">
+          <Link to="/" className="mr-3 flex min-h-control items-center max-[16rem]:mr-0">
             <Logo />
           </Link>
           {open && (
@@ -170,7 +171,7 @@ function Frame() {
               onClick={() => {
                 setOverlay("palette");
               }}
-              className="hover-motion flex min-h-control min-w-control items-center gap-2 rounded-control border border-line-strong bg-surface text-ink-2 hover:bg-sunken max-xl:justify-center xl:w-54 xl:pr-2 xl:pl-2.5"
+              className="hover-motion flex min-h-control min-w-control max-md:min-w-[44px] items-center gap-2 rounded-control border border-line-strong bg-surface text-ink-2 hover:bg-sunken max-xl:justify-center xl:w-54 xl:pr-2 xl:pl-2.5"
             >
               <SearchIcon />
               <span className="flex-1 text-left max-xl:sr-only">Go to or do…</span>
@@ -304,7 +305,7 @@ function AccountMenu({ onShortcuts, onSignOut }: { onShortcuts: () => void; onSi
   const [theme, setTheme] = usePreference(themePreference);
   return (
     <Menu
-      button={{ variant: "quiet", className: "max-md:min-w-control" }}
+      button={{ variant: "quiet", className: "max-md:min-w-[44px]" }}
       trigger={
         <>
           <PersonIcon />

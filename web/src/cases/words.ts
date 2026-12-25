@@ -19,7 +19,7 @@ import type {
 import type { Role } from "../api/client";
 import { roleLabels } from "../session/roles";
 import { isolated } from "../ui/bidi";
-import { countWord, formatClock, formatDay, formatDuration, formatHours } from "../ui/clock";
+import { countWord, formatClock, formatDay, formatHours, formatSpan, formatWait } from "../ui/clock";
 import { shorten } from "../ui/Copy";
 import { undecidedText } from "../ui/Outcome";
 
@@ -165,7 +165,7 @@ const cleanRuns = (n: number) => `${String(n)} clean ${n === 1 ? "run" : "runs"}
 
 /** "2 of 3 agree, 3 clean runs, over at least 48 h, within 7 days". A signed closure does not repeat the last part. */
 export function ruleText({ m, n, k, minIntervalSeconds, windowSeconds }: Omit<ClosingRule, "windowSeconds"> & Partial<ClosingRule>): string {
-  const over = minIntervalSeconds === 0 ? "" : `, over at least ${formatHours(minIntervalSeconds * 1000)}`;
+  const over = minIntervalSeconds === 0 ? "" : `, over at least ${formatSpan(minIntervalSeconds * 1000)}`;
   const within = windowSeconds === undefined ? "" : `, within ${days(windowSeconds)}`;
   return `${String(m)} of ${String(n)} agree, ${cleanRuns(k)}${over}${within}`;
 }
@@ -458,8 +458,8 @@ export function entryText(entry: TimelineEntry, mapping: Mapping, now: Date, wit
   }
 }
 
-/** "in 1 h 20 m", or nothing once the time has come. */
+/** "in 1 h 20 m", "in under a minute", or nothing once the time has come. */
 export function fromNow(time: string, now: Date): string {
   const left = new Date(time).getTime() - now.getTime();
-  return left > 0 ? `in ${formatDuration(left)}` : "";
+  return left > 0 ? `in ${formatWait(left)}` : "";
 }

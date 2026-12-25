@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 
-import { formatDuration, useNow } from "./clock";
+import { formatWait, useNow } from "./clock";
 
 interface DueProps {
   /** Absent if no due date is set yet. */
@@ -33,16 +33,16 @@ function DueAt({ value, now }: Required<DueProps>) {
       ) : (
         // On two lines each has a ground of its own, as wide as its words, instead of one dark field.
         <span className="rounded-label bg-ink box-decoration-clone px-1.5 py-px font-medium text-inverse forced-colors:border">
-          {formatDuration(-left)} overdue
+          {formatWait(-left)} overdue
         </span>
       )}
     </time>
   );
 }
 
-/** "22 h 11 m". If it needs two lines, it breaks between the hours and the minutes, and not before a unit. */
+/** "22 h 11 m", or "under a minute". If it needs two lines, it breaks between the hours and the minutes, and not before a unit. */
 export function Duration({ ms }: { ms: number }) {
-  return formatDuration(ms)
+  return formatWait(ms)
     .split(/(?<=[a-z]) /)
     .map((part, i) => (
       <Fragment key={part}>

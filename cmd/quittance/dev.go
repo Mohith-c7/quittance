@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,6 +49,10 @@ func devCommand(ctx context.Context, getenv config.Getenv, stdout io.Writer) err
 	return runDev(ctx, getenv, stdout, cacheDir, devDir)
 }
 
+func isLoopback(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
 // runDev keeps the database and the master key in devDir and shares the programs in cacheDir with the tests. It
 // ignores the variables for both: it always uses its own.
 func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDir, devDir string) (err error) {
@@ -67,6 +72,10 @@ func runDev(ctx context.Context, getenv config.Getenv, stdout io.Writer, cacheDi
 	logger := newLogger(stdout, common.LogLevel)
 	around := realSurroundings
 	if domain := getenv(labDomainVar); domain != "" {
+		// Whoever may add findings to a lab can look for open ports on this machine and in its network.
+		if host, _, _ := net.SplitHostPort(addr); !isLoopback(host) {
+			return fmt.Errorf("%s: the lab listens only on this machine, so %s must have the host 127.0.0.1, ::1 or localhost, got %q", labDomainVar, config.ListenAddrVar, addr)
+		}
 		zoneFile := filepath.Join(devDir, "lab.zone")
 		var lab *devlab.Lab
 		if lab, err = devlab.Start(domain, zoneFile, logger); err != nil {

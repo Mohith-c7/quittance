@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -35,6 +35,68 @@ const chain = async () =>
     .map((item) => item.textContent);
 const nextStep = () => screen.findByRole("region", { name: "Next step" });
 const address = () => screen.getByTestId("address").textContent;
+
+test("the last entry at the end of the page is never older than those of the case above it", async () => {
+  const detail = example<CaseDetail>("case-verifying");
+  const entry = (seq: number) => json({ items: [{ seq, kind: "case-event", event: "created", summary: "Case opened", recordedAt: "2026-12-24T07:39:30Z", actor: { type: "system", id: "system", authMethod: "none" }, entryHash: "0".repeat(64) }] });
+  const head = "GET /api/v1/ledger/entries";
+  // The proof of the domain has a newer entry than the case has.
+  const { routes, client } = open("case-verifying", { routes: { [head]: entry(2109) } });
+  const footer = await screen.findByRole("contentinfo");
+  await within(footer).findByText("#2109");
+  routes[head] = entry(2113);
+  detail.case.version = 2112;
+  routes[`GET /api/v1/cases/${detail.case.id}`] = json(detail);
+  await act(() => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === "case" }));
+  await within(footer).findByText("#2113");
+});
+
+describe("the chain of a case that waits", () => {
+  const change = async (name: string, by: (detail: CaseDetail) => void) => {
+    const detail = example<CaseDetail>(name);
+    by(detail);
+    open(name, { routes: { [`GET /api/v1/cases/${detail.case.id}`]: json(detail) } });
+    return chain();
+  };
+  const link = (detail: CaseDetail, name: string) => {
+    const found = detail.case.chain.find((candidate) => candidate.link === name);
+    if (found === undefined) throw new Error(`no link ${name}`);
+    return found;
+  };
+
+  test.each([
+    [{ event: "state_changed", reason: "still_exposed" }, "The last fix did not work"],
+    [{ event: "state_changed", reason: "verification_stalled" }, "The last attempt ran out of time"],
+    [{ event: "regression" }, "The last fix did not last"],
+  ] as const)("after an attempt that came to nothing it does not say that there was none: %o", async (stateChange, says) => {
+    const links = await change("case-verifying", (detail) => {
+      detail.case.state = "confirmed";
+      detail.case.stateChange = { ...detail.case.stateChange, ...stateChange };
+      detail.case.nextStep = { actor: "you", move: "claim_fix" };
+      delete detail.case.verification;
+      for (const name of ["action", "verification"]) {
+        const found = link(detail, name);
+        Object.assign(found, { state: "not_reached", holds: false });
+        delete found.entry;
+        delete found.at;
+      }
+    });
+    expect(links[3]).toBe(`Actionnot yet. No new fix claimed${says}`);
+    expect(links[4]).toBe("Verificationnot yet. Not started againBegins when a fix is claimed");
+  });
+
+  test("a check is under way only while it runs", async () => {
+    const inProgress = (running: boolean) => (detail: CaseDetail) => {
+      detail.case.state = "new";
+      detail.case.nextStep = { actor: "check", purpose: "reproduce", running, ...(!running && { at: "2026-12-24T08:10:00Z" }) };
+      const found = link(detail, "reproduction");
+      Object.assign(found, { state: "in_progress", holds: false });
+    };
+    expect((await change("case-verifying", inProgress(false)))[2]).toContain("Check planned24 Dec, 08:10");
+    cleanup();
+    expect((await change("case-verifying", inProgress(true)))[2]).toContain("Check under way");
+  });
+});
 
 describe("a case that is being verified", () => {
   test("shows how far the chain holds, by which entries", async () => {
@@ -153,7 +215,7 @@ describe("a case that is being verified", () => {
     expect(entries()).toEqual(detail.timeline.items.map(({ entry }) => `entry-${String(entry)}`));
     expect(record.querySelector("#entry-1846")?.textContent).toContain("#1846Reproduced, 2 of 3 agreed. New to Confirmed");
     expect(record.querySelector("#entry-1852")?.textContent).toContain("Asha Rao started work. Confirmed to Remediating");
-    expect(record.textContent).toContain("Missing numbers belong to other cases.");
+    expect(record.textContent).toContain("Missing numbers belong to other cases or to the organisation.");
     expect(within(record).getAllByRole("button", { name: /Copy digest of entry/ })).toHaveLength(11);
     const entry = record.querySelector<HTMLElement>("#entry-1846");
     if (entry === null) throw new Error("no entry");

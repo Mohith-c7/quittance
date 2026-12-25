@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { untilNextLook } from "./data";
+import { untilNextLook, untilNextLookAtList } from "./data";
 
 const now = Date.parse("2026-12-25T09:00:00Z");
 const check = (at: string | undefined, running = false) =>
@@ -16,4 +16,13 @@ test("the page of a case reads it again when its check is due, and at least ever
   expect(untilNextLook(check(undefined), now)).toBe(60_000);
   expect(untilNextLook({ actor: "nobody", reason: "not_reproduced" }, now)).toBe(60_000);
   expect(untilNextLook(undefined, now)).toBe(60_000);
+});
+
+test("a list is read again when the first check of a row is due, and a long one less often", () => {
+  const row = (nextStep: Parameters<typeof untilNextLook>[0]) => ({ nextStep: nextStep ?? { actor: "nobody" as const, reason: "not_reproduced" as const } });
+  expect(untilNextLookAtList([], now)).toBe(30_000);
+  expect(untilNextLookAtList([row(undefined), row(check("2026-12-26T09:00:00Z"))], now)).toBe(30_000);
+  expect(untilNextLookAtList([row(undefined), row(check("2026-12-25T09:00:12Z"))], now)).toBe(12_000);
+  expect(untilNextLookAtList([row(check(undefined, true)), row(undefined)], now)).toBe(5000);
+  expect(untilNextLookAtList(Array.from({ length: 250 }, () => row(check(undefined, true))), now)).toBe(15_000);
 });

@@ -78,7 +78,7 @@ export function answerFrom(list: CaseAnswers, path: string, query: URLSearchPara
   return found === undefined ? problem(404, "not_found", `No answer for ${path}.`) : ok(found);
 }
 
-/** Answers a question of the page. An answer that no Quittance server could give fails the test. */
+/** Answers a question of the page. An answer whose body or status breaks the contract, as far as src/test/contract.ts sees, fails the test. */
 export async function reply(route: Route, { status, body }: Reply, headers: Record<string, string> = {}): Promise<void> {
   const text = JSON.stringify(body);
   const request = route.request();

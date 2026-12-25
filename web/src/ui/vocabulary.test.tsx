@@ -162,6 +162,27 @@ describe("times and numbers", () => {
       expect(container.querySelector("[role=status], [aria-live]")).toBeNull();
     });
 
+    test("less than a minute is not told as nothing", () => {
+      expect(render(<Due value={at(0.5 / 60)} />).container.textContent).toBe("in under a minute");
+      expect(render(<Due value={at(-0.5 / 60)} />).container.textContent).toBe("under a minute overdue");
+      render(
+        <ClosureProgress needed={3} clean={[{ time: at(-0.5 / 60), entry: "#5" }]} next={undefined} minimumMs={hour} attempt={{ start: at(-1), end: at(0.5 / 60) }} />,
+      );
+      expect(screen.getByText("30 s of 1 h")).toBeTruthy();
+      expect(screen.getByText("under a minute left")).toBeTruthy();
+    });
+
+    test("progress to closure leaves out the time between the runs if the policy asks for none", () => {
+      const progress = (minimumMs: number) => (
+        <ClosureProgress needed={3} clean={[{ time: at(-1), entry: "#5" }]} next={undefined} minimumMs={minimumMs} attempt={{ start: at(-1), end: at(100) }} />
+      );
+      const { rerender } = render(progress(0));
+      expect(screen.queryByText("Since the first clean run")).toBeNull();
+      expect(screen.getByText("4 d left")).toBeTruthy();
+      rerender(progress(30_000));
+      expect(screen.getByText("1 h of 30 s")).toBeTruthy();
+    });
+
     test("a missing due date says so", () => {
       render(<Due value={undefined} />);
       expect(screen.getByText("None yet")).toBeTruthy();
