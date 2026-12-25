@@ -1,36 +1,63 @@
 # Project status
 
-Last updated: 2026-12-24 09:45 IST
+Last updated: 2026-12-25 16:45 IST
 
 ## State
 
-ACTIVE. Merged to `main`: phase 0 (PR #1), phase 7A container (PR #2), phase 3A network guard and recipes (PR #3).
-Phase 2A (evidence format and offline verifier) is merged too (PR #4). Phase 5A (two more checks) is merged (PR #5). Phase 4A (findings intake, stricter verifier) is merged (PR #6).
+ACTIVE. `main` is a69fdea: pull request #11 is merged, so the first usable version (`try-quittance.cmd`) is on `main`.
 
-- Product: **Quittance** - evidence-first exposure closure (`docs/decisions/0001-product-idea.md`).
-- GitHub: `https://github.com/Mohith-c7/quittance` - PRIVATE (re-verified after each merge).
-- The interface design is binding: `docs/design/DESIGN.md` on branch `phase/ui-design-system` (ADR 0007). The owner wants the
-  interface to look and work better than ShadowMap and CloudSEK.
+Merged pull requests: #1 phase 0, #2 phase 7A container, #3 phase 3A netguard and recipes, #4 phase 2A evidence and verifier, #5 phase 5A two
+recipes, #6 phase 4A findings intake, #7 phases 1 and 2B, #8 interface, #9 phase 3B domains and vantage points, #10 phase 4 closure
+loop and packs, #11 screens on the real server and the live loop.
+
+- Product: **Quittance** (`docs/decisions/0001-product-idea.md`). GitHub: `https://github.com/Mohith-c7/quittance` - PRIVATE
+  (verified again after each merge).
+- **Interface, version 2 (ADR 0019).** On 25 December the owner called the built interface "not at all good" and asked for a design on a
+  canvas first, after Material Design, Atlassian and current enterprise tools. The canvas (26 boards on shared tokens and components) is
+  https://claude.ai/artifact/2DqWrfRJv9ZwwDR9oEQ9Ff . The owner approved it the same day ("Approve, rebuild UI") and asked for the dark theme
+  to be built as well. `docs/design/DESIGN.md` is rewritten as version 2 and is binding; the mockups of version 1 are a record only.
 
 ### Tracks in progress
 
-Each track runs a workflow (implement, independent code/QA/security review, fix, verify) in its own Git worktree, all on
-Opus. Agents never commit; the orchestrator runs the gate, commits, opens the PR and merges.
+| Track | Worktree | Branch | State |
+|---|---|---|---|
+| Interface rebuild | `D:\quittance-worktrees\screens` | `phase/4-redesign` (from `main`) | built, reviewed and in a pull request (see below) |
 
-| Track | Worktree | Branch | Workflow run id | Script |
-|---|---|---|---|---|
-| Phase 1 follow-up (sessions per organisation, leftovers, deployment docs, faster gate) | `D:\exposure-platform` | `phase/1-identity` | `wf_49e6ec18-7d2` | `focused-fix.js` |
-| Phase 3B: domains, vantage points, runs, quorum (server) | `D:\quittance-worktrees\evidence` | `phase/3b-vantage` (contains 1, 2B, main, contracts) | `wf_b63a5e23-5ba` | `phase-3b.js` |
-| Phase 4B1: evidence packs, pure decisions of a case | `D:\quittance-worktrees\checks` | `phase/4b-packs-views` (contains 1, 2B, 4A) | newest run of `phase-runner-v3.js` | `phase-runner-v3.js` |
-| Interface foundation and phase 1 screens | `D:\quittance-worktrees\design` | `phase/ui-design-system` (contains 1) | `wf_4237f23d-78d` | `phase-runner-v3.js` |
-| Screens for phases 2 to 4, against the API contract | `D:\quittance-worktrees\screens` | `phase/screens-3-4` | newest run of `phase-runner-v3.js` | `phase-runner-v3.js` |
+- Built by five engineers on Opus (design system, shell, cases and overview, domains and evidence, administration), joined by a sixth
+  who updated `web/e2e` and the gallery test and looked at the screens beside their boards. One independent read-only review found no
+  security defect, 5 medium and 15 small findings; all are fixed on the branch.
+- The design files for the build are in `.cache/redesign/` of that worktree (not committed): `canvas/quittance.css` is the visual
+  specification, `canvas/*.dc.html` the boards, `shots/*.png` their renderings, `built/*.png` the built screens at 1440 by 900 px in
+  both themes, `e2e/` the same at every width.
+- `CHECK_SEQUENTIAL=1 bash scripts/check.sh` passed on 2026-12-25 in 2688 s: Go formatting, vet and builds; the tests of the command
+  (583 s, and 112 s with the dev tag) and of all other packages; web typecheck, lint, 701 unit tests in 42 files, 23 gallery tests in a
+  browser and 206 tests of the journey in a browser. A second read-only check then confirmed the fourteen review fixes in the code.
+- After the gate, four small fixes from that second check went in: entry links in a sentence are underlined, the focus moves into
+  the panel when a window becomes narrow under it, tests assert `inert`, and the target-size test exempts only a link that has words
+  beside it. On that final tree typecheck, lint, 703 unit tests in 42 files, the build and 23 gallery tests passed; the journey in a
+  browser was not run again locally and runs on it in CI.
+- Not run: `test:closure`, `e2e.sh --lab`, `measure:cases`. Not looked at one by one: about half of the dark screens, most error and
+  loading states, the lower half of long pages.
+- Phase 5B, web side: the other session (`phase/5b-server` in `D:\quittance-worktrees\design`) merges `main` into its branch after this
+  merge. The screens of 5B and the web fixes for its contract (`.cache/5b-for-design.md` there) are then built on a branch from
+  `phase/5b-server`, so that server and screens reach `main` in one pull request.
+- A preview of the older 7170dc4 runs for the owner at http://127.0.0.1:8090 (`D:\quittance-worktrees\evidence\.cache\preview`). Do not delete its data without
+  asking the owner. It stops when the app closes.
 
-The branch `phase/screens-3-4` starts from local snapshots (tags `local/design-snapshot`, `local/screens-base`) and must never be pushed. When
-the interface branch is merged, take `git diff local/screens-base phase/screens-3-4` and apply it to a new branch from `main`. The contract for
-phases 3B and 4 is on branch `phase/api-contracts` (ADR 0012); the server for them must follow it.
+## Next steps
 
-Scripts are in `D:\exposure-platform\.cache\`. If a usage limit cuts a run off, resume it with the Workflow tool
-(`scriptPath` and `resumeFromRunId`); do not start a second copy.
+1. Merge the interface rebuild when its checks are green. Then tell the owner in plain words how to start `try-quittance.cmd` and what is new.
+2. Known gap, older than the rebuild: on a phone, Tab can still reach the top bar, the page head and the filters while the panel of a
+   case covers the screen (only the list under it is `inert`). Keep Tab inside the panel below 768 px, as `ui/Dialog.tsx` does.
+3. Open decision for the owner: ship the fonts Inter and JetBrains Mono (SIL Open Font License 1.1, which `AGENTS.md` does not allow
+   today; see `DESIGN.md` 2.2). Until then the system fonts are used.
+4. Phase 5B (`.cache/brief-5b.md`): teams, owner rules, risk acceptance, attestation, metrics, the rest of the overview (latest runs,
+   closure by severity), and from the interface gate a list of sessions with "End session", last sign-in, operator flag, removing a
+   person. Its screens follow `DESIGN.md` version 2. Then phase 6 (`.cache/brief-6.md`): connectors, approvals.
+5. Phase 7: security audit against the threat model, `govulncheck` and `pnpm audit`, performance, accessibility and responsive pass, design
+   review of every screen with section 10 of `DESIGN.md`, CHANGELOG, release notes, final report (section 12 of the master guidelines).
+
+Helpers: `python -I .cache/summarise.py <task output>` (phase runs), `.cache/summarise-fix.py` (focused fixes), `.cache/lasts.py <agent jsonl> <n>`.
 
 ## Standing rules
 
@@ -66,11 +93,11 @@ Scripts are in `D:\exposure-platform\.cache\`. If a usage limit cuts a run off, 
 |---|---|---|
 | — | Design review | done (ADR 0002) |
 | 0 | Foundation | merged (PR #1, CI green) |
-| 1 | Identity and tenancy | committed on its branch, gate passed; follow-up changes in progress, then PR |
-| 2 | Evidence core | part A merged; part B (ledger, keys, policy, API) done and committed on `phase/2b-ledger`, its PR waits for phase 1; screens building |
-| 3 | Assets, checks and vantage points | part A merged; part B (domains, jobs, vantage protocol) building, screens building beside it |
-| 4 | The closure loop - release cut line | part A (findings intake) merged; part B (cases, scheduler, packs) waits for 3B |
-| 5 | Breadth | part A (two recipes) merged; the rest waits for 4 |
+| 1 | Identity and tenancy | merged (PR #7) |
+| 2 | Evidence core | merged (PR #4, #7); screens on `phase/4-screens` |
+| 3 | Assets, checks and vantage points | merged (PR #3, #9); screens on `phase/4-screens` |
+| 4 | The closure loop - release cut line | merged (PR #6, #10, #11); interface version 2 being built on `phase/4-redesign` |
+| 5 | Breadth | part A (two recipes) merged; the rest is planned, not started |
 | 6 | Actions and approvals | not started |
 | 7 | Hardening and release | part A (container, deployment docs) merged; the rest runs last |
 
@@ -84,25 +111,22 @@ Scripts are in `D:\exposure-platform\.cache\`. If a usage limit cuts a run off, 
 - CI on Linux passed (Go, web, secret scan).
 - Not yet verified: race detector (CGO disabled locally), 375/768 px layout.
 
-### Interface foundation (branch `phase/ui-design-system`): open point
+## Usage budget (read this before starting anything)
 
-- A link to an audit event finds it among the newest 1,000 events and says so if it is not there. An endpoint for one
-  event would remove the limit. Not decided yet.
+On 25 December at 13:25 IST the usage meter (`get_usage`) showed 0 % used on the 5-hour limit and on both weekly limits, on the Team plan;
+the weekly limits reset on 30 December, 09:30 IST. The figures of the night before (84 % of the week) no longer hold. Still:
+- Check the usage (`get_usage`) before every new run.
+- Never buy or enable extra usage; that is the owner's decision.
 
-The CTO has decided the other points: see "Decisions after the first screens" in ADR 0007, and the interface track and phase 5
-in `IMPLEMENTATION_PLAN.md`.
+Plans of phases 5B and 6 are finished, criticised (28 problems, all handled) and revised: `.cache/brief-5b.md`, `.cache/brief-6.md`. Order: 5B, then 6
+(6 renames its migration and takes ADR 0018). Their open questions with recommended answers stand in the files; the recommendations hold unless
+the owner says otherwise. Check first that brief 6 agrees with 5B where 5B's open question 13 says it does not.
 
-## Next steps
+## Decisions that bind later work
 
-0. After every merge, check the CI run of `main` itself, not only that of the pull request.
-1. Commit the phase 1 follow-up, open its PR, merge.
-2. As each track reports: read its findings, run its gate yourself, commit, merge `main` into it, PR, CI, merge.
-3. Phase 3B after 2B (brief ready in `.cache/args-3b.json`; branch `phase/3b-vantage` in the evidence worktree): domains and DNS proof, vantage protocol, runs/jobs/observations, quorum, quotas; then screens for the ledger,
-   keys, policy, domains and vantage points on the new interface. Server obligations: ADR 0005 section 6, ADR 0006.
-4. Phase 4: the closure loop, the next step computed by the server (ADR 0007), packs, the full browser journey (cut line).
-5. Phases 5 and 6 side by side if their gates pass.
-6. Phase 7: security audit, dependency audit, performance, accessibility and responsive pass, design review of every screen with
-   section 10 of `DESIGN.md`, final report.
+tls.certificate joins `recipes.All()` only with the server rule against wrong clocks (3B); a name that exists again is never proof of a fixed
+alias; an open port never confirms a larger claim; sessions end only in the organisation concerned; no edit of a merged migration.
+After every merge check the CI run of `main` itself. Read CI with the ccd_pr tools; do not poll.
 
 ## Known issues / notes for the owner
 
