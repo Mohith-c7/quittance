@@ -7,6 +7,12 @@
 #
 # Arguments go to Playwright, to run a part while working on it: bash scripts/e2e.sh journey
 #
+# With --lab as the first argument it runs the closure loop instead, from an empty installation to a pack that is verified
+# offline, against `quittance dev` with its lab (web/e2e/lab). Nothing in it is invented. It takes about five minutes, so it
+# is a suite of its own:
+#
+#   bash scripts/e2e.sh --lab
+#
 # By default the server is `quittance dev` with an embedded PostgreSQL. If QUITTANCE_E2E_ADMIN_DATABASE_URL is
 # the superuser URL of an empty PostgreSQL 16 cluster, the production binary runs against that instead, with
 # roles made as docs/deployment/database.md describes. That needs psql, and leaves the roles and the database.
@@ -19,6 +25,15 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/env.sh
 . "${root}/scripts/env.sh"
 cd "${root}"
+
+suite="e2e"
+if [ "${1:-}" = "--lab" ]; then
+  suite="e2e/lab"
+  shift
+  # The lab is a part of `quittance dev` only.
+  unset QUITTANCE_E2E_ADMIN_DATABASE_URL
+  export QUITTANCE_DEV_LAB_DOMAIN="lab.test"
+fi
 
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
@@ -141,4 +156,5 @@ cd web
 # Does nothing if this version of the browser is there already.
 pnpm exec playwright install --only-shell chromium
 QUITTANCE_E2E_URL="http://${address}" QUITTANCE_E2E_SETUP_TOKEN="${token}" QUITTANCE_E2E_COOKIE="${cookie}" \
-  pnpm exec playwright test --config e2e "$@"
+  QUITTANCE_E2E_PROGRAM="$(native "${binary}")" QUITTANCE_E2E_ZONE="$(native "${work}/dev/lab.zone")" \
+  pnpm exec playwright test --config "${suite}" "$@"
