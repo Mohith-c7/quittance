@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 
 import { expectFits, expectFitsInWideFont, lines, setWideFont } from "../e2e/fit";
+import { withoutTargetsUnderStickyBars } from "../e2e/targets";
 
 /*
  * The components in a real browser: what jsdom cannot tell, such as where the focus goes when the browser closes a
@@ -610,3 +611,69 @@ test("targets are large enough for a finger on a phone", async ({ page }) => {
   );
   expect(small).toEqual([]);
 });
+
+for (const font of ["the font of this system", "a wide font"] as const) {
+  test(`a target is not too small because a sticky bar lies over it, but it is if the cover does not move, in ${font}`, async ({ page }) => {
+    // Wide enough for all buttons of the bar in one row, so that they lie over the whole width of the target.
+    await page.setViewportSize({ width: 540, height: 812 });
+    await page.goto("/");
+    if (font === "a wide font") await setWideFont(page, true);
+    await page.getByRole("checkbox", { name: "Select PostgreSQL port 5432 open" }).check();
+    const target = button(page, "Git configuration readable");
+    const cover = button(page, "Clear selection");
+    // The target ends 12 px below the buttons, which is 4 px below the bar. With 8 px or more, axe finds enough distance.
+    const by = (await bottom(target)) - (await bottom(cover)) - 12;
+    await page.evaluate((top) => { window.scrollBy({ top, behavior: "instant" }); }, by);
+    expect((await bottom(target)) - (await bottom(cover))).toBeCloseTo(12, 0);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    const isTarget = [expect.stringContaining("Git configuration readable")];
+
+    const sticky = await smallTargets(page);
+    expect(sticky.byAxe).toEqual(isTarget);
+    expect(sticky.kept).toEqual([]);
+    expect(await page.evaluate(() => window.scrollY), "the page is scrolled as before").toBe(scrolled);
+
+    // The same bar at the same place, but fixed to the page: no scrolling clears the target.
+    await page.getByRole("region", { name: "Bulk actions", exact: true }).evaluate((bar: HTMLElement) => {
+      const { top } = bar.getBoundingClientRect();
+      bar.style.position = "relative";
+      bar.style.bottom = "auto";
+      bar.style.top = `${String(top - bar.getBoundingClientRect().top)}px`;
+    });
+    expect((await bottom(target)) - (await bottom(cover))).toBeCloseTo(12, 0);
+    const still = await smallTargets(page);
+    expect(still.byAxe).toEqual(isTarget);
+    expect(still.kept).toEqual(isTarget);
+  });
+}
+
+test("a target that is too small stays reported after it was scrolled to the middle", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Component gallery" })).toBeVisible();
+  // Not a part of the gallery, because the gallery itself must pass.
+  await page.getByRole("main").evaluate((main) => {
+    const row = document.createElement("div");
+    row.className = "flex";
+    for (const name of ["#1", "#2"]) {
+      const link = document.createElement("a");
+      link.href = `/${name.slice(1)}`;
+      link.className = "q-link q-mono inline-flex";
+      link.textContent = name;
+      row.append(link);
+    }
+    main.append(row);
+  });
+  const { byAxe, kept } = await smallTargets(page);
+  expect(byAxe).toEqual([expect.stringContaining("#1"), expect.stringContaining("#2")]);
+  expect(kept).toEqual(byAxe);
+});
+
+const bottom = (locator: Locator) => locator.evaluate((element) => element.getBoundingClientRect().bottom);
+
+/** The targets that axe reports as too small, and those that are left after the second look. */
+async function smallTargets(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withRules(["target-size"]).analyze();
+  const html = (of: typeof violations) => of.flatMap(({ nodes }) => nodes.map((node) => node.html));
+  return { byAxe: html(violations), kept: html(await withoutTargetsUnderStickyBars(page, violations)) };
+}

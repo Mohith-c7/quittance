@@ -315,13 +315,13 @@ function closureOf(value: unknown): ReactNode | undefined {
   return (
     <div className="grid gap-1">
       <span>
-        Reproduced by <EntryLink entry={reproducedBy} inSentence />
+        Reproduced by <EntryLink entry={reproducedBy} underlined />
       </span>
       <span className="flex flex-wrap gap-x-2">
         Clean runs{" "}
         {entries.map((seq) => (
           <span key={seq}>
-            <EntryLink entry={seq as number} inSentence />{" "}
+            <EntryLink entry={seq as number} underlined />{" "}
           </span>
         ))}
       </span>

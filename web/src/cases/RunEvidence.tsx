@@ -85,7 +85,7 @@ export function RunEvidence({ known, needed, query, checkOfCase, isHere, instead
         run.state === "concluded" &&
         run.entry !== undefined && (
           <span className="q-text-s q-subtle">
-            Entry <EntryNumber entry={run.entry} here={isHere(run.entry)} inSentence />
+            Entry <EntryNumber entry={run.entry} here={isHere(run.entry)} underlined />
           </span>
         )
       }

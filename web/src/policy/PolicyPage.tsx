@@ -50,7 +50,7 @@ export function PolicyPage() {
       ) : (
         <>
           <p className="q-subtle">
-            In force since <Time value={data.changedAt} />. Entry <EntryLink entry={data.version} inSentence />
+            In force since <Time value={data.changedAt} />. Entry <EntryLink entry={data.version} underlined />
           </p>
           <section aria-label="Rules" className={tileGrid}>
             {tilesOf(data.policy).map(({ label, value, sentences }, i) => (

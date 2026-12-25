@@ -685,6 +685,8 @@ WCAG 2.2 AA is the floor.
   hidden behind the sticky bar (`scroll-padding`).
 - Targets are at least 24 px, and 44 px below 768 px. Exempt: a link inside a sentence, and a title link when the same row
   has an equal button of 44 px or the whole row opens it.
+  A target is measured clear of sticky bars: a bar that stays in place always lies over something, and the person can scroll
+  it clear. Two entry numbers side by side keep the room of a target each, also where words stand between them.
 - One `h1`, headings in order, landmarks with names. Tables are real tables with `scope`. When CSS turns a table into records, keep its
   roles with explicit `role` attributes, as the cases list does.
 - No meaning by colour alone, by position alone or by tooltip alone.

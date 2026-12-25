@@ -8,14 +8,24 @@ export const entryParam = "entry";
 export const entryAddress = (seq: number) => `/evidence/ledger?${entryParam}=${String(seq)}`;
 
 /** The number of a ledger entry, which leads to the entry for those who may read the ledger. */
-export function EntryLink({ entry, inSentence = false }: { entry: number; /** Words stand beside it, so it takes no more room than its own, and its colour alone does not set it apart. */ inSentence?: boolean }) {
+export function EntryLink({
+  entry,
+  underlined = false,
+  inSentence = false,
+}: {
+  entry: number;
+  /** Words stand beside it, so its colour alone does not set it apart. It keeps the room of a target, as another one can be near. */
+  underlined?: boolean;
+  /** It stands within a line of words: underlined, and no wider than its text. */
+  inSentence?: boolean;
+}) {
   const canRead = usePermission("ledger.read");
   const text = `#${String(entry)}`;
   if (!canRead) return <span className="q-mono text-text-subtle">{text}</span>;
   return (
     <Link
       to={entryAddress(entry)}
-      className={`q-link q-mono -my-1 inline-flex min-h-6 items-center max-md:-my-3 max-md:min-h-11 ${inSentence ? "" : "q-link--alone min-w-6 max-md:min-w-11"}`}
+      className={`q-link q-mono -my-1 inline-flex min-h-6 items-center max-md:-my-3 max-md:min-h-11 ${underlined || inSentence ? "" : "q-link--alone"} ${inSentence ? "" : "min-w-6 max-md:min-w-11"}`}
     >
       {text}
     </Link>

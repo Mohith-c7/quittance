@@ -75,7 +75,7 @@ function Entry({ entry }: { entry: LedgerEntryDetail }) {
             <Digest label="hash of the entry before it" value={prevEntryHash} />
             {seq > 1 ? (
               <span className="block text-body-s text-text-subtle">
-                Entry <EntryLink entry={seq - 1} inSentence />
+                Entry <EntryLink entry={seq - 1} underlined />
               </span>
             ) : (
               <span className="block text-body-s text-text-subtle">This is the first entry</span>

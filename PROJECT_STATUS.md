@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 16:45 IST
+Last updated: 2026-12-25 18:15 IST
 
 ## State
 
@@ -36,8 +36,19 @@ loop and packs, #11 screens on the real server and the live loop.
   the panel when a window becomes narrow under it, tests assert `inert`, and the target-size test exempts only a link that has words
   beside it. On that final tree typecheck, lint, 703 unit tests in 42 files, the build and 23 gallery tests passed; the journey in a
   browser was not run again locally and runs on it in CI.
-- Not run: `test:closure`, `e2e.sh --lab`, `measure:cases`. Not looked at one by one: about half of the dark screens, most error and
-  loading states, the lower half of long pages.
+- The first CI run of pull request 12 failed two of eight checks, both from axe's `target-size` at 375 px. (1) The underline fix had
+  also taken the minimum width from entry links in seven places, so "#12 #14" on the ledger were two small targets side by side; the
+  lab journey found it. They have their width again and keep the underline (`underlined` on `EntryLink`). (2) In "cases selected" a
+  button of the bulk bar lay over a part of a row's "Claim fix": which row lies under a sticky bar depends on the font, so it passed
+  on Windows and on `main` by luck. `web/e2e/targets.ts` now looks at such a target once more in the middle of the window and keeps
+  the finding unless it has its size there; two gallery tests prove both directions. The lab journey also still expected words
+  that the rebuild had moved into a tile.
+- After these fixes, run locally on Windows: typecheck, lint, 703 unit tests, the build, 26 gallery tests, `e2e.sh --lab` (passed)
+  and `e2e.sh cases` (64 passed). The other browser specs were not run again locally; CI runs all of them on Linux.
+- Lesson kept: after any change to a component, run the browser suites that show it before pushing, also for "one line".
+- Not run: `test:closure`, `measure:cases`. Not looked at one by one: about half of the dark screens, most error and loading states,
+  the lower half of long pages. `edges.spec.ts`, the closure journey and the gallery call axe without the second look of
+  `web/e2e/targets.ts`, so a sticky bar can still fail them by the same luck.
 - Phase 5B, web side: the other session (`phase/5b-server` in `D:\quittance-worktrees\design`) merges `main` into its branch after this
   merge. The screens of 5B and the web fixes for its contract (`.cache/5b-for-design.md` there) are then built on a branch from
   `phase/5b-server`, so that server and screens reach `main` in one pull request.

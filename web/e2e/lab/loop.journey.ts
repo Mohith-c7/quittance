@@ -285,7 +285,8 @@ test("from an empty installation to a verified closure, a regression and a pack"
     target?.pressEnter();
     await target?.is("OPEN");
     await importFindings();
-    await expect(page.getByText("1, because a case reports the same already")).toBeVisible();
+    const joined = page.locator("dl > div").filter({ has: page.getByText("Joined to cases", { exact: true }) });
+    await expect(joined.getByRole("definition")).toHaveText(["1", "A case reports the same already"]);
     await page.goto(address);
     await expect(nextStep).toContainText("Reopened.", aCheck);
     await look("case reopened");

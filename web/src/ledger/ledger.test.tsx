@@ -244,14 +244,21 @@ describe("keys and checkpoints", () => {
     expect(limits.textContent).toContain("Whoever holds the ledger key and the database could do that.");
   });
 
-  test("the number of an entry is underlined in a sentence, and not where it stands alone", async () => {
+  test("the number of an entry is underlined beside words, and gives up the width of a target only in a sentence", async () => {
     openKeys();
     const sentence = within(await screen.findByRole("region", { name: "Fingerprint of the ledger key" })).getByRole("link", { name: "#1410" });
     expect(sentence.classList).toContain("q-link");
     expect(sentence.classList).not.toContain("q-link--alone");
+    expect(sentence.className).not.toContain("min-w-");
     const alone = await within(screen.getByRole("contentinfo")).findByRole("link", { name: /^#\d+$/ });
     expect(alone.classList).toContain("q-link");
     expect(alone.classList).toContain("q-link--alone");
+    for (const width of ["min-w-6", "max-md:min-w-11"]) expect(alone.classList).toContain(width);
+    await userEvent.click(screen.getByRole("button", { name: "Replace the key" }));
+    const underlined = within(screen.getByRole("dialog", { name: "Replace the ledger key?" })).getByRole("link", { name: "#1410" });
+    expect(underlined.classList).toContain("q-link");
+    expect(underlined.classList).not.toContain("q-link--alone");
+    for (const width of ["min-w-6", "max-md:min-w-11"]) expect(underlined.classList).toContain(width);
   });
 
   test("a checkpoint is issued and saved under a name that the command repeats", async () => {

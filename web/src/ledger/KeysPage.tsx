@@ -222,7 +222,7 @@ function RotateDialog({ current, onClose }: { current: LedgerKey; onClose: () =>
         <Fact label="Key now">
           <Digest label="fingerprint of the current key" value={current.fingerprint} />
           <span className="block text-body-s text-text-subtle">
-            In use since entry <EntryLink entry={current.activeFromSeq} inSentence />
+            In use since entry <EntryLink entry={current.activeFromSeq} underlined />
           </span>
         </Fact>
       </Facts>

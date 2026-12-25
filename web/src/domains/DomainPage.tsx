@@ -449,7 +449,7 @@ function LastCheck({ detail, relaxed, now, check }: { detail: DomainDetail; rela
             <Time value={lastCheck.summary.checkedAt} />
             {lastCheck.entry !== undefined && (
               <span>
-                Entry <EntryLink entry={lastCheck.entry} inSentence />
+                Entry <EntryLink entry={lastCheck.entry} underlined />
               </span>
             )}
             {lastCheck.summary.policy.n === 1 && <SingleVantagePoint />}
