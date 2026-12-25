@@ -19,6 +19,7 @@ import { OutcomeMark, outcomes, SingleVantagePoint, undecidedText } from "../ui/
 import { severities } from "../ui/Severity";
 import { Time } from "../ui/Time";
 import { VantageLink } from "../vantages/VantageLink";
+import { classNames } from "../vantages/words";
 import { useVantageNames } from "./actors";
 import { EntryLink } from "./EntryLink";
 
@@ -36,13 +37,13 @@ const number = (value: unknown) => (typeof value === "number" ? value : undefine
 const known = <T,>(words: Readonly<Record<string, T>>, value: unknown): T | undefined =>
   typeof value === "string" && Object.hasOwn(words, value) ? words[value] : undefined;
 
-const raw = (value: unknown) => <span className="data wrap-anywhere">{visible(typeof value === "string" ? value : JSON.stringify(value))}</span>;
+const raw = (value: unknown) => <span className="q-mono wrap-anywhere">{visible(typeof value === "string" ? value : JSON.stringify(value))}</span>;
 
 /** The members of a value that are not shown in words. */
 function Others({ of, except }: { of: Members; except: readonly string[] }) {
   const others = Object.entries(of).filter(([name]) => !except.includes(name));
   return others.map(([name, value]) => (
-    <span key={name} className="block text-small text-ink-2">
+    <span key={name} className="block text-body-s text-text-subtle">
       {visible(name)}: {raw(value)}
     </span>
   ));
@@ -65,8 +66,6 @@ interface Shown {
   show: (value: unknown, all: Members) => ReactNode | undefined;
 }
 
-const classNames = { built_in: "Built in", operator: "Operator" };
-
 /** The members that evidence-spec.md, section 4, defines, with the words of the interface. */
 const members: Readonly<Record<string, Shown>> = {
   caseId: { label: "Case", show: (value) => (text(value) === undefined ? undefined : <CaseLink id={value as string} />) },
@@ -81,7 +80,7 @@ const members: Readonly<Record<string, Shown>> = {
     show: (value) =>
       hasStrings(value, "id") && typeof value["version"] === "number" ? (
         <>
-          <span className="data">
+          <span className="q-mono">
             {visible(String(value["id"]))} v{value["version"]}
           </span>
           <Others of={value} except={["id", "version"]} />
@@ -146,7 +145,7 @@ export function StatementFacts({ entry }: { entry: LedgerEntryDetail }) {
   return (
     <Facts inPanel>
       <Fact label="About">
-        {about === undefined ? raw(subject) : about.startsWith("org:") ? "This organisation" : <span className="data wrap-anywhere">{visible(about)}</span>}
+        {about === undefined ? raw(subject) : about.startsWith("org:") ? "This organisation" : <span className="q-mono wrap-anywhere">{visible(about)}</span>}
       </Fact>
       {isRecord(predicate) ? (
         Object.entries(predicate)
@@ -191,7 +190,7 @@ function CaseLink({ id }: { id: string }) {
   );
 }
 
-const linkStyle = "link max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:items-center";
+const linkStyle = "q-link max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:items-center";
 
 /** The ledger names a domain, and the page of a domain has an id. A domain that was removed has none. */
 function useDomainId(name: string | undefined): string | undefined {
@@ -260,13 +259,13 @@ function verdictOf(value: unknown, all: Members): ReactNode | undefined {
         {verdict === "inconclusive" && " saw it"}
       </OutcomeMark>
       {n === 1 && <SingleVantagePoint />}
-      <span className="text-small text-ink-2">
+      <span className="text-body-s text-text-subtle">
         {known(purposes, purpose) ?? visible(String(purpose))}. {quorumText({ m, n })}.
         {why !== false && ` ${why}`}
         {available !== undefined && reason !== "insufficient_vantages" && ` ${countOf(available, "vantage point was", "vantage points were")} available.`}
         <Others of={policy} except={["m", "n"]} />
       </span>
-      <ul className="grid gap-1 text-small">
+      <ul className="grid gap-1 text-body-s">
         {refs.map((ref, i) => (
           <li key={i}>
             <ObservationRef value={ref} proof={proof} />
@@ -296,7 +295,7 @@ function ObservationRef({ value, proof }: { value: unknown; proof: boolean }) {
   const operatorClass = known(classNames, value["operatorClass"]);
   return (
     <OutcomeMark outcome={value["outcome"]} proof={proof}>
-      , <VantageLink id={id} name={name ?? `vantage point ${shorten(id)}`} />{" "}
+      , <VantageLink id={id} name={name ?? `vantage point ${shorten(id)}`} inSentence />{" "}
       <Digest label={`envelope digest of ${name ?? id}`} value={String(value["envelopeDigest"])} />
       {operatorClass !== undefined && ` ${operatorClass}`}
       <Others of={value} except={["vantageId", "envelopeDigest", "outcome", ...(operatorClass === undefined ? [] : ["operatorClass"])]} />
@@ -316,20 +315,20 @@ function closureOf(value: unknown): ReactNode | undefined {
   return (
     <div className="grid gap-1">
       <span>
-        Reproduced by <EntryLink entry={reproducedBy} />
+        Reproduced by <EntryLink entry={reproducedBy} inSentence />
       </span>
       <span className="flex flex-wrap gap-x-2">
         Clean runs{" "}
         {entries.map((seq) => (
           <span key={seq}>
-            <EntryLink entry={seq as number} />{" "}
+            <EntryLink entry={seq as number} inSentence />{" "}
           </span>
         ))}
       </span>
-      <span className="text-small text-ink-2">
+      <span className="text-body-s text-text-subtle">
         First <Time value={String(value["firstCleanAt"])} seconds />, last <Time value={String(value["lastCleanAt"])} seconds />
       </span>
-      {rule !== undefined && <span className="text-small text-ink-2">Under the rule: {rule}</span>}
+      {rule !== undefined && <span className="text-body-s text-text-subtle">Under the rule: {rule}</span>}
       {n === 1 && <Alone />}
       <div>
         <Others of={policy} except={rule === undefined ? [] : ["m", "n", "k", "minIntervalSeconds"]} />
@@ -350,13 +349,13 @@ function keyOf(value: unknown): ReactNode | undefined {
   return (
     <div className="grid justify-items-start gap-0.5">
       <Digest label="key fingerprint" value={`ed25519:${String(fingerprint)}`} />
-      <span className="text-small text-ink-2">
+      <span className="text-body-s text-text-subtle">
         {role === "ledger" ? "Signs this ledger" : "Signs the observations of a vantage point"}
         {operatorClass !== undefined && `. ${operatorClass}`}
       </span>
       {typeof vantageId === "string" && <VantageOf id={vantageId} />}
       {typeof publicKey === "string" && (
-        <span className="text-small text-ink-2">
+        <span className="text-body-s text-text-subtle">
           Public key <Digest label="public key" value={publicKey} />
         </span>
       )}
@@ -379,7 +378,7 @@ function VantageOf({ id }: { id: string }) {
     <Digest label="vantage point ID" value={id} />
   ) : (
     <span>
-      <VantageLink id={id} name={name} />
+      <VantageLink id={id} name={name} inSentence />
     </span>
   );
 }

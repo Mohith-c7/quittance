@@ -2,8 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 import { describeError } from "../api/errors";
 import { Button } from "./Button";
-import { AlertIcon, LockIcon, SearchIcon } from "./icons";
-import { Note } from "./Notice";
+import { AlertIcon, LockIcon, SearchIcon, WarningIcon } from "./icons";
 
 /*
  * The conditions of a view (DESIGN.md, 6.13). The heading, the filters and the head of a table stay in all of them;
@@ -20,11 +19,15 @@ interface ConditionProps {
 
 function Condition({ Icon, title, children, actions, alert = false }: ConditionProps) {
   return (
-    <div role={alert ? "alert" : undefined} className="px-6 py-8 text-center">
-      {Icon !== undefined && <Icon className="mx-auto mb-2 size-6 text-ink-2" />}
-      <p className="font-bold">{title}</p>
-      {children !== undefined && <div className="mx-auto mt-1 max-w-[46ch] text-ink-2 wrap-anywhere">{children}</div>}
-      {actions !== undefined && <div className="mt-4 flex flex-wrap justify-center gap-2">{actions}</div>}
+    <div role={alert ? "alert" : undefined} className="q-empty">
+      {Icon !== undefined && (
+        <span className="q-empty__icon">
+          <Icon />
+        </span>
+      )}
+      <p className="q-h4">{title}</p>
+      {children !== undefined && <div className="q-subtle q-prose wrap-anywhere">{children}</div>}
+      {actions !== undefined && <div className="q-row q-row--wrap mt-2 justify-center">{actions}</div>}
     </div>
   );
 }
@@ -47,11 +50,7 @@ const widths = ["w-[88%]", "w-[64%]", "w-[40%]"];
 
 /** A still grey bar in the place of a value that is on its way. */
 export function Skeleton({ index }: { index: number }) {
-  return (
-    <span
-      className={`block h-2.5 rounded-full bg-line forced-colors:border ${widths[index % widths.length] ?? ""}`}
-    />
-  );
+  return <span className={`q-skeleton ${widths[index % widths.length] ?? ""}`} />;
 }
 
 /** Still rows of the real height, after a moment. Screen readers hear the label. */
@@ -62,7 +61,7 @@ export function Loading({ label, rows = 4 }: { label: string; rows?: number }) {
       <span className="sr-only">{label}</span>
       {visible &&
         Array.from({ length: rows }, (_, row) => (
-          <div key={row} aria-hidden="true" className={`flex h-row items-center border-line ${row > 0 ? "border-t" : ""}`}>
+          <div key={row} aria-hidden="true" className={`flex h-row items-center border-border ${row > 0 ? "border-t" : ""}`}>
             <Skeleton index={row} />
           </div>
         ))}
@@ -127,12 +126,11 @@ export function ErrorState({ title, error, retrying, onRetry }: ErrorStateProps)
 /** One line above rows that still work: what is missing, and what that means for them. */
 export function PartialNote({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <Note tone="unsure">
-      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-60">{children}</div>
-        {action}
-      </div>
-    </Note>
+    <div role="status" className="q-message q-tone-warning flex-wrap items-start">
+      <WarningIcon />
+      <div className="min-w-0 flex-1 basis-60">{children}</div>
+      {action}
+    </div>
   );
 }
 

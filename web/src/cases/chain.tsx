@@ -48,14 +48,14 @@ export function CaseChain({ of, large = false }: { of: Case; large?: boolean }) 
 export const entryAnchor = (entry: number) => `entry-${String(entry)}`;
 
 /** The number of a ledger entry. It leads to the entry on this page, or else to the ledger. */
-export function EntryNumber({ entry, here }: { entry: number; here: boolean }) {
+export function EntryNumber({ entry, here, inSentence = false }: { entry: number; here: boolean; /** As for EntryLink. */ inSentence?: boolean }) {
   const { search } = useLocation();
-  if (!here) return <EntryLink entry={entry} />;
+  if (!here) return <EntryLink entry={entry} inSentence={inSentence} />;
   return (
     <Link
       to={{ search, hash: entryAnchor(entry) }}
       replace
-      className="data font-medium text-accent hover:underline max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
+      className={`q-link q-mono max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center ${inSentence ? "" : "q-link--alone"}`}
     >
       #{entry}
     </Link>

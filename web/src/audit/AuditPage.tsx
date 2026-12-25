@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { ApiError, listAuditEvents, type AuditEvent, type AuditFilter } from "../api/client";
 import { useOrganizationKey } from "../session/session";
@@ -25,20 +25,24 @@ const selectedParam = "event";
 
 function person(event: AuditEvent) {
   const by = causedBy(event);
-  return by === undefined ? <span className="text-ink-2">Not signed in</span> : <Email>{by}</Email>;
+  return by === undefined ? <span className="q-subtlest">Not signed in</span> : <Email>{by}</Email>;
 }
 
 const concerned = (event: AuditEvent) => <Email>{target(event)}</Email>;
 
 /** Where the request came from. An IPv6 address breaks only after a colon. */
 function address({ clientIp }: AuditEvent) {
-  if (clientIp === undefined) return <span className="text-ink-2">none</span>;
-  return clientIp.split(/(?<=:)/).map((part, i) => (
-    <Fragment key={i}>
-      {part}
-      <wbr />
-    </Fragment>
-  ));
+  if (clientIp === undefined) return <span className="q-subtlest">none</span>;
+  return (
+    <span className="q-mono">
+      {clientIp.split(/(?<=:)/).map((part, i) => (
+        <Fragment key={i}>
+          {part}
+          <wbr />
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 export function AuditPage() {
@@ -155,7 +159,7 @@ export function AuditPage() {
       wide: true,
       record: "title",
       cell: (e) => (
-        <>
+        <div className="q-cell q-cell--stack">
           <button
             type="button"
             data-event={e.id}
@@ -163,13 +167,12 @@ export function AuditPage() {
             onClick={() => {
               select(e);
             }}
-            className="min-h-6 text-left font-medium hover:underline max-md:-my-2 max-md:min-h-11 lg:mr-1"
+            className="q-link q-link--strong min-h-6 max-md:-my-2 max-md:min-h-11"
           >
             {actionLabels[e.action]}
           </button>
-          {" "}
-          <span className="text-small text-ink-2">{summary(e)}</span>
-        </>
+          {summary(e) !== "" && <span className="q-text-s q-subtlest">{summary(e)}</span>}
+        </div>
       ),
     },
     { header: "Target", wide: "email", inPanel: true, record: "labelled", cell: concerned },
@@ -177,7 +180,7 @@ export function AuditPage() {
   ];
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Audit log"
         description="Every sign-in, every change to people, API keys, organisations and the policy, and every new key and checkpoint of the ledger, the newest first. Nobody can change or delete an entry here."
@@ -194,38 +197,36 @@ export function AuditPage() {
         onClear={clear}
       />
       {notFound && (
-        <div className="mb-3">
-          <PartialNote
-            action={
-              <div className="flex flex-wrap gap-2">
-                {query.hasNextPage && (
-                  <Button pending={query.isFetching} pendingLabel="Looking…" onClick={list.showMore}>
-                    Look further back
-                  </Button>
-                )}
-                <Button
-                  onClick={() => {
-                    close();
-                    // The button is about to disappear.
-                    returnFocus(null);
-                  }}
-                >
-                  Remove it from the address
+        <PartialNote
+          action={
+            <div className="flex flex-wrap gap-2">
+              {query.hasNextPage && (
+                <Button pending={query.isFetching} pendingLabel="Looking…" onClick={list.showMore}>
+                  Look further back
                 </Button>
-              </div>
-            }
-          >
-            <b>The event in this address is not among the events shown.</b>{" "}
-            {query.hasNextPage
-              ? "It may be older than these."
-              : filtered
-                ? "The filters may hide it."
-                : "This organisation has no such event."}
-          </PartialNote>
-        </div>
+              )}
+              <Button
+                onClick={() => {
+                  close();
+                  // The button is about to disappear.
+                  returnFocus(null);
+                }}
+              >
+                Remove it from the address
+              </Button>
+            </div>
+          }
+        >
+          <b>The event in this address is not among the events shown.</b>{" "}
+          {query.hasNextPage
+            ? "It may be older than these."
+            : filtered
+              ? "The filters may hide it."
+              : "This organisation has no such event."}
+        </PartialNote>
       )}
-      <div ref={table} className="flex">
-        <div className={`min-w-0 flex-1 border-line ${selected === undefined ? "" : "2xl:border-r"}`}>
+      <div ref={table} className="flex items-start gap-6">
+        <div className="q-card flex-1">
           <List
             nouns={["event", "events"]}
             list={list}
@@ -270,14 +271,21 @@ export function AuditPage() {
           </SidePanel>
         )}
       </div>
-    </>
+      <p className="q-text-s q-subtle max-w-prose">
+        Runs, verdicts and case changes are evidence, so they are on the{" "}
+        <Link to="/evidence/ledger">
+          ledger
+        </Link>{" "}
+        and not here. A filter by person finds people only, because an event of an API key names no person.
+      </p>
+    </div>
   );
 }
 
 function EventDetails({ event }: { event: AuditEvent }) {
   return (
     <>
-      <h2 className="mb-3">{actionLabels[event.action]}</h2>
+      <h2 className="q-h3 mb-3">{actionLabels[event.action]}</h2>
       <Facts>
         <Fact label="Person">{person(event)}</Fact>
         <Fact label="Target">{concerned(event)}</Fact>
@@ -288,7 +296,7 @@ function EventDetails({ event }: { event: AuditEvent }) {
             ) : kind === "time" ? (
               <Time value={value} />
             ) : (
-              <span className={kind === "data" ? "data" : ""}>{value}</span>
+              <span className={kind === "data" ? "q-mono" : ""}>{value}</span>
             )}
           </Fact>
         ))}
@@ -301,7 +309,7 @@ function EventDetails({ event }: { event: AuditEvent }) {
         {event.requestId !== undefined && (
           <Fact label="Request ID">
             <Digest label="request ID" value={event.requestId} />
-            <span className="block text-small text-ink-2">The server log has the same ID.</span>
+            <span className="q-text-s q-subtle block">The server log has the same ID.</span>
           </Fact>
         )}
       </Facts>

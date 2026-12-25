@@ -11,7 +11,7 @@ vi.mock("../cases/CasesPage", () => ({
 
 test("a page that fails is replaced by the application's own message, not by that of the router", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  renderApp("/");
+  renderApp("/cases");
   await screen.findByRole("heading", { name: "Something went wrong" });
   expect(screen.getByRole("link", { name: "Go to the start page" })).toBeTruthy();
   expect(screen.queryByText(/a fault in a page/)).toBeNull();

@@ -12,7 +12,9 @@ import {
 } from "../api/cases";
 import { useOrganizationKey } from "../session/session";
 import { isolated } from "../ui/bidi";
+import { Card } from "../ui/Card";
 import { Digest } from "../ui/Copy";
+import { Fact, Facts } from "../ui/Facts";
 import { AlertIcon } from "../ui/icons";
 import { Note } from "../ui/Notice";
 import { OutcomeMark, outcomes, reasonText, type Outcome } from "../ui/Outcome";
@@ -56,56 +58,65 @@ export function RunEvidence({ known, needed, query, checkOfCase, isHere, instead
   const run = query.data?.run ?? known;
   const check = query.data?.check ?? checkOfCase;
   if (instead !== undefined) {
-    return (
-      <Receipt label="Evidence of the run">
-        <div className="p-4">{instead}</div>
-      </Receipt>
-    );
+    return <Frame title={frameName}>{instead}</Frame>;
   }
   if (run === undefined) {
     return (
-      <Receipt label="Evidence of the run">
+      <Frame title={frameName}>
         {query.isError ? (
           <ErrorState title="The evidence of this run could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
         ) : (
           <Waiting />
         )}
-      </Receipt>
+      </Frame>
     );
   }
   return (
-    <Receipt label="Evidence of the run">
-      <header className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-4 pt-3 pb-2.5">
-        <h3>
-          <Time value={run.createdAt} />
-        </h3>
-        {run.state === "concluded" ? <span className="font-medium"><RunVerdict run={run} /></span> : <span>Under way</span>}
-        <span className="text-ink-2">{purposeOf(run)}</span>
-        {run.state === "concluded" && run.entry !== undefined && (
-          <span>
-            Entry <EntryNumber entry={run.entry} here={isHere(run.entry)} />
+    <Card
+      anchor={evidenceAnchor}
+      label={frameName}
+      flush
+      title={
+        <>
+          Evidence of the run, <Time value={run.createdAt} />
+        </>
+      }
+      actions={
+        run.state === "concluded" &&
+        run.entry !== undefined && (
+          <span className="q-text-s q-subtle">
+            Entry <EntryNumber entry={run.entry} here={isHere(run.entry)} inSentence />
           </span>
-        )}
-      </header>
-      <div className="px-4 pb-3">
+        )
+      }
+      foot={
+        <span>
+          {run.purpose === "ownership"
+            ? "The values of TXT records are never stored, only whether one of them matched."
+            : "The response body is never stored."}
+          {(check?.recipe === "http.path_exposed" || check?.recipe === "dns.dangling_cname") && " Only its length and digest are kept."}
+        </span>
+      }
+    >
+      <div className="q-card__body">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {run.state === "concluded" ? <RunVerdict run={run} /> : <span className="q-strong">Under way</span>}
+          <span className="q-subtle">{purposeOf(run)}</span>
+        </div>
         <Note tone={toneOf(run)}>{meaning(run, needed)}</Note>
+        <RunFacts check={check} run={run} loading={query.isPending} />
       </div>
-      <RunFacts check={check} run={run} loading={query.isPending} />
       <Observations run={run} check={check} loading={query.isPending} />
       {query.isError && (
-        <div className="border-t border-line">
+        <div className="border-t border-border">
           <ErrorState title="What the vantage points recorded could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
         </div>
       )}
-      <footer className="border-t border-line px-4 py-2 text-small text-ink-2">
-        {run.purpose === "ownership"
-          ? "The values of TXT records are never stored, only whether one of them matched."
-          : "The response body is never stored."}
-        {(check?.recipe === "http.path_exposed" || check?.recipe === "dns.dangling_cname") && " Only its length and digest are kept."}
-      </footer>
-    </Receipt>
+    </Card>
   );
 }
+
+const frameName = "Evidence of the run";
 
 const tones = { exposed: "exposed", not_exposed: "clear", inconclusive: "unsure" } as const;
 
@@ -115,18 +126,19 @@ function toneOf(run: Run) {
   return tones[run.verdict];
 }
 
-function Receipt({ label, children }: { label: string; children: ReactNode }) {
+/** The card while there is no run to show in it. */
+function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section id={evidenceAnchor} tabIndex={-1} aria-label={label} className="receipt mt-3.5 min-w-0 outline-none">
+    <Card title={title} anchor={evidenceAnchor}>
       {children}
-    </section>
+    </Card>
   );
 }
 
 function Waiting() {
   const slow = useDelay();
   return (
-    <div role="status" className="grid min-h-40 content-start gap-4 p-4">
+    <div role="status" className="grid min-h-40 content-start gap-4">
       <span className="sr-only">Loading the evidence of the run…</span>
       {slow && [0, 1, 2].map((i) => <Skeleton key={i} index={i} />)}
     </div>
@@ -216,12 +228,18 @@ function proofEffect(run: ConcludedRun, tally: ReturnType<typeof tallyOf>): stri
 function RunFacts({ check, run, loading }: { check: Check | undefined; run: Run; loading: boolean }) {
   const value = (text: string | undefined, i: number) => text ?? (loading ? <Skeleton index={i} /> : "Not known");
   return (
-    <dl className="grid grid-cols-[repeat(4,minmax(0,auto))] gap-x-6 gap-y-1 border-y border-line bg-sunken px-4 py-2.5 text-small max-md:grid-cols-1">
-      <Meta label="Recipe" data>{value(check && recipeOf(check), 2)}</Meta>
-      <Meta label="Target" data>{value(check && placeOf(check), 0)}</Meta>
-      <Meta label="Parameters" data>{value(check && parametersOf(check), 1)}</Meta>
-      <Meta label="Policy">{quorumText(run.policy)}</Meta>
-    </dl>
+    <Facts>
+      <Fact label="Recipe">
+        <span className="q-mono">{value(check && recipeOf(check), 2)}</span>
+      </Fact>
+      <Fact label="Target">
+        <span className="q-mono">{value(check && placeOf(check), 0)}</span>
+      </Fact>
+      <Fact label="Parameters">
+        <span className="q-mono">{value(check && parametersOf(check), 1)}</span>
+      </Fact>
+      <Fact label="Policy">{quorumText(run.policy)}</Fact>
+    </Facts>
   );
 }
 
@@ -231,24 +249,15 @@ function placeOf(check: Check): string {
   return `${check.params.scheme}://${check.target}:${String(check.params.port)}`;
 }
 
-function Meta({ label, data = false, children }: { label: string; data?: boolean; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-ink-2">{label}</dt>
-      <dd className={`wrap-anywhere ${data ? "data" : ""}`}>{children}</dd>
-    </div>
-  );
-}
-
-const cell = "px-2 py-2 align-top text-small max-md:block max-md:px-4 max-md:py-0.5 md:first:pl-4 md:last:pr-4";
+const cell = "align-top max-md:block max-md:h-auto max-md:border-0 max-md:px-4 max-md:py-0.5";
 
 /** The place of a reason code on one line, from its number of characters. It gives way before the page gets too wide. */
-const codeWidth = "md:w-[calc(var(--characters)*0.4703rem+1.125rem)]";
+const codeWidth = "md:w-[calc(var(--characters)*0.4703rem+2*var(--cell))]";
 
 /** A code such as "authoritative_disagreement", which breaks only after a "_". */
 function ReasonCode({ children: code }: { children: string }) {
   return (
-    <span className="data block max-md:wrap-anywhere">
+    <span className="q-mono q-subtlest block max-md:wrap-anywhere">
       {code.split(/(?<=_)/).map((part, i) => (
         <Fragment key={i}>
           {i > 0 && <wbr />}
@@ -265,60 +274,66 @@ function ReasonCode({ children: code }: { children: string }) {
  */
 function Observations({ run, check, loading }: { run: Run; check: Check | undefined; loading: boolean }) {
   return (
-    <table role="table" aria-label="What each vantage point recorded" className="w-full border-collapse text-left max-md:block">
-      <thead role="rowgroup" className="max-md:sr-only">
-        <tr role="row">
-          {["Vantage point", "Outcome", "What it recorded", "Observed", "Signed envelope"].map((name) => (
-            <th key={name} role="columnheader" scope="col" className="px-2 pt-2 pb-1.5 align-bottom text-small font-medium text-ink-2 first:pl-4 last:pr-4 not-nth-3:whitespace-nowrap">
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody role="rowgroup" className="max-md:block">
-        {run.results.map((result) => {
-          const { vantage } = result;
-          const observation = result.state === "observed" ? result.observation : undefined;
-          return (
-            <tr key={vantage.id} role="row" className="border-t border-line max-md:block max-md:py-2">
-              <th role="rowheader" scope="row" className={`${cell} font-bold wrap-anywhere md:w-px ${vantage.name.length > 20 ? "" : "lg:whitespace-nowrap"}`}>
-                <VantageLink {...vantage} />
-                <span className="block font-normal text-ink-2">{classes[vantage.class]}</span>
-              </th>
-              {result.state === "observed" ? (
-                <>
-                  <td role="cell" className={`${cell} ${codeWidth}`} style={{ "--characters": result.outcomeReason.length } as CSSProperties}>
-                    <span className="whitespace-nowrap"><OutcomeMark outcome={result.outcome} proof={run.purpose === "ownership"} /></span>
-                    <ReasonCode>{result.outcomeReason}</ReasonCode>
-                  </td>
-                  <td role="cell" className={cell}>
-                    <div className="min-w-0 md:max-lg:min-w-[17ch] lg:min-w-[13ch]">
-                      {observation !== undefined ? (
-                        <ObservedFacts reason={result.outcomeReason} observation={observation} check={check} />
-                      ) : loading ? (
-                        <Skeleton index={1} />
-                      ) : (
-                        reasonText(result.outcomeReason)
-                      )}
-                    </div>
-                  </td>
-                  <td role="cell" className={`${cell} md:w-px`}>
-                    {observation !== undefined && <Signed by={observation} />}
-                  </td>
-                  <td role="cell" className={`${cell} min-[16rem]:whitespace-nowrap md:w-px`}>
-                    {observation !== undefined && <Digest label={`envelope digest of ${vantage.name}`} value={observation.envelopeDigest} />}
-                  </td>
-                </>
-              ) : (
-                <td role="cell" colSpan={4} className={`${cell} text-ink-2`}>
-                  {missing[result.state]}
-                </td>
-              )}
+    <div className="q-frame">
+      <div className="q-tablewrap border-t border-border">
+        <table role="table" aria-label="What each vantage point recorded" className="q-table max-md:block">
+          <thead role="rowgroup" className="max-md:sr-only">
+            <tr role="row">
+              {["Vantage point", "Outcome", "What it recorded", "Observed", "Signed envelope"].map((name) => (
+                <th key={name} role="columnheader" scope="col" className="md:@max-[54rem]/frame:whitespace-normal">
+                  {name}
+                </th>
+              ))}
             </tr>
-          );
-        })}
-      </tbody>
-    </table>
+          </thead>
+          <tbody role="rowgroup" className="max-md:block">
+            {run.results.map((result) => {
+              const { vantage } = result;
+              const observation = result.state === "observed" ? result.observation : undefined;
+              return (
+                <tr key={vantage.id} role="row" className="border-border max-md:block max-md:py-2 max-md:not-first:border-t">
+                  <th role="rowheader" scope="row" className={`${cell} wrap-anywhere md:w-px ${vantage.name.length > 20 ? "" : "md:@min-[44rem]/frame:whitespace-nowrap"}`}>
+                    <span className="q-strong">
+                      <VantageLink {...vantage} />
+                    </span>
+                    <span className="q-text-s q-subtlest block">{classes[vantage.class]}</span>
+                  </th>
+                  {result.state === "observed" ? (
+                    <>
+                      <td role="cell" className={`${cell} ${codeWidth}`} style={{ "--characters": result.outcomeReason.length } as CSSProperties}>
+                        <span className="whitespace-nowrap"><OutcomeMark outcome={result.outcome} proof={run.purpose === "ownership"} /></span>
+                        <ReasonCode>{result.outcomeReason}</ReasonCode>
+                      </td>
+                      <td role="cell" className={cell}>
+                        <div className="min-w-0 md:min-w-[11ch] md:@min-[44rem]/frame:min-w-[13ch]">
+                          {observation !== undefined ? (
+                            <ObservedFacts reason={result.outcomeReason} observation={observation} check={check} />
+                          ) : loading ? (
+                            <Skeleton index={1} />
+                          ) : (
+                            reasonText(result.outcomeReason)
+                          )}
+                        </div>
+                      </td>
+                      <td role="cell" className={`${cell} md:w-px`}>
+                        {observation !== undefined && <Signed by={observation} />}
+                      </td>
+                      <td role="cell" className={`${cell} min-[16rem]:whitespace-nowrap md:w-px`}>
+                        {observation !== undefined && <Digest label={`envelope digest of ${vantage.name}`} value={observation.envelopeDigest} />}
+                      </td>
+                    </>
+                  ) : (
+                    <td role="cell" colSpan={4} className={`${cell} q-subtle`}>
+                      {missing[result.state]}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -333,14 +348,14 @@ const missing = {
 function Signed({ by: { finishedAt, signature } }: { by: Observation }) {
   return (
     <>
-      <time dateTime={finishedAt} title={finishedAt}>
+      <time dateTime={finishedAt} title={finishedAt} className="block">
         {formatClock(new Date(finishedAt), true)}
       </time>
       {signature === "valid" ? (
-        <span className="block text-ink-2 md:whitespace-nowrap">Signature valid</span>
+        <span className="q-status q-text-s q-tone-success">Signature valid</span>
       ) : (
-        <span className="flex gap-1 font-medium text-exposed">
-          <AlertIcon className="mt-px size-4" />
+        <span className="q-text-s q-strong flex items-center gap-1 whitespace-nowrap text-danger-text">
+          <AlertIcon className="q-icon text-danger-bold" />
           Signature not valid
         </span>
       )}

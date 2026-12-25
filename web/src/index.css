@@ -4,8 +4,7 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
 @import "./theme.css";
-@import "./ui/chain.css" layer(components);
-@import "./ui/witness.css" layer(components);
+@import "./ui/components.css" layer(components);
 @import "./cases/cases.css" layer(components);
 
 @source not "./**/*.test.tsx";
@@ -14,9 +13,9 @@
 @layer base {
   html {
     /* Also the colour of the place that is kept for the scroll bar. */
-    background: var(--color-surface);
+    background: var(--color-bg);
     /* Keeps a focused element clear of the sticky bar and of the sticky head of a table. */
-    scroll-padding: calc(var(--spacing-bar) + 2.75rem) 0 1rem;
+    scroll-padding: calc(var(--spacing-topbar) + 2.75rem) 0 1rem;
   }
 
   /*
@@ -31,58 +30,70 @@
 
   body {
     min-height: 100dvh;
-    background: var(--color-surface);
-    color: var(--color-ink);
+    background: var(--color-bg);
+    color: var(--color-text);
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
     font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
   }
 
   /* The page behind a modal dialog does not scroll. */
   html:has(dialog[data-modal][open]) {
     overflow: hidden;
-    /* The backdrop does not reach the place of the scroll bar. */
-    background: color-mix(in srgb, var(--color-surface) 58%, black);
+    background: var(--color-bg-behind);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  b,
+  strong {
+    font-weight: var(--font-weight-semibold);
   }
 
   h1 {
-    font-size: var(--text-title);
-    line-height: var(--text-title--line-height);
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.01em;
     text-wrap: balance;
-  }
-
-  h2 {
-    font-size: var(--text-section);
-    line-height: var(--text-section--line-height);
-    font-weight: var(--font-weight-bold);
-  }
-
-  h3 {
-    font-weight: var(--font-weight-bold);
-  }
-
-  b,
-  strong {
-    font-weight: var(--font-weight-bold);
   }
 
   code,
   kbd,
   pre {
-    font-size: var(--text-data);
+    font-size: var(--text-code);
     font-variant-ligatures: none;
   }
 
+  a {
+    color: var(--color-link);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  /*
+   * A link without a class stands in a sentence, where its colour alone does not set it apart from the words around it.
+   * One with a class is a button, an item of a menu, or has a weight or a font of its own.
+   */
+  a:not([class]) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-border-focus);
     outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--color-text-subtlest);
+    opacity: 1;
   }
 
   input[type="checkbox"],
   input[type="radio"] {
-    accent-color: var(--color-accent);
+    accent-color: var(--color-brand);
   }
 
   button:not(:disabled):not([aria-disabled="true"]),
@@ -100,26 +111,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(8 14 12 / 0.42);
-  }
-}
-
-/* Monospace, for what a person copies or compares. */
-@utility data {
-  font-family: var(--font-mono);
-  font-size: var(--text-data);
-  line-height: var(--text-data--line-height);
-  font-variant-ligatures: none;
-}
-
-@utility link {
-  color: var(--color-accent);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-
-  &:hover {
-    color: var(--color-accent-strong);
+    background: var(--color-scrim);
   }
 }
 
@@ -137,7 +129,7 @@
 
 @utility panel-motion {
   @media (prefers-reduced-motion: no-preference) {
-    animation: panel-in 160ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    animation: panel-in var(--duration-base) var(--ease-standard);
   }
 }
 

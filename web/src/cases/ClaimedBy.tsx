@@ -28,15 +28,15 @@ export function ClaimedBy({ detail: { case: c, findings } }: { detail: CaseDetai
   const shown = all ? loaded : loaded.slice(0, few);
   const more = all && (older.data === undefined ? findings.nextCursor !== undefined : older.hasNextPage);
   return (
-    <div className="grid gap-2">
-      <ul className="grid gap-2">
+    <div className="q-stack">
+      <ul className="q-stack">
         {shown.map((finding) => (
           <li key={finding.id}>
             <Claim finding={finding} of={c} />
           </li>
         ))}
       </ul>
-      {older.isError && <p className="text-small text-ink-2">{describeError(older.error)}</p>}
+      {older.isError && <p className="q-text-s q-subtle">{describeError(older.error)}</p>}
       {!all && loaded.length > few && (
         <div>
           <Button
@@ -69,18 +69,18 @@ function Claim({ finding, of: c }: { finding: Finding; of: Case }) {
   return (
     <>
       {sourceNames[source]}, <Time value={receivedAt} dayOnly />
-      <span className="block text-small text-ink-2">
+      <span className="block q-text-s q-subtle">
         {finding.title !== c.title && finding.title !== "" && `“${titleOf(finding)}”. `}
         {severity !== c.severity && `${severities[severity].label}. `}
         Added by {actorName(receivedBy)}
         {sourceRuleId !== undefined && (
           <>
-            , template <span className="data">{sourceRuleId}</span>
+            , template <span className="q-mono">{sourceRuleId}</span>
           </>
         )}
       </span>
       {fileSha256 !== undefined && (
-        <span className="block text-small text-ink-2">
+        <span className="block q-text-s q-subtle">
           File <Digest label="digest of the uploaded file" value={fileSha256} />
         </span>
       )}

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { countCases, listCases, type Case, type CaseActionName, type CaseCounts, type CaseState, type NextActor } from "../api/cases";
 import { ApiError } from "../api/client";
 import { describeError } from "../api/errors";
+import { AddIcon, ImportIcon } from "../app/navigationIcons";
 import { useDomainDetail } from "../domains/data";
 import { useEntryShown } from "../ledger/head";
 import { usePreference } from "../preference";
@@ -14,11 +15,12 @@ import { Button, ButtonLink } from "../ui/Button";
 import { CaseStateMark, caseStates } from "../ui/CaseState";
 import { formatCount, useNow } from "../ui/clock";
 import { FilterBar, type Facet } from "../ui/FilterBar";
-import { AlertIcon, DownIcon, RowsIcon } from "../ui/icons";
+import { DownIcon, RowsIcon } from "../ui/icons";
 import { useShortcut } from "../ui/keyboard";
 import { useList } from "../ui/List";
 import { Menu, MenuItem } from "../ui/Menu";
 import { Note, Notice } from "../ui/Notice";
+import { PageHeader } from "../ui/PageHeader";
 import { severities, SeverityMark, type Severity } from "../ui/Severity";
 import { EmptyState, ErrorState, NoMatch, PartialNote, Refused } from "../ui/States";
 import { ViewTabs } from "../ui/ViewTabs";
@@ -237,39 +239,22 @@ export function CasesPage() {
     ) : undefined;
 
   return (
-    <div className="-mx-gutter">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-gutter pb-2.5">
-        <h1>Cases</h1>
-        <ViewTabs
-          label="Views"
-          current={view}
-          views={views.map(({ id, label }) => ({
-            id,
-            label,
-            to: id === "open" ? "/cases" : `/cases?${names.view}=${id}`,
-            ...(counts !== undefined && { count: counts.views[id] }),
-          }))}
-        />
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            variant="quiet"
-            className="max-md:hidden"
-            aria-pressed={density === "compact"}
-            onClick={() => {
-              setDensity(density === "compact" ? "default" : "compact");
-            }}
-          >
-            <RowsIcon />
-            Compact
-          </Button>
-          {/* A new organisation finds its first steps in place of the rows, in the order in which they work. */}
-          {canAdd && !(counts?.views.all === 0 && !filtered && canReadDomains) && (
+    <div className="q-page">
+      <PageHeader
+        title="Cases"
+        description="Every exposure, from the first claim to a verified closure."
+        // A new organisation finds its first steps in place of the rows, in the order in which they work.
+        actions={
+          canAdd &&
+          !(counts?.views.all === 0 && !filtered && canReadDomains) && (
             <>
-              <ButtonLink to="/cases/new" className="max-md:hidden">
-                Add a finding
-              </ButtonLink>
               <ButtonLink to="/cases/import" className="max-md:hidden">
+                <ImportIcon />
                 Import findings
+              </ButtonLink>
+              <ButtonLink to="/cases/new" className="max-md:hidden">
+                <AddIcon />
+                Add a finding
               </ButtonLink>
               <div className="md:hidden">
                 <Menu trigger={<>Add <DownIcon /></>}>
@@ -278,83 +263,100 @@ export function CasesPage() {
                 </Menu>
               </div>
             </>
-          )}
-        </div>
-      </div>
-      <div className="px-gutter pb-2.5">
-        <FilterBar
-          label="Filter cases"
-          hint="Filter by host or title"
-          text={text}
-          onText={(typed) => {
-            go(withChange(search, names.selected, address.selected === undefined ? [] : [address.selected]), { state: { text: typed }, replace: true });
-          }}
-          facets={facets}
-          onFacet={changeList}
-          onClear={clear}
-        >
-          {grouped ? (
-            "Sorted by who must act, then by due date"
-          ) : (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                changeList(names.sort, []);
-              }}
-            >
-              Sort by who must act
-            </button>
-          )}
-        </FilterBar>
-      </div>
-      {(domainId !== undefined || blocked) && (
-        <div className="px-gutter pb-2.5">
-          <Note>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>
-                Only cases{domainId !== undefined && <> under {domain === undefined ? "one domain" : <Link to={`/domains/${domainId}`} className="link">{domain}</Link>}</>}
-                {blocked && " whose checks are stopped, because the proof of their domain does not hold"}.
-              </span>
+          )
+        }
+      />
+      <ViewTabs
+        label="Views"
+        current={view}
+        views={views.map(({ id, label }) => ({
+          id,
+          label,
+          to: id === "open" ? "/cases" : `/cases?${names.view}=${id}`,
+          ...(counts !== undefined && { count: counts.views[id] }),
+        }))}
+      />
+      <div className="flex items-start gap-2">
+        <div className="q-grow">
+          <FilterBar
+            label="Filter cases"
+            hint="Filter by host or title"
+            text={text}
+            onText={(typed) => {
+              go(withChange(search, names.selected, address.selected === undefined ? [] : [address.selected]), { state: { text: typed }, replace: true });
+            }}
+            facets={facets}
+            onFacet={changeList}
+            onClear={clear}
+          >
+            {grouped ? (
+              "Sorted by who must act, then by due date"
+            ) : (
               <button
                 type="button"
-                className="link max-md:min-h-11"
+                className="q-link q-link--alone"
                 onClick={() => {
-                  const next = withChange(withChange(search, names.domain, []), names.blocked, []);
-                  go(next);
+                  changeList(names.sort, []);
                 }}
               >
-                Show those of every domain
+                Sort by who must act
               </button>
-            </div>
-          </Note>
+            )}
+          </FilterBar>
         </div>
+        <Button
+          variant="quiet"
+          className="max-md:hidden"
+          aria-pressed={density === "compact"}
+          onClick={() => {
+            setDensity(density === "compact" ? "default" : "compact");
+          }}
+        >
+          <RowsIcon />
+          Compact
+        </Button>
+      </div>
+      {(domainId !== undefined || blocked) && (
+        <Note>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              Only cases{domainId !== undefined && <> under {domain === undefined ? "one domain" : <Link to={`/domains/${domainId}`} className="q-link">{domain}</Link>}</>}
+              {blocked && " whose checks are stopped, because the proof of their domain does not hold"}.
+            </span>
+            <button
+              type="button"
+              className="q-link max-md:min-h-11"
+              onClick={() => {
+                const next = withChange(withChange(search, names.domain, []), names.blocked, []);
+                go(next);
+              }}
+            >
+              Show those of every domain
+            </button>
+          </div>
+        </Note>
       )}
       {numbers.isError && refusal === undefined && !query.isError && (
-        <div className="px-gutter pb-2.5">
-          <PartialNote
-            action={
-              <Button pending={numbers.isFetching} pendingLabel="Trying…" onClick={() => void numbers.refetch()}>
-                Try again
-              </Button>
-            }
-          >
-            <b>The numbers of cases could not be loaded.</b> The rows below are complete, but the views and groups have no counts.
-          </PartialNote>
-        </div>
+        <PartialNote
+          action={
+            <Button pending={numbers.isFetching} pendingLabel="Trying…" onClick={() => void numbers.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          <b>The numbers of cases could not be loaded.</b> The rows below are complete, but the views and groups have no counts.
+        </PartialNote>
       )}
       {elsewhere.isError && at === -1 && (
-        <div className="px-gutter pb-2.5">
-          <Notice tone="error">
-            <b>The case in this address could not be opened.</b> {describeError(elsewhere.error)}{" "}
-            <button type="button" className="link" onClick={close}>
-              Close
-            </button>
-          </Notice>
-        </div>
+        <Notice tone="error">
+          <b>The case in this address could not be opened.</b> {describeError(elsewhere.error)}{" "}
+          <button type="button" className="q-link" onClick={close}>
+            Close
+          </button>
+        </Notice>
       )}
-      <div className="flex border-t border-line">
-        <div className="min-w-0 flex-1">
+      <div className="flex items-start gap-6 2xl:gap-4">
+        <div className="q-card case-list flex-1">
           <CaseTable
             ref={table}
             listener={listener}
@@ -379,56 +381,54 @@ export function CasesPage() {
             </p>
           )}
           {instead === undefined && !slow && rows.length > 0 && (
-            <div className="grid gap-3 px-gutter pt-3">
+            <div className="q-card__foot">
               {query.isError && (
-                <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control bg-ground px-3 py-2 text-small">
-                  <AlertIcon />
-                  <p className="min-w-0 flex-1 basis-60 wrap-anywhere">
-                    <b>{query.isFetchNextPageError ? "More cases could not be loaded." : "The cases may be out of date."}</b>{" "}
-                    {describeError(query.error)}
-                  </p>
-                  <Button
-                    pending={query.isFetching}
-                    pendingLabel="Trying…"
-                    onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
-                  >
-                    Try again
+                <div className="basis-full">
+                  <Notice tone="error">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <p className="min-w-0 flex-1 basis-60 wrap-anywhere">
+                        <b>{query.isFetchNextPageError ? "More cases could not be loaded." : "The cases may be out of date."}</b>{" "}
+                        {describeError(query.error)}
+                      </p>
+                      <Button
+                        pending={query.isFetching}
+                        pendingLabel="Trying…"
+                        onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
+                      >
+                        Try again
+                      </Button>
+                    </div>
+                  </Notice>
+                </div>
+              )}
+              <p role="status">{waiting ? "" : shownText(rows.length, query.hasNextPage ? total : rows.length)}</p>
+              {query.hasNextPage && !query.isFetchNextPageError && (
+                <div className="q-push">
+                  <Button size="small" pending={query.isFetchingNextPage} pendingLabel="Loading…" onClick={showMore}>
+                    Show {total === undefined ? 100 : Math.min(100, total - rows.length)} more
                   </Button>
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
-                {query.hasNextPage && !query.isFetchNextPageError && (
-                  <Button pending={query.isFetchingNextPage} pendingLabel="Loading…" onClick={showMore}>
-                    Show {total === undefined ? 100 : Math.min(100, total - rows.length)} more
-                  </Button>
-                )}
-                <p role="status">
-                  {waiting ? "" : shownText(rows.length, query.hasNextPage ? total : rows.length)}
-                </p>
-              </div>
             </div>
           )}
         </div>
         {selected !== undefined && (
-          // The line beside the list is as long as the list, and the panel stays in view.
-          <div className="2xl:shrink-0 2xl:border-l 2xl:border-line">
-            <CasePanel
-              of={selected}
-              onAct={(action) => {
-                act(selected.id, action);
-              }}
-              onPrevious={at > 0 ? step(-1) : undefined}
-              onNext={step(1)}
-              onClose={close}
-              opener={() => titleOfRow(selected.id)}
-              slide={slide}
-              back={back}
-            />
-          </div>
+          <CasePanel
+            of={selected}
+            onAct={(action) => {
+              act(selected.id, action);
+            }}
+            onPrevious={at > 0 ? step(-1) : undefined}
+            onNext={step(1)}
+            onClose={close}
+            opener={() => titleOfRow(selected.id)}
+            slide={slide}
+            back={back}
+          />
         )}
       </div>
       {canWork && markedRows.length > 0 && (
-        <div className="sticky bottom-3 z-10 mt-3 px-gutter">
+        <div className="sticky bottom-3 z-10">
           <BulkBar
             nouns={["case", "cases"]}
             count={markedRows.length}

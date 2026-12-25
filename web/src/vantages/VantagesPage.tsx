@@ -5,10 +5,10 @@ import { Link } from "react-router";
 
 import { createEnrolmentToken, listVantages, revokeVantage, type Vantage, type VantageEnrolmentToken, type VantageList } from "../api/assets";
 import { hasCode } from "../api/errors";
+import { AddIcon } from "../app/navigationIcons";
 import { usePageCommand } from "../app/pageCommands";
 import { useRequestedForm } from "../app/requestedForm";
 import { useOrganizationKey, usePermission } from "../session/session";
-import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { formatCount } from "../ui/clock";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -65,7 +65,7 @@ export function VantagesPage() {
           onClick={() => {
             selection.select(id);
           }}
-          className="min-h-6 text-left font-medium hover:underline max-md:-my-2 max-md:min-h-11"
+          className="q-link--strong min-h-6 text-left hover:underline max-md:-my-2 max-md:min-h-11"
         >
           {name}
         </button>
@@ -79,21 +79,22 @@ export function VantagesPage() {
   ];
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Vantage points"
         description="The machines that look at your hosts from outside. They belong to this installation. The checks counted here are those of your organisation."
         actions={
           canManage && (
             <Button variant="primary" onClick={start}>
+              <AddIcon />
               Enrol a vantage point
             </Button>
           )
         }
       />
-      {quorum !== undefined && <QuorumNote quorum={quorum} canManage={canManage} />}
-      <div className="flex">
-        <div className={`min-w-0 flex-1 border-line ${selected === undefined ? "" : "2xl:border-r"}`}>
+      {quorum !== undefined && <QuorumNote quorum={quorum} canManage={canManage} silent={rows.filter(({ state }) => state === "not_reporting")} />}
+      <div className="flex items-start gap-6">
+        <div className="min-w-0 flex-1">
           <List
             nouns={["vantage point", "vantage points"]}
             list={list}
@@ -152,18 +153,19 @@ export function VantagesPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
-const Grey = ({ children }: { children: string }) => <span className="text-ink-2">{children}</span>;
+const Grey = ({ children }: { children: string }) => <span className="q-subtlest">{children}</span>;
+
+const stateTones: Record<Vantage["state"], string> = { reporting: "q-tone-success", not_reporting: "q-tone-warning", revoked: "q-tone-neutral" };
 
 function State({ of: { state, clock } }: { of: Vantage }) {
-  if (state === "revoked") return <Badge>Revoked</Badge>;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      <span className={state === "not_reporting" ? "font-medium" : ""}>{vantageStates[state]}</span>
-      {clock.state === "out_of_bounds" && <Badge>Clock is wrong</Badge>}
+      <span className={`q-lozenge ${stateTones[state]}`}>{vantageStates[state]}</span>
+      {state !== "revoked" && clock.state === "out_of_bounds" && <span className="q-lozenge q-tone-warning">Clock is wrong</span>}
     </span>
   );
 }
@@ -174,7 +176,14 @@ function Undecided({ of: { total, undecided } }: { of: Vantage["checks24h"] }) {
   return undecided === 0 ? "None" : formatCount(undecided);
 }
 
-function QuorumNote({ quorum, canManage }: { quorum: VantageList["quorum"]; canManage: boolean }) {
+interface QuorumNoteProps {
+  quorum: VantageList["quorum"];
+  canManage: boolean;
+  /** Those that should report and do not. */
+  silent: readonly Vantage[];
+}
+
+function QuorumNote({ quorum, canManage, silent }: QuorumNoteProps) {
   const { enough, what, effect } = quorumEffect(quorum);
   const canReadPolicy = usePermission("policy.read");
   const text = (
@@ -182,16 +191,22 @@ function QuorumNote({ quorum, canManage }: { quorum: VantageList["quorum"]; canM
       <span>
         <b>{what}</b> {effect}
         {!enough && !canManage && " Operators of this installation can add one."}
+        {silent.map(({ id, name, lastReportAt }) => (
+          <span key={id}>
+            {" "}
+            {name} {lastReportAt === undefined ? "has not reported yet." : <>has not reported since <Time value={lastReportAt} />.</>}
+          </span>
+        ))}
       </span>
       {quorum.n === 1 && <SingleVantagePoint />}
       {canReadPolicy && (
-        <Link to="/policy" className="link max-md:inline-flex max-md:min-h-11 max-md:items-center">
+        <Link to="/policy" className="q-link max-md:inline-flex max-md:min-h-11 max-md:items-center">
           See the policy
         </Link>
       )}
     </span>
   );
-  return <div className="mb-3">{enough ? <Note>{text}</Note> : <PartialNote>{text}</PartialNote>}</div>;
+  return enough ? <Note tone={silent.length === 0 ? "neutral" : "unsure"}>{text}</Note> : <PartialNote>{text}</PartialNote>;
 }
 
 function Details({ of: vantage, onRevoke }: { of: Vantage; onRevoke: (() => void) | undefined }) {
@@ -200,8 +215,8 @@ function Details({ of: vantage, onRevoke }: { of: Vantage; onRevoke: (() => void
   const troubles = troubleOf(vantage);
   return (
     <>
-      <h2 className="wrap-anywhere">{name}</h2>
-      <p className="mb-3 text-ink-2">{vantage.class === "built_in" ? "Built in: it runs inside the server" : "Run by an operator on another machine"}</p>
+      <h2 className="q-h3 wrap-anywhere">{name}</h2>
+      <p className="mb-3 text-text-subtle">{vantage.class === "built_in" ? "Built in: it runs inside the server" : "Run by an operator on another machine"}</p>
       {troubles.length > 0 && (
         <div className="mb-3 grid gap-2">
           {troubles.map((text) => (
@@ -219,7 +234,7 @@ function Details({ of: vantage, onRevoke }: { of: Vantage; onRevoke: (() => void
           {addressFamilies.length === 0 ? "Not reported yet" : addressFamilies.map((family) => (family === "ipv4" ? "IPv4" : "IPv6")).join(" and ")}
         </Fact>
         <Fact label="Clock">{clockText(clock)}</Fact>
-        <Fact label="Version">{agentVersion === undefined ? "Not reported yet" : <span className="data">{agentVersion}</span>}</Fact>
+        <Fact label="Version">{agentVersion === undefined ? "Not reported yet" : <span className="q-mono">{agentVersion}</span>}</Fact>
         <Fact label="Enrolled">
           <Time value={enrolledAt} />
         </Fact>
@@ -232,16 +247,16 @@ function Details({ of: vantage, onRevoke }: { of: Vantage; onRevoke: (() => void
           <Digest label={`key fingerprint of ${name}`} value={keyFingerprint} />
         </Fact>
       </Facts>
-      <p className="mt-3 text-small text-ink-2">
+      <p className="mt-3 text-body-s text-text-subtle">
         It signs every observation with this key.{" "}
         {canReadLedger && (
-          <Link to="/evidence/ledger?kind=key-event" className="link">
+          <Link to="/evidence/ledger?kind=key-event" className="q-link">
             See the keys on the ledger
           </Link>
         )}
       </p>
       {onRevoke !== undefined && (
-        <div className="mt-4 border-t border-line pt-3">
+        <div className="mt-4 border-t border-border pt-3">
           <RevokeButton name={name} onPress={onRevoke} />
         </div>
       )}
@@ -301,11 +316,11 @@ function EnrolDialog({ onClose }: { onClose: () => void }) {
         <p>
           It enrols one vantage point, once, until <Time value={created.expiresAt} />.
         </p>
-        <section className="border-t border-line pt-3">
-          <h3 className="mb-1.5">On the other machine</h3>
+        <section className="border-t border-border pt-3">
+          <h3 className="q-h4 mb-1.5">On the other machine</h3>
           <p className="mb-2">
             Run one of these there, with the program that this server runs. It keeps running, and makes its own key. If the shell does not find{" "}
-            <span className="data">quittance</span>, write the whole path of the program instead.
+            <span className="q-mono">quittance</span>, write the whole path of the program instead.
           </p>
           {onLoopback() && (
             <div className="mb-3">
@@ -319,7 +334,7 @@ function EnrolDialog({ onClose }: { onClose: () => void }) {
             <SecretValue label="Command for a Linux or macOS shell" value={posixCommand(created)} lines />
             <SecretValue label="Command for PowerShell on Windows" value={powerShellCommand(created)} lines />
           </div>
-          <ul className="mt-2 list-disc pl-4.5 text-small text-ink-2 *:py-0.5">
+          <ul className="mt-2 list-disc pl-4.5 text-body-s text-text-subtle *:py-0.5">
             <li>The key stays in the file beside it. Whoever has the file is this vantage point, so keep it secret. Later starts need the file and not the token.</li>
             <li>The two name servers belong to Cloudflare and Google, who see which host names are checked. You can write others that answer everybody.</li>
           </ul>
@@ -352,8 +367,8 @@ function EnrolDialog({ onClose }: { onClose: () => void }) {
           maxLength={63}
           required
         />
-        <section className="border-t border-line pt-3">
-          <h3 className="mb-1.5">What will happen</h3>
+        <section className="border-t border-border pt-3">
+          <h3 className="q-h4 mb-1.5">What will happen</h3>
           <Facts>
             <Fact label="Now">You get a token that enrols one vantage point within an hour</Fact>
             <Fact label="Later">The enrolment becomes an entry on the ledger of every organisation</Fact>

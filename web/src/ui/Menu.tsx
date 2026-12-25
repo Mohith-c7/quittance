@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { Button } from "./Button";
+import { CheckIcon } from "./icons";
 
 /** Closes the menu, gives the focus back to its button, and then runs an action. */
 const Choose = createContext<(action: () => void) => void>((action) => {
@@ -26,6 +27,8 @@ interface MenuProps {
 }
 
 const gap = 4;
+/** Room for the menu, which is 220 px wide, and for the edge of the window. */
+const widest = 228;
 
 /** A menu on the browser's popover: it lies above everything and closes at a click outside. */
 export function Menu({ trigger, button, align = "end", children }: MenuProps) {
@@ -45,7 +48,7 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
     const { clientWidth, clientHeight } = document.documentElement;
     const { style } = menu.current;
     const above = clientHeight - at.bottom < 200 && at.top > clientHeight - at.bottom;
-    const toStart = align === "start" ? clientWidth - at.left > 200 : at.right < 200;
+    const toStart = align === "start" ? clientWidth - at.left > widest : at.right < widest;
     style.top = above ? "auto" : `${String(at.bottom + gap)}px`;
     style.bottom = above ? `${String(clientHeight - at.top + gap)}px` : "auto";
     style.left = toStart ? `${String(Math.max(at.left, 8))}px` : "auto";
@@ -164,7 +167,7 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
           setOpen(event.newState === "open");
         }}
         onKeyDown={onMenuKey}
-        className="fixed inset-auto m-0 max-w-[calc(100vw-1rem)] min-w-44 overflow-y-auto rounded-frame border border-line-strong bg-surface p-1.5 text-ink shadow-float"
+        className="q-menu fixed inset-auto m-0 max-w-[calc(100vw-1rem)] overflow-y-auto text-text"
       >
         <Choose
           value={(action) => {
@@ -179,8 +182,7 @@ export function Menu({ trigger, button, align = "end", children }: MenuProps) {
   );
 }
 
-const itemStyle =
-  "flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-left hover:bg-sunken focus:bg-accent-soft max-md:min-h-11";
+const itemStyle = "q-menu__item focus:bg-surface-hover";
 
 /** `text` is what typing the first letter finds. */
 export function MenuItem({ text, onSelect }: { text: string; onSelect: () => void }) {
@@ -215,7 +217,7 @@ export function MenuChoice<T extends string>({ label, value, options, onChange }
   const heading = useId();
   return (
     <div role="group" aria-labelledby={heading}>
-      <p id={heading} className="px-2 pt-1 pb-0.5 text-small text-ink-2">
+      <p id={heading} className="q-menu__heading">
         {label}
       </p>
       {options.map((option) => (
@@ -234,9 +236,9 @@ export function MenuChoice<T extends string>({ label, value, options, onChange }
           }}
         >
           <span aria-hidden="true" className="w-4 shrink-0">
-            {option.value === value && "✓"}
+            {option.value === value && <CheckIcon />}
           </span>
-          <span className="truncate">{option.label}</span>
+          <span className="q-truncate">{option.label}</span>
         </button>
       ))}
     </div>
@@ -244,5 +246,5 @@ export function MenuChoice<T extends string>({ label, value, options, onChange }
 }
 
 export function MenuSeparator() {
-  return <div role="separator" className="my-1.5 border-t border-line" />;
+  return <div role="separator" className="q-menu__separator" />;
 }

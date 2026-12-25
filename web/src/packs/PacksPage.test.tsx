@@ -34,7 +34,7 @@ test("lists the packs with their period, range, size, maker and digest", async (
   expect(cells(0).slice(0, 5)).toEqual(["18 Dec, 00:00 to 24 Dec, 07:46", "#1826 to #2121", "Size2.9 MB", "Created byDaniel Okafor", "Created24 Dec, 07:46"]);
   // Whole days are told by the last day that is in them.
   expect(cells(1)[0]).toBe("1 Nov to 30 NovSingle vantage point");
-  expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Evidence" }).getAttribute("aria-current")).toBe("page");
+  expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Evidence packs" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("a new pack covers whole days, and comes with its download and the exact command", async () => {
@@ -131,7 +131,7 @@ test("first use says what a pack is for", async () => {
 test("who may not export sees who can, and no way to it in the bar", async () => {
   open({}, analystSession);
   expect(await screen.findByText(/The page is for approvers and admins\./)).toBeTruthy();
-  // The ledger is for them, so the destination stays, without a way to this page.
-  expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Evidence" })).toBeTruthy();
+  // The ledger is for them, so its group stays in the menu, without a way to this page.
+  expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Ledger" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Evidence packs" })).toBeNull();
 });

@@ -106,7 +106,7 @@ const conditions: readonly Condition[] = [
       await page.getByRole("heading", { name: "Organisations" }).waitFor();
       await answer(page, nobody);
       await answer(page, { "GET /api/v1/members": signedOut });
-      await page.getByRole("combobox", { name: "Settings page" }).or(page.getByRole("link", { name: "People" })).first().waitFor();
+      await page.getByRole("link", { name: "People" }).waitFor();
       await page.keyboard.press("Control+K");
       await page.keyboard.type("people");
       await page.keyboard.press("Enter");
@@ -287,7 +287,7 @@ test("a link to an event far down the list brings its row into sight, and then l
   }
 });
 
-test("a time in a table takes two lines only where the table would not fit otherwise", async ({ page, baseURL }) => {
+test("a time in a table stays on one line, and the table fits", async ({ page, baseURL }) => {
   await answerRest(page);
   await answer(page, healthy);
   const times = page.locator("td time");
@@ -299,7 +299,7 @@ test("a time in a table takes two lines only where the table would not fit other
       for (const time of all) time.style.whiteSpace = "";
       return fits;
     });
-  for (const [path, tight] of [["/members", false], ["/audit-log", false], ["/organizations", false], ["/api-keys", true]] as const) {
+  for (const path of ["/members", "/audit-log", "/organizations", "/api-keys"]) {
     await page.goto(`${baseURL ?? ""}${path}`);
     await times.first().waitFor();
     for (const wide of [false, true]) {
@@ -309,9 +309,8 @@ test("a time in a table takes two lines only where the table would not fit other
       for (const width of [768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const where = `${path} at ${String(width)} px${isWide ? " in a wide font" : ""}`;
-        const breaks = tight && isWide && width === 1024;
-        expect(Math.max(...(await lines(times))), `lines of a time on ${where}`).toBe(breaks ? 2 : 1);
-        expect(await fitsWithTimesOnOneLine(), `${where} fits with every time on one line`).toBe(!breaks);
+        expect(Math.max(...(await lines(times))), `lines of a time on ${where}`).toBe(1);
+        expect(await fitsWithTimesOnOneLine(), `${where} fits with every time on one line`).toBe(true);
       }
     }
   }
@@ -332,7 +331,8 @@ test("the times leave the names of the API keys their room at 768 px in a wide f
     const byColumn = new Map<number, number>();
     for (const cell of cells as HTMLTableCellElement[]) {
       range.selectNodeContents(cell.querySelector("time") ?? cell);
-      const free = cell.getBoundingClientRect().width - 16 - range.getBoundingClientRect().width;
+      const { paddingLeft, paddingRight } = getComputedStyle(cell);
+      const free = cell.getBoundingClientRect().width - parseFloat(paddingLeft) - parseFloat(paddingRight) - range.getBoundingClientRect().width;
       byColumn.set(cell.cellIndex, Math.min(byColumn.get(cell.cellIndex) ?? Infinity, free));
     }
     return [...byColumn.values()];
@@ -382,7 +382,7 @@ test("what belongs together stays on one line, and clear of the next, in a wide 
     await answer(page, { "GET /api/v1/session": json(path === "/" ? sample.withoutOrganization : sample.operator) });
     await open(path, path === "/" ? "What you can do" : "Session ends");
     await page.setViewportSize({ width: 320, height: 900 });
-    const cut = await page.locator("dd", { hasText: "daniel.okafor@" }).evaluate((element) => {
+    const cut = await page.getByRole("main").getByText("daniel.okafor@example.com").evaluate((element) => {
       const range = document.createRange();
       return [...element.childNodes].filter((node) => {
         range.selectNodeContents(node);
@@ -402,7 +402,7 @@ test("every page fits when the browser is set to text of twice the size", async 
   for (const path of ["/", "/profile", "/members", "/api-keys", "/audit-log", "/organizations"]) {
     await page.goto(`${baseURL ?? ""}${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "44px");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "48px");
     await page.waitForLoadState("networkidle");
     for (const width of [375, 640, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
@@ -410,4 +410,36 @@ test("every page fits when the browser is set to text of twice the size", async 
     }
   }
   await browser.close();
+});
+
+test("a table that is wider than its card scrolls in it, and nothing of it is cut off", async ({ playwright, baseURL }) => {
+  for (const size of [16, 32]) {
+    const browser = await playwright.chromium.launch({ args: [`--blink-settings=defaultFontSize=${String(size)}`] });
+    const page = await browser.newPage();
+    await answerRest(page);
+    await answer(page, healthy);
+    for (const path of ["/members", "/api-keys", "/audit-log", "/organizations"]) {
+      await page.goto(`${baseURL ?? ""}${path}`);
+      await page.locator("table time").first().waitFor();
+      await setWideFont(page, true);
+      for (const width of [768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const cut = await page.locator("table").evaluateAll((tables) =>
+          tables.flatMap((table) => {
+            const right = table.getBoundingClientRect().right;
+            const found: string[] = [];
+            for (let around = table.parentElement; around !== null && around.localName !== "main"; around = around.parentElement) {
+              const { overflowX } = getComputedStyle(around);
+              // What scrolls shows all of it, and the elements around that have nothing to cut off.
+              if (overflowX === "auto" || overflowX === "scroll") break;
+              if (overflowX !== "visible" && right > around.getBoundingClientRect().right + 1) found.push(around.className);
+            }
+            return found;
+          }),
+        );
+        expect.soft(cut, `cut off on ${path} at ${String(width)} px with text of ${String((size / 16) * 100)} %`).toEqual([]);
+      }
+    }
+    await browser.close();
+  }
 });

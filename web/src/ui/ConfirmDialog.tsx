@@ -26,9 +26,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     // Whoever closed it while the request runs would not learn that it has failed.
     <Dialog title={title} description={description} persistent={pending} onClose={onClose}>
       {error !== null && (
-        <div className="mb-3">
-          <Notice tone="error">{typeof error === "string" ? error : describeError(error)}</Notice>
-        </div>
+        <Notice tone="error">{typeof error === "string" ? error : describeError(error)}</Notice>
       )}
       <Actions>
         <Button variant="primary" pending={pending} pendingLabel={pendingAction} onClick={onConfirm}>

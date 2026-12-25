@@ -11,6 +11,8 @@ import { Digest, shorten } from "./Copy";
 import { Due } from "./Due";
 import { Fact, Facts } from "./Facts";
 import { ClosureIcon, KeyIcon, NewIcon } from "./icons";
+import { Note, Notice } from "./Notice";
+import css from "./components.css?raw";
 import { OutcomeMark, reasonText, undecidedText, Verdict } from "./Outcome";
 import { SeverityMark } from "./Severity";
 import { Time } from "./Time";
@@ -43,44 +45,52 @@ describe("case states", () => {
     expect(new Set(states.map(([, { Icon }]) => html(<Icon />))).size).toBe(9);
   });
 
-  test("the word is visible, and the drawing is hidden from screen readers", () => {
+  test("the word is visible, and a drawing is hidden from screen readers", () => {
     render(<CaseStateMark state="closed_verified" />);
-    const mark = screen.getByText("Closed, verified");
-    expect(mark.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByText("Closed, verified").textContent).toBe("Closed, verified");
+    for (const [, { Icon }] of states) {
+      expect(render(<Icon />).container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    }
   });
 
-  test("green is for closed_verified and red for what was observed; the rest is ink", () => {
-    const colored = Object.fromEntries(states.map(([state, { color }]) => [state, color]));
-    expect(colored).toEqual({
-      new: "text-ink-2",
-      confirmed: "text-exposed",
-      remediating: "text-exposed",
-      verifying: "text-ink-2",
-      closed_verified: "text-proven",
-      not_reproduced: "text-ink-2",
-      unverifiable: "text-ink-2",
-      closed_attested: "text-ink-2",
-      risk_accepted: "text-ink-2",
+  test("each label has its tone, and only the verified closure is solid", () => {
+    const styles = states.map(([state]) => {
+      render(<CaseStateMark state={state} />);
+      return [state, screen.getByText(caseStates[state].label).className];
+    });
+    expect(Object.fromEntries(styles)).toEqual({
+      new: "q-lozenge q-tone-brand",
+      confirmed: "q-lozenge q-tone-danger",
+      remediating: "q-lozenge q-tone-high",
+      verifying: "q-lozenge q-tone-info",
+      closed_verified: "q-lozenge q-tone-success q-lozenge--bold",
+      not_reproduced: "q-lozenge q-tone-neutral",
+      unverifiable: "q-lozenge q-tone-neutral q-lozenge--outline",
+      closed_attested: "q-lozenge q-tone-discovery",
+      risk_accepted: "q-lozenge q-tone-warning",
     });
   });
 });
 
 describe("outcomes", () => {
   test.each([
-    ["exposed", "Exposed", "text-exposed"],
-    ["not_exposed", "Not exposed", "text-clear"],
-    ["inconclusive", "Could not tell", "text-unsure"],
-  ] as const)("%s is %s", (outcome, label, color) => {
+    ["exposed", "Exposed", "q-outcome--exposed", "q-tone-danger"],
+    ["not_exposed", "Not exposed", null, "q-tone-info"],
+    ["inconclusive", "Could not tell", "q-outcome--unsure", "q-tone-warning"],
+  ] as const)("%s is %s, with a shape and a tone of its own", (outcome, label, shape, tone) => {
     const { container } = render(<OutcomeMark outcome={outcome} />);
     expect(container.textContent).toBe(label);
-    expect(container.querySelector("svg")?.classList).toContain(color);
+    const mark = container.querySelector(".q-outcome");
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    expect(mark?.classList).toContain(tone);
+    expect([...(mark?.classList ?? [])].filter((name) => name.startsWith("q-outcome--"))).toEqual(shape === null ? [] : [shape]);
   });
 
   test("a proof of ownership has its own words and no colour for its answers", () => {
     for (const [outcome, label] of [["exposed", "Published"], ["not_exposed", "Not published"]] as const) {
       const { container } = render(<OutcomeMark outcome={outcome} proof />);
       expect(container.textContent).toBe(label);
-      expect(container.innerHTML).not.toMatch(/text-(exposed|clear|proven)/);
+      expect(container.innerHTML).not.toMatch(/(danger|info|success|warning)/);
     }
   });
 
@@ -104,13 +114,17 @@ describe("outcomes", () => {
   });
 });
 
-test("severity is a word with bars and has no hue", () => {
-  for (const [severity, label, off] of [["critical", "Critical", 0], ["high", "High", 1], ["medium", "Medium", 2], ["low", "Low", 3]] as const) {
+test("severity is a word, and its bars and their tone go by the level", () => {
+  for (const [severity, label, bars] of [["critical", "Critical", 4], ["high", "High", 3], ["medium", "Medium", 2], ["low", "Low", 1]] as const) {
     const { container } = render(<SeverityMark severity={severity} />);
     expect(container.textContent).toBe(label);
-    expect(container.querySelectorAll("rect[class*=opacity]")).toHaveLength(off);
-    expect(container.innerHTML).not.toMatch(/exposed|unsure|clear|proven/);
+    expect(container.firstElementChild?.className).toBe(`q-sev q-sev--${severity}`);
+    // The bars are a drawing of the style sheet: --b1 to --b4, of which a level sets as many as it has.
+    const rule = new RegExp(`\\n\\.q-sev--${severity} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(rule.match(/--b\d: var\(--on\)/g)).toHaveLength(bars);
   }
+  const { container } = render(<SeverityMark severity="info" />);
+  expect(container.innerHTML).toBe('<span class="q-sev">Info</span>');
 });
 
 describe("times and numbers", () => {
@@ -149,7 +163,7 @@ describe("times and numbers", () => {
       expect(screen.getByText("nonsense")).toBeTruthy();
     });
 
-    test("a due date is renewed every minute and turns into an inverted label, which is not red", () => {
+    test("a due date is renewed every minute and turns into a solid label", () => {
       const { container } = render(<Due value={at(1 / 60)} />);
       expect(container.textContent).toBe("in 1 m");
       act(() => {
@@ -157,8 +171,8 @@ describe("times and numbers", () => {
       });
       expect(container.textContent).toBe("1 m overdue");
       const label = screen.getByText("1 m overdue");
-      expect(label.className).toMatch(/bg-ink .*text-inverse/);
-      expect(label.className).toContain("forced-colors:border");
+      expect(label.className).toContain("q-lozenge q-lozenge--bold");
+      expect(label.className).toContain("q-tone-danger");
       expect(container.querySelector("[role=status], [aria-live]")).toBeNull();
     });
 
@@ -236,9 +250,10 @@ describe("times and numbers", () => {
 });
 
 describe("the chain", () => {
-  const bars = (chain: Chain) => {
-    const { container } = render(<ChainRow chain={chain} />);
-    return container.querySelectorAll(".bar").length;
+  /** How many of the six segments are filled. */
+  const filled = (chain: Chain, holding?: boolean[]) => {
+    const { container } = render(<ChainRow chain={chain} {...(holding !== undefined && { holding })} />);
+    return Number(container.querySelector<HTMLElement>(".q-steps")?.style.getPropertyValue("--n"));
   };
 
   test("a row is one drawing with one name", () => {
@@ -246,22 +261,28 @@ describe("the chain", () => {
     expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
       "Claim: recorded; Ownership: recorded; Reproduction: exposed at quorum; Action: in progress; Verification: 2 of 3 clean runs; Closure: not yet",
     );
-    expect(document.querySelectorAll(".chain-pip")).toHaveLength(2);
-    expect(document.querySelectorAll(".chain-pip-open")).toHaveLength(1);
+    expect(screen.getByRole("img").children).toHaveLength(0);
   });
 
-  test("a bar joins two rings only when both hold", () => {
-    expect(bars(["recorded", "recorded", "exposed", "recorded", "recorded", "proven"])).toBe(5);
-    expect(bars(["recorded", "recorded", "unsure", "todo", "todo", "todo"])).toBe(1);
-    expect(bars(["recorded", "blocked", "todo", "todo", "todo", "todo"])).toBe(0);
+  test("a row is filled up to the first link that does not hold", () => {
+    expect(filled(["recorded", "recorded", "exposed", "recorded", "recorded", "proven"])).toBe(6);
+    expect(filled(["recorded", "recorded", "unsure", "todo", "todo", "todo"])).toBe(2);
+    expect(filled(["recorded", "blocked", "todo", "todo", "todo", "todo"])).toBe(1);
     // The word of a person closes the case, but nothing connects it with the evidence.
-    expect(bars(["recorded", "recorded", "todo", "todo", "todo", "recorded"])).toBe(1);
+    expect(filled(["recorded", "recorded", "todo", "todo", "todo", "recorded"])).toBe(2);
+    // What the server says about a link goes before what its state suggests.
+    expect(filled(["recorded", "recorded", "exposed", "recorded", { clean: 2, needed: 3 }, "todo"])).toBe(5);
+    expect(filled(["recorded", "recorded", "exposed", "recorded", { clean: 2, needed: 3 }, "todo"], [true, true, true, true, false, false])).toBe(4);
   });
 
-  test("more than five clean runs are not drawn as pips", () => {
-    const { container } = render(<ChainRow chain={["recorded", "recorded", "exposed", "recorded", { clean: 4, needed: 7 }, "todo"]} />);
-    expect(container.querySelectorAll(".chain-pip")).toHaveLength(0);
-    expect(container.querySelectorAll(".half")).toHaveLength(1);
+  test("the tone of a row says how far the case has come", () => {
+    const tone = (chain: Chain) => /q-tone-(\w+)/.exec(html(<ChainRow chain={chain} />))?.[1];
+    expect(tone(["recorded", "recorded", "exposed", "recorded", "recorded", "proven"])).toBe("success");
+    expect(tone(["recorded", "recorded", "exposed", "recorded", { clean: 4, needed: 7 }, "todo"])).toBe("info");
+    expect(tone(["recorded", "recorded", "exposed", "in_progress", "todo", "todo"])).toBe("high");
+    expect(tone(["recorded", "recorded", "exposed", "todo", "todo", "todo"])).toBe("danger");
+    expect(tone(["recorded", "blocked", "todo", "todo", "todo", "todo"])).toBe("warning");
+    expect(tone(["recorded", "recorded", "todo", "todo", "todo", "recorded"])).toBe("discovery");
   });
 
   test("the band of a page names each link with its entry, its fact and its state", () => {
@@ -379,4 +400,19 @@ describe("digests and facts", () => {
     expect(screen.getByRole("term").textContent).toBe("Owner");
     expect(screen.getByRole("definition").textContent).toBe("Web platform");
   });
+});
+
+test("a message has an icon of its tone that is hidden from screen readers, and the triangle is for an error only", () => {
+  const icon = (element: ReactNode) => {
+    const svg = render(element).container.querySelector(".q-message > svg");
+    expect(svg?.getAttribute("aria-hidden") ?? "true").toBe("true");
+    return svg?.innerHTML;
+  };
+  const triangle = icon(<Notice tone="error">Failed</Notice>);
+  const info = icon(<Notice tone="info">Told</Notice>);
+  const warning = icon(<Note tone="unsure">Stopped</Note>);
+  expect(new Set([triangle, info, warning, undefined]).size).toBe(4);
+  expect(icon(<Note tone="clear">Clean</Note>)).toBe(info);
+  expect(icon(<Note tone="exposed">Seen</Note>)).toBe(warning);
+  expect(icon(<Note>What will be recorded</Note>)).toBeUndefined();
 });

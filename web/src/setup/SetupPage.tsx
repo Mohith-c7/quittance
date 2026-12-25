@@ -29,7 +29,7 @@ export default function SetupPage() {
 function SetupClosed() {
   return (
     <GuestLayout title="Quittance is set up" description="Setup works once, so this page is closed for good.">
-      <ButtonLink to="/sign-in" variant="primary">
+      <ButtonLink to="/sign-in" variant="primary" size="large" className="q-btn--block">
         Go to sign-in
       </ButtonLink>
     </GuestLayout>
@@ -82,6 +82,7 @@ function SetupForm() {
       >
         <TextField
           name="setupToken"
+          className="q-input--lg q-mono"
           label="Setup token"
           hint="It is in the output of the server when it starts, unless the operator has chosen one."
           autoComplete="off"
@@ -90,6 +91,7 @@ function SetupForm() {
         />
         <TextField
           name="organizationName"
+          className="q-input--lg"
           label="Organisation name"
           autoComplete="organization"
           required
@@ -99,6 +101,7 @@ function SetupForm() {
         />
         <TextField
           name="organizationSlug"
+          className="q-input--lg"
           label="Organisation short name"
           hint={slugHint}
           autoComplete="off"
@@ -109,10 +112,11 @@ function SetupForm() {
             setSlug({ value: event.currentTarget.value, edited: true });
           }}
         />
-        <TextField name="displayName" label="Your name" autoComplete="name" required />
-        <TextField name="email" label="Email" type="email" autoComplete="username" required />
+        <TextField name="displayName" className="q-input--lg" label="Your name" autoComplete="name" required />
+        <TextField name="email" className="q-input--lg" label="Email" type="email" autoComplete="username" required />
         <TextField
           name="password"
+          className="q-input--lg"
           label="Password"
           hint="At least 12 characters."
           type="password"
@@ -121,13 +125,14 @@ function SetupForm() {
         />
         <TextField
           name="repeatedPassword"
+          className="q-input--lg"
           label="Repeat the password"
           type="password"
           autoComplete="new-password"
           required
         />
         <Actions>
-          <Button type="submit" variant="primary" pending={setup.isPending} pendingLabel="Setting up…">
+          <Button type="submit" variant="primary" size="large" className="q-btn--block" pending={setup.isPending} pendingLabel="Setting up…">
             Set up and sign in
           </Button>
         </Actions>

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { createOrganization, listOrganizations, type Organization } from "../api/client";
+import { AddIcon } from "../app/navigationIcons";
 import { useRequestedForm } from "../app/requestedForm";
 import { sessionKey, usePermission } from "../session/session";
 import { ServerStatus } from "../system/ServerStatus";
@@ -19,8 +20,8 @@ import { slugFrom, slugHint } from "./slug";
 const listKey = ["data", "installation", "organizations"];
 
 const columns: Column<Organization>[] = [
-  { header: "Name", wide: true, record: "title", cell: (o) => <span className="font-medium">{o.name}</span> },
-  { header: "Short name", wide: true, record: "line", cell: (o) => <code>{o.slug}</code> },
+  { header: "Name", wide: true, record: "title", cell: (o) => <span className="q-strong">{o.name}</span> },
+  { header: "Short name", wide: true, record: "line", cell: (o) => <code className="q-mono">{o.slug}</code> },
   { header: "Created", record: "labelled", cell: (o) => <Time value={o.createdAt} /> },
 ];
 
@@ -38,19 +39,20 @@ export function OrganizationsPage() {
     if (canCreate) startCreating();
   });
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Organisations"
         description="Every organisation of this installation. As an operator you can list and create them, but you see the data only of those you are a member of."
         actions={
           canCreate && (
             <Button variant="primary" onClick={startCreating}>
+              <AddIcon />
               Create an organisation
             </Button>
           )
         }
       />
-      <div>
+      <div className="q-card">
         <List
           nouns={["organisation", "organisations"]}
           list={list}
@@ -63,8 +65,17 @@ export function OrganizationsPage() {
           }
         />
       </div>
+      <div className="q-message">
+        <div className="q-message__body">
+          <h2 className="q-message__title">Each organisation is separate</h2>
+          <p>
+            It has its own people, API keys, policy, ledger and audit log, which no other can see. When you create one, you become its first
+            admin.
+          </p>
+        </div>
+      </div>
       {showsServer && (
-        <div className="mt-8 max-w-form">
+        <div className="max-w-190">
           <ServerStatus />
         </div>
       )}
@@ -73,7 +84,7 @@ export function OrganizationsPage() {
           onCreated={(o) => {
             messages.success({
               title: `${o.name} has been created`,
-              detail: "You are its admin. Switch to it in the bar at the top.",
+              detail: "You are its admin. Switch to it in the side menu.",
             });
           }}
           onClose={() => {
@@ -81,7 +92,7 @@ export function OrganizationsPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

@@ -109,7 +109,7 @@ for (const theme of ["light", "dark"] as const) {
       await tabTo(page, page.getByLabel("Password"));
       await page.keyboard.type("a long password for the journey");
       await page.keyboard.press("Enter");
-      await expect(heading("Cases")).toBeVisible();
+      await expect(heading("Overview")).toBeVisible();
     });
 
     await test.step("the empty organisation offers the first step and nothing else", async () => {

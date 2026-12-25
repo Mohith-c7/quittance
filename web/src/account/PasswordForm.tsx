@@ -10,10 +10,13 @@ const fields = ["currentPassword", "newPassword", "repeatedPassword"] as const;
 interface PasswordFormProps {
   currentLabel: string;
   onChanged?: () => void;
+  /** On a page that has nothing else, where the fields and the button are as large as those of the sign-in page. */
+  large?: boolean;
 }
 
-export function PasswordForm({ currentLabel, onChanged }: PasswordFormProps) {
+export function PasswordForm({ currentLabel, onChanged, large = false }: PasswordFormProps) {
   const client = useQueryClient();
+  const size = large ? "q-input--lg" : undefined;
   const change = useMutation({
     mutationFn: changePassword,
     // The server has ended the old session and started another.
@@ -36,6 +39,7 @@ export function PasswordForm({ currentLabel, onChanged }: PasswordFormProps) {
     >
       <TextField
         name="currentPassword"
+        className={size}
         label={currentLabel}
         type="password"
         autoComplete="current-password"
@@ -43,6 +47,7 @@ export function PasswordForm({ currentLabel, onChanged }: PasswordFormProps) {
       />
       <TextField
         name="newPassword"
+        className={size}
         label="New password"
         hint="At least 12 characters."
         type="password"
@@ -51,13 +56,14 @@ export function PasswordForm({ currentLabel, onChanged }: PasswordFormProps) {
       />
       <TextField
         name="repeatedPassword"
+        className={size}
         label="Repeat the new password"
         type="password"
         autoComplete="new-password"
         required
       />
       <Actions>
-        <Button type="submit" variant="primary" pending={change.isPending} pendingLabel="Changing…">
+        <Button type="submit" variant="primary" size={large ? "large" : "medium"} className={large ? "q-btn--block" : ""} pending={change.isPending} pendingLabel="Changing…">
           Change password
         </Button>
       </Actions>

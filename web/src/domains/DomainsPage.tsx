@@ -3,15 +3,18 @@ import { Link, useLocation, useSearchParams } from "react-router";
 
 import { listDomains, type Domain, type DomainFilter, type ProofState } from "../api/assets";
 import { ApiError } from "../api/client";
+import { AddIcon } from "../app/navigationIcons";
 import { useRequestedForm } from "../app/requestedForm";
 import { textOf } from "../cases/view";
 import { usePermission } from "../session/session";
 import { Button } from "../ui/Button";
 import { formatCount } from "../ui/clock";
 import { FilterBar } from "../ui/FilterBar";
+import { Choice } from "../ui/FilterFields";
 import { KeyIcon } from "../ui/icons";
 import { List, pagesParam, useList } from "../ui/List";
-import { OutcomeMark, SingleVantagePoint } from "../ui/Outcome";
+import { Note } from "../ui/Notice";
+import { proofOutcomes, SingleVantagePoint } from "../ui/Outcome";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, NoMatch, Refused } from "../ui/States";
 import type { Column } from "../ui/Table";
@@ -19,21 +22,11 @@ import { Time } from "../ui/Time";
 import { AddDomainDialog } from "./AddDomainDialog";
 import { useDomainsKey } from "./data";
 import { ProofMark } from "./ProofMark";
+import { Validity } from "./Validity";
 import { casesText, proofStates, stoppedCases } from "./words";
 
 /** The name in the address of the only state of the proof that is shown. */
 const proofParam = "proof";
-
-/** When the proof ends, or ended, without a renewal. */
-function Validity({ proof: { validUntil, state, checksAllowed } }: Domain) {
-  if (validUntil === undefined) return <span className="text-ink-2">Not valid yet</span>;
-  return (
-    <>
-      <Time value={validUntil} dayOnly />
-      {state === "failing" && !checksAllowed && <span className="block text-small text-ink-2">Not in effect</span>}
-    </>
-  );
-}
 
 export function DomainsPage() {
   const [search, setSearch] = useSearchParams();
@@ -78,12 +71,16 @@ export function DomainsPage() {
       record: "line",
       cell: ({ lastCheck }) =>
         lastCheck === undefined ? (
-          <span className="text-ink-2">Not checked yet</span>
+          <span className="q-subtlest">Not checked yet</span>
         ) : (
-          <span className="inline-flex flex-wrap items-center gap-x-2">
-            <OutcomeMark outcome={lastCheck.verdict} proof>
-              , <Time value={lastCheck.checkedAt} />
-            </OutcomeMark>
+          <span className="q-cell q-cell--stack">
+            <span>
+              {proofOutcomes[lastCheck.verdict].label}
+              <span className="sr-only">, </span>
+            </span>
+            <span className="q-text-s q-subtle">
+              <Time value={lastCheck.checkedAt} />
+            </span>
             {lastCheck.policy.n === 1 && <SingleVantagePoint />}
           </span>
         ),
@@ -96,7 +93,7 @@ export function DomainsPage() {
         blockedCases === 0 ? (
           <None />
         ) : (
-          <Link to={stoppedCases(id)} className="link max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
+          <Link to={stoppedCases(id)} className="q-link q-link--alone max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
             {casesText(blockedCases)} <span className="sr-only">of {name}</span>
           </Link>
         ),
@@ -104,20 +101,22 @@ export function DomainsPage() {
   ];
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Domains"
         description="Quittance checks only host names under a domain that you have proven to control. The proof is a DNS record, and it is checked again every day."
         actions={
           canManage && (
             <Button variant="primary" onClick={startAdding}>
+              <AddIcon />
               Add a domain
             </Button>
           )
         }
       />
-      <div className="mb-2.5 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-65 md:max-w-115">
+      {!filtered && <Stopped domains={list.rows} more={list.query.hasNextPage} />}
+      <div className="q-toolbar">
+        <div className="min-w-0 flex-1 basis-64 md:max-w-90 md:has-[button]:max-w-120">
           <FilterBar
             label="Filter domains"
             hint="Filter by domain"
@@ -132,27 +131,18 @@ export function DomainsPage() {
             onClear={clear}
           />
         </div>
-        <select
-          aria-label="Proof"
+        <Choice
+          label="Proof"
           value={proof}
-          onChange={(event) => {
-            const { value } = event.currentTarget;
+          onChange={(value) => {
             const next = new URLSearchParams(search);
             next.delete(pagesParam);
             if (value === "") next.delete(proofParam);
             else next.set(proofParam, value);
             setSearch(next, { state: { text } });
           }}
-          className="min-h-control rounded-control border border-line-strong bg-surface px-2 font-medium hover:border-ink-2 max-md:w-full"
-        >
-          <option value="">Every proof</option>
-          {!known && proof !== "" && <option value={proof}>{proof}</option>}
-          {Object.entries(proofStates).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+          options={[{ value: "", label: "Every proof" }, ...Object.entries(proofStates).map(([value, label]) => ({ value, label }))]}
+        />
       </div>
       <List
         nouns={["domain", "domains"]}
@@ -179,6 +169,7 @@ export function DomainsPage() {
               actions={
                 canManage && (
                   <Button variant="primary" onClick={startAdding}>
+                    <AddIcon />
                     Add a domain
                   </Button>
                 )
@@ -197,8 +188,32 @@ export function DomainsPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
-const None = () => <span className="text-ink-2">None</span>;
+const None = () => <span className="q-subtlest">None</span>;
+
+/** Which proofs stop checks. The server lists the domains that need somebody first. With more of them than are loaded, the numbers are a minimum. */
+function Stopped({ domains, more }: { domains: readonly Domain[]; more: boolean }) {
+  const stopped = domains.filter(({ proof, blockedCases }) => !proof.checksAllowed && blockedCases > 0);
+  const [first] = stopped;
+  if (first === undefined) return null;
+  const cases = stopped.reduce((sum, { blockedCases }) => sum + blockedCases, 0);
+  const one = stopped.length === 1;
+  return (
+    <Note tone="unsure">
+      <b>
+        {more && "At least "}
+        {formatCount(stopped.length)} {one ? "domain has a proof that does" : "domains have proofs that do"} not hold, and {casesText(cases)}{" "}
+        {cases === 1 ? "is" : "are"} stopped.
+      </b>{" "}
+      {one ? `Nothing under ${first.name} is checked until its proof holds.` : "Nothing under them is checked until their proofs hold."}{" "}
+      {one && (
+        <Link to={`/domains/${first.id}`} className="q-link">
+          Prove {first.name}
+        </Link>
+      )}
+    </Note>
+  );
+}

@@ -58,7 +58,7 @@ const session = "**/api/v1/session";
 
 async function open(page: Page, baseURL: string | undefined, { path, there }: { path: string; there: string }) {
   await page.unroute(session);
-  // Whoever is in an organisation starts with the cases, which e2e/cases.spec.ts looks at.
+  // Whoever is in an organisation starts with the overview, which e2e/cases.spec.ts looks at.
   if (path === "/") await page.route(session, (route) => reply(route, ok(sample.withoutOrganization)));
   await page.goto(`${baseURL ?? ""}${path}`);
   await expect(page.getByText(there).first()).toBeVisible();
@@ -112,6 +112,8 @@ for (const { width, height, least } of [
           (all, atLeast) =>
             all
               .filter((element) => element.checkVisibility() && !element.classList.contains("sr-only"))
+              // DESIGN.md, 9: a link inside a sentence is exempt. One that is alone in its paragraph is not.
+              .filter((element) => !element.matches("p > a:not([class])") || element.parentElement?.textContent.trim() === element.textContent.trim())
               .filter((element) => element.closest("li")?.querySelector(":scope > div:last-child > :is(a, button)") == null || element.closest("div:last-child > :is(a, button)") === element)
               .map((element) => ({ rect: element.getBoundingClientRect(), text: element.textContent.trim() || element.ariaLabel }))
               // Rounding of the browser.
@@ -229,7 +231,7 @@ test("the focus is always visible and never behind the bar or the head of the ta
 test("Back leaves the list after as many steps as the person can see", async ({ page, baseURL }) => {
   await start(page);
   await open(page, baseURL, routes[2]);
-  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Audit log" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Audit log" }).click();
   await expect(page.getByText("40 events.")).toBeVisible();
   const panel = page.getByRole("complementary", { name: "Selected event" });
   for (const n of [0, 1, 2]) {
@@ -326,17 +328,30 @@ test("Tab goes round in a dialog that begins with a choice", async ({ page, base
   await expect(dialog.getByRole("radio", { name: "Admin" })).toBeFocused();
 });
 
-test("the arrow keys go through the pages of the settings without losing the select", async ({ page, baseURL }) => {
+test("on a narrow screen the pages of the settings are chosen from the side menu with the keyboard alone", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 720, height: 900 });
   await start(page);
   await open(page, baseURL, routes[2]);
-  const select = page.getByRole("combobox", { name: "Settings page" });
-  await select.focus();
+  const menu = page.getByRole("navigation", { name: "Main" });
+  const opener = page.getByRole("button", { name: "Menu" });
+  // Escape closes it, and the focus is where it was.
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("banner").getByRole("link")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(opener).toBeFocused();
   for (const { path, heading } of [routes[3], routes[4], { path: "/policy", heading: "Policy" }, routes[5]]) {
-    await page.keyboard.press("ArrowDown");
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const link = menu.getByRole("link", { name: heading });
+    for (let i = 0; i < 20 && !(await link.evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(path);
-    await expect(select).toBeFocused();
+    await expect(menu).toBeHidden();
+    await expect(page.locator("main")).toBeFocused();
   }
 });
 
@@ -368,7 +383,7 @@ test("a dialog does not move the page aside where the scroll bar takes room", as
   // Else this would prove nothing.
   expect(await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth)).toBeGreaterThan(0);
   // A locator by role would not find it behind the dialog.
-  const right = () => page.locator("header button[aria-haspopup=menu]").last().evaluate((element) => element.getBoundingClientRect().right);
+  const right = () => page.getByRole("region", { name: "Tools", includeHidden: true }).locator("button[aria-haspopup=menu]").evaluate((element) => element.getBoundingClientRect().right);
   const before = await right();
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -376,7 +391,7 @@ test("a dialog does not move the page aside where the scroll bar takes room", as
   await browser.close();
 });
 
-test("the pages before the application have a column of 400 px", async ({ page, baseURL }) => {
+test("the pages before the application have a card of 400 px", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page);
   for (const [path, setupNeeded] of [["/setup", true], ["/sign-in", false]] as const) {
@@ -384,7 +399,9 @@ test("the pages before the application have a column of 400 px", async ({ page, 
     await page.route("**/api/v1/setup/status", (route) => reply(route, ok({ setupNeeded })));
     await page.goto(`${baseURL ?? ""}${path}`);
     await expect(page.getByLabel("Email")).toBeVisible();
-    expect((await page.getByLabel("Email").boundingBox())?.width, path).toBe(400);
+    expect((await page.locator(".q-guest__card").boundingBox())?.width, path).toBe(400);
+    // The large fields are as high as the large button below them.
+    for (const control of [page.getByLabel("Email"), page.locator("form button[type=submit]")]) expect((await control.boundingBox())?.height, path).toBe(40);
   }
 });
 

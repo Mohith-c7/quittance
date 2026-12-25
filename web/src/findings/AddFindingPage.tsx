@@ -9,8 +9,10 @@ import { useCasesKey } from "../cases/data";
 import { causes, methodOf, recipeOf, rejections, targetOf, titleOf } from "../cases/words";
 import { SeeEntry } from "../ledger/EntryLink";
 import { useOrganizationKey, usePermission } from "../session/session";
+import { Breadcrumb } from "../ui/Breadcrumb";
 import { Button, ButtonLink } from "../ui/Button";
 import { CaseStateMark } from "../ui/CaseState";
+import { Card } from "../ui/Card";
 import { Fact, Facts } from "../ui/Facts";
 import { Actions, ChoiceField, Form, SelectField, TextField } from "../ui/Form";
 import { useMessages } from "../ui/Messages";
@@ -78,119 +80,127 @@ export function AddFindingPage() {
   const uses = (name: keyof Draft) => fieldsOf[draft.kind]?.includes(name) === true;
 
   return (
-    <>
-      <nav aria-label="Breadcrumb" className="mb-1 text-small">
-        <Link to="/cases" className="link max-md:inline-flex max-md:min-h-11 max-md:items-center">
-          Cases
-        </Link>
-      </nav>
-      <PageHeader title="Add a finding" />
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,40rem)_minmax(0,24rem)]">
-        <Form
-          label="Finding"
-          fields={names}
-          error={create.error}
-          unknownOutcome={["It is not known whether the finding was recorded.", "Look for it in the cases before you send it again, because it would be recorded twice."]}
-          errorFields={{
-            hostname_quota_exceeded: { field: "target", message: "The quota of host names is used up. Use one that is in the list already, or ask an admin to raise the quota in the policy." },
-          }}
-          validate={() => problemsOf(draft)}
-          onSubmit={() => {
-            const request = findingOf(draft);
-            if (request !== undefined) create.mutate(request);
-          }}
-        >
-          <TextField
-            {...field("target")}
-            label="Target"
-            hint="A host name, a host name with a port, or an address that begins with http:// or https://."
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={4096}
-            required
-          />
-          <TextField
-            {...field("title")}
-            label="What was found"
-            hint="A few words. Every member can read them, so name no password and no key."
-            autoComplete="off"
-            maxLength={200}
-            required
-          />
-          <SelectField
-            {...field("severity")}
-            label="Severity"
-            hint="It sets the due date once the case is confirmed. It has no effect on the checks."
-            options={[{ value: "", label: "Choose one" }, ...Object.entries(severities).map(([value, { label }]) => ({ value, label }))]}
-            required
-          />
-          <div
-            onChange={({ target }) => {
-              if (target instanceof HTMLInputElement) change("kind", target.value);
-            }}
-          >
-            <ChoiceField name="kind" label="How to check it" options={kinds} defaultValue={draft.kind} />
-          </div>
-          {uses("check.matcher") && (
-            <SelectField
-              {...field("check.matcher")}
-              label="What it is"
-              options={Object.entries(matchers).map(([value, { label }]) => ({ value, label }))}
-            />
-          )}
-          {uses("check.contains") && (
-            <TextField
-              {...field("check.contains")}
-              label="Text on the page"
-              hint="At most 256 bytes. It goes on the ledger for good, so it must not be a secret."
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={256}
-              required
-            />
-          )}
-          {(uses("check.path") || uses("check.port")) && (
-            <div className={uses("check.path") ? "grid gap-4 md:grid-cols-[7rem_minmax(0,1fr)_9rem]" : "md:max-w-40"}>
-              {uses("check.scheme") && (
-                <SelectField
-                  {...field("check.scheme")}
-                  label="Scheme"
-                  options={[
-                    { value: "https", label: "https" },
-                    { value: "http", label: "http" },
-                  ]}
+    <div className="q-page">
+      <Breadcrumb to="/cases" label="Cases" here="Add a finding" />
+      <PageHeader title="Add a finding" description="A finding is a claim. It counts as an exposure once the vantage points have seen it." />
+      <div className="q-cols">
+        <div className="q-cols__main">
+          <Card title="Finding" label="Finding to add" flush>
+            <Form
+              className=""
+              label="Finding"
+              fields={names}
+              error={create.error}
+              unknownOutcome={["It is not known whether the finding was recorded.", "Look for it in the cases before you send it again, because it would be recorded twice."]}
+              errorFields={{
+                hostname_quota_exceeded: { field: "target", message: "The quota of host names is used up. Use one that is in the list already, or ask an admin to raise the quota in the policy." },
+              }}
+              validate={() => problemsOf(draft)}
+              onSubmit={() => {
+                const request = findingOf(draft);
+                if (request !== undefined) create.mutate(request);
+              }}
+            >
+              <div className="q-card__body gap-5">
+                <TextField
+                  {...field("target")}
+                  label="Target"
+                  hint="A host name, a host name with a port, or an address that begins with http:// or https://."
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={4096}
+                  required
                 />
-              )}
-              {uses("check.path") && (
-                <TextField {...field("check.path")} label="Path" placeholder="/" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={512} required />
-              )}
-              <TextField
-                {...field("check.port")}
-                label="Port"
-                optional={uses("check.path")}
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={5}
-                required={!uses("check.path")}
-              />
-            </div>
-          )}
-          <Actions>
-            <Button type="submit" variant="primary" pending={create.isPending} pendingLabel="Adding…">
-              Add the finding
-            </Button>
-            <ButtonLink to="/cases">Cancel</ButtonLink>
-          </Actions>
-        </Form>
-        <aside aria-label="What will happen" className="min-w-0 lg:border-l lg:border-line lg:pl-6">
-          <div className="lg:sticky lg:top-[calc(var(--spacing-bar)+1rem)]">
-            <h2 className="mb-2">What will happen</h2>
+                <TextField
+                  {...field("title")}
+                  label="What was found"
+                  hint="A few words. Every member can read them, so name no password and no key."
+                  autoComplete="off"
+                  maxLength={200}
+                  required
+                />
+                <div className="md:max-w-64">
+                  <SelectField
+                    {...field("severity")}
+                    label="Severity"
+                    hint="It sets the due date once the case is confirmed. It has no effect on the checks."
+                    options={[{ value: "", label: "Choose one" }, ...Object.entries(severities).map(([value, { label }]) => ({ value, label }))]}
+                    required
+                  />
+                </div>
+                <div
+                  onChange={({ target }) => {
+                    if (target instanceof HTMLInputElement) change("kind", target.value);
+                  }}
+                >
+                  <ChoiceField name="kind" label="How to check it" options={kinds} defaultValue={draft.kind} />
+                </div>
+                {uses("check.matcher") && (
+                  <SelectField
+                    {...field("check.matcher")}
+                    label="What it is"
+                    options={Object.entries(matchers).map(([value, { label }]) => ({ value, label }))}
+                  />
+                )}
+                {uses("check.contains") && (
+                  <TextField
+                    {...field("check.contains")}
+                    label="Text on the page"
+                    hint="At most 256 bytes. It goes on the ledger for good, so it must not be a secret."
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={256}
+                    required
+                  />
+                )}
+                {(uses("check.path") || uses("check.port")) && (
+                  <div className={uses("check.path") ? "grid gap-5 md:grid-cols-[7rem_minmax(0,1fr)_9rem] md:gap-4" : "md:max-w-40"}>
+                    {uses("check.scheme") && (
+                      <SelectField
+                        {...field("check.scheme")}
+                        label="Scheme"
+                        options={[
+                          { value: "https", label: "https" },
+                          { value: "http", label: "http" },
+                        ]}
+                      />
+                    )}
+                    {uses("check.path") && (
+                      <TextField {...field("check.path")} label="Path" placeholder="/" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={512} required />
+                    )}
+                    <TextField
+                      {...field("check.port")}
+                      label="Port"
+                      optional={uses("check.path")}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={5}
+                      required={!uses("check.path")}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="q-card__foot">
+                <Actions>
+                  <Button type="submit" variant="primary" pending={create.isPending} pendingLabel="Adding…">
+                    Add the finding
+                  </Button>
+                  <ButtonLink variant="quiet" to="/cases">
+                    Cancel
+                  </ButtonLink>
+                </Actions>
+              </div>
+            </Form>
+          </Card>
+        </div>
+        <aside aria-label="What will happen" className="q-cols__side lg:sticky lg:top-[calc(var(--spacing-topbar)+1.5rem)]">
+          <Card title="What will happen" label="Preview" foot={<span>Nothing is recorded until you add the finding.</span>}>
             <Preview request={requestOf(draft)} />
-          </div>
+          </Card>
         </aside>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -222,7 +232,7 @@ function Preview({ request }: { request: CreateFindingRequest | undefined }) {
   return (
     <div role="status">
       {request === undefined || text === "" ? (
-        <p className="text-ink-2">Fill in the target and how to check it. This shows the check and the case before anything is recorded.</p>
+        <p className="q-subtle">Fill in the target and how to check it. This shows the check and the case before anything is recorded.</p>
       ) : query.isError ? (
         <Note>
           <b>{query.error instanceof ApiError && query.error.status === 422 ? "The recipe does not accept this." : "There is no preview now."}</b>{" "}
@@ -233,7 +243,7 @@ function Preview({ request }: { request: CreateFindingRequest | undefined }) {
             : describeError(query.error)}
         </Note>
       ) : query.data === undefined ? (
-        <p className="text-ink-2">Asking the server…</p>
+        <p className="q-subtle">Asking the server…</p>
       ) : (
         <PreviewAnswer answer={query.data} />
       )}
@@ -258,7 +268,7 @@ function PreviewAnswer({ answer }: { answer: FindingPreview }): ReactNode {
             {" "}
             Its domain has to be added to the organisation first.{" "}
             {canReadDomains && (
-              <Link to="/domains" className="link">
+              <Link to="/domains" className="q-link">
                 Go to the domains
               </Link>
             )}
@@ -269,7 +279,7 @@ function PreviewAnswer({ answer }: { answer: FindingPreview }): ReactNode {
   }
   const { mapping, ownership, existingCase, hostname, newHostname } = answer;
   return (
-    <div className="grid gap-3">
+    <div className="q-stack gap-4">
       <Facts>
         <Fact label="Case">
           {existingCase === undefined ? (
@@ -277,36 +287,36 @@ function PreviewAnswer({ answer }: { answer: FindingPreview }): ReactNode {
           ) : (
             <>
               Joins{" "}
-              <Link to={`/cases/${existingCase.id}`} className="link">
+              <Link to={`/cases/${existingCase.id}`} className="q-link">
                 {titleOf(existingCase)}
               </Link>
               , which reports the same.
-              <span className="mt-0.5 block">
+              <span className="mt-1 block">
                 <CaseStateMark state={existingCase.state} />
               </span>
             </>
           )}
         </Fact>
         <Fact label="Host name">
-          <span className="data">{hostname}</span>
-          {newHostname && <span className="block text-small text-ink-2">New. It is added to {ownership.domain}.</span>}
+          <span className="q-mono">{hostname}</span>
+          {newHostname && <span className="q-text-s q-subtle block">New. It is added to {ownership.domain}.</span>}
         </Fact>
         {mapping.verifiable && (
           <>
             <Fact label="Recipe">
-              <span className="data">{recipeOf(mapping.check)}</span>
+              <span className="q-mono">{recipeOf(mapping.check)}</span>
             </Fact>
             <Fact label="Checks">
-              <span className="data">{targetOf(mapping.check)}</span>
+              <span className="q-mono">{targetOf(mapping.check)}</span>
             </Fact>
           </>
         )}
       </Facts>
       {mapping.verifiable ? (
         <>
-          <p className="border-t border-line pt-3">{methodOf(mapping.check)}</p>
+          <p className="wrap-anywhere">{methodOf(mapping.check)}</p>
           {ownership.checksAllowed ? (
-            <p className="text-small text-ink-2">
+            <p className="q-text-s q-subtle">
               {existingCase === undefined
                 ? "The check starts by itself once the finding is recorded."
                 : (joining[existingCase.state] ?? "The checks of that case go on as they are.")}
@@ -318,7 +328,7 @@ function PreviewAnswer({ answer }: { answer: FindingPreview }): ReactNode {
                 ? "The case waits as New, and is checked by itself once the proof holds."
                 : "The checks of that case are stopped until the proof holds."}{" "}
               {canReadDomains && ownership.domainId !== undefined && (
-                <Link to={`/domains/${ownership.domainId}`} className="link">
+                <Link to={`/domains/${ownership.domainId}`} className="q-link">
                   Go to the proof
                 </Link>
               )}

@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
 import { listCaseTimeline, type CaseDetail, type CaseEventType, type TimelineEntry } from "../api/cases";
@@ -8,12 +8,12 @@ import { EntryLink } from "../ledger/EntryLink";
 import { useOrganizationKey } from "../session/session";
 import { Button } from "../ui/Button";
 import { caseStates } from "../ui/CaseState";
-import { formatClock, formatDay, useNow } from "../ui/clock";
+import { Card } from "../ui/Card";
+import { useNow } from "../ui/clock";
 import { Digest } from "../ui/Copy";
-import { Section } from "../ui/Facts";
-import { CouldNotTellIcon, ExposedIcon, NotExposedIcon, PlannedIcon } from "../ui/icons";
 import { Notice } from "../ui/Notice";
 import { VerdictMarks } from "../ui/Outcome";
+import { Time } from "../ui/Time";
 import { entryAnchor } from "./chain";
 import { RunLink } from "./RunLink";
 import { entryText, entryWithNextCheck } from "./words";
@@ -21,23 +21,15 @@ import { entryText, entryWithNextCheck } from "./words";
 /** They are about the claims and the checks as such, and neither a run nor a change of the state. */
 const minor: readonly CaseEventType[] = ["finding_added", "watch_suspended", "watch_resumed"];
 
-interface Knot {
-  tone: "exposed" | "clear" | "unsure" | "proven" | "ink" | "minor";
-  Icon?: ComponentType;
+/** The colour says what was seen, so the red of Confirmed is only for the run that saw it. */
+function toneOf({ event, run, to, from }: TimelineEntry): string {
+  if (minor.includes(event)) return "q-tone-neutral";
+  if (run?.verdict === "inconclusive") return "q-tone-warning";
+  if (to === "closed_verified") return "q-tone-success";
+  if (run?.verdict === "not_exposed" && (to === undefined || to === from)) return "q-tone-info";
+  return run?.verdict === "exposed" ? "q-tone-danger" : "q-tone-neutral";
 }
 
-function knotOf({ event, run, to, from }: TimelineEntry): Knot {
-  if (minor.includes(event)) return { tone: "minor" };
-  if (run?.verdict === "inconclusive") return { tone: "unsure", Icon: CouldNotTellIcon };
-  if (run?.verdict === "not_exposed" && (to === undefined || to === from)) return { tone: "clear", Icon: NotExposedIcon };
-  if (to === undefined) return run === undefined ? { tone: "minor" } : { tone: "exposed", Icon: ExposedIcon };
-  const { Icon } = caseStates[to];
-  // The colour says what was seen, so the red of Confirmed is only for the run that saw it.
-  if (to === "closed_verified") return { tone: "proven", Icon };
-  return { tone: run?.verdict === "exposed" ? "exposed" : "ink", Icon };
-}
-
-/** The signed entries of a case, the newest first. */
 export function SignedRecord({ detail }: { detail: CaseDetail }) {
   const { case: c, timeline } = detail;
   const now = useNow();
@@ -70,28 +62,13 @@ export function SignedRecord({ detail }: { detail: CaseDetail }) {
   const { nextStep } = c;
   const planned = nextStep.actor === "check" ? nextStep : undefined;
   const withNextCheck = entryWithNextCheck(c, entries);
-  const rows = [];
-  let day = "";
-  for (const [i, entry] of shown.entries()) {
-    const at = new Date(entry.at);
-    const today = formatDay(at, now);
-    if (today !== day) {
-      rows.push(
-        <li key={today} className="day" data-planned={day === "" && planned !== undefined ? "" : undefined}>
-          {today}
-        </li>,
-      );
-      day = today;
-    }
-    rows.push(<Entry key={entry.entry} entry={entry} detail={detail} withNextCheck={withNextCheck} now={now} last={i === shown.length - 1 && !more} />);
-  }
 
   return (
-    <Section
+    <Card
       title="Signed record"
       note="Missing numbers belong to other cases or to the organisation. The chain covers all of them."
       actions={
-        <div role="group" aria-label="Entries shown" className="inline-flex overflow-hidden rounded-control border border-line-strong max-[16rem]:flex-wrap">
+        <div role="group" aria-label="Entries shown" className="flex flex-wrap gap-1">
           {[true, false].map((value) => (
             <button
               key={String(value)}
@@ -100,39 +77,15 @@ export function SignedRecord({ detail }: { detail: CaseDetail }) {
               onClick={() => {
                 setAll(value);
               }}
-              className="min-h-7 bg-surface px-3 text-small text-ink-2 not-first:border-l not-first:border-line-strong hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-ground aria-pressed:font-bold aria-pressed:text-ink max-md:min-h-11"
+              className={`q-btn q-btn--sm max-md:min-h-11 ${all === value ? "q-btn--selected" : "q-btn--subtle"}`}
             >
               {value ? "All entries" : "Runs and state changes"}
             </button>
           ))}
         </div>
       }
-    >
-      <ol className="record">
-        {planned !== undefined && (
-          <li className="entry" data-planned="">
-            <span className="number" />
-            <span className="knot">
-              <span data-tone="planned">
-                <PlannedIcon />
-              </span>
-            </span>
-            <div className="what">
-              <b>{planned.running ? "A check is under way" : "Next check"}</b>
-              <p className="text-small text-ink-2">Its result becomes the next entry.</p>
-            </div>
-            <div className="when">{planned.at !== undefined && <When at={planned.at} now={now} withDay />}</div>
-          </li>
-        )}
-        {rows}
-      </ol>
-      {older.isError && (
-        <div className="mt-2">
-          <Notice tone="error">Older entries could not be loaded. {describeError(older.error)}</Notice>
-        </div>
-      )}
-      {more && (
-        <div className="mt-3 md:ml-23">
+      {...(more && {
+        foot: (
           <Button
             pending={older.isFetching}
             pendingLabel="Loading…"
@@ -144,20 +97,30 @@ export function SignedRecord({ detail }: { detail: CaseDetail }) {
           >
             Show older entries
           </Button>
-        </div>
-      )}
-    </Section>
-  );
-}
-
-function When({ at, now, withDay = false }: { at: string; now: Date; withDay?: boolean }) {
-  const date = new Date(at);
-  const day = formatDay(date, now);
-  return (
-    <time dateTime={at} title={at} className="whitespace-nowrap">
-      {withDay && day !== formatDay(now, now) && `${day}, `}
-      {formatClock(date)}
-    </time>
+        ),
+      })}
+    >
+      <ol className="q-timeline record">
+        {planned !== undefined && (
+          <li className="q-timeline__item">
+            <b>{planned.running ? "A check is under way" : "Next check"}</b>
+            <p className="q-text-s q-subtle">
+              Its result becomes the next entry.
+              {planned.at !== undefined && (
+                <>
+                  {" "}
+                  <Time value={planned.at} />
+                </>
+              )}
+            </p>
+          </li>
+        )}
+        {shown.map((entry, i) => (
+          <Entry key={entry.entry} entry={entry} detail={detail} withNextCheck={withNextCheck} now={now} last={i === shown.length - 1 && !more} />
+        ))}
+      </ol>
+      {older.isError && <Notice tone="error">Older entries could not be loaded. {describeError(older.error)}</Notice>}
+    </Card>
   );
 }
 
@@ -170,21 +133,17 @@ interface EntryProps {
 }
 
 function Entry({ entry, detail, withNextCheck, now, last }: EntryProps) {
-  const { tone, Icon } = knotOf(entry);
   const { what, rest, detail: more } = entryText(entry, detail.case.mapping, now, withNextCheck);
   const { from, to, run, rule } = entry;
   // The record of the ledger does not say how the observations were made. The run does, while it is on the page.
   const known = run && detail.runGroups.flatMap((group) => group.runs).find(({ id }) => id === run.id);
   const changed = to !== undefined && from !== undefined && from !== to;
   return (
-    <li id={entryAnchor(entry.entry)} tabIndex={-1} className="entry" data-last={last ? "" : undefined}>
-      <span className="number">
-        <EntryLink entry={entry.entry} />
-      </span>
-      <span className="knot">
-        <span data-tone={tone}>{Icon !== undefined && <Icon />}</span>
-      </span>
-      <div className="what">
+    <li id={entryAnchor(entry.entry)} tabIndex={-1} className={`q-timeline__item ${toneOf(entry)}`} data-last={last ? "" : undefined}>
+      <div className="wrap-anywhere">
+        <span className="mr-2">
+          <EntryLink entry={entry.entry} />
+        </span>
         <b>{what}</b>
         {rest !== "" && ` ${rest}`}
         {changed && (
@@ -194,18 +153,16 @@ function Entry({ entry, detail, withNextCheck, now, last }: EntryProps) {
           </>
         )}
         <VerdictMarks single={run?.policy.n === 1 || rule?.n === 1} relaxed={known?.state === "concluded" && known.netguard === "relaxed"} />
-        {(more !== "" || run !== undefined) && (
-          <p className="text-small text-ink-2 wrap-anywhere">
-            {more} {run !== undefined && <RunLink runId={run.id} className="max-md:inline-flex max-md:min-h-11 max-md:items-center">See the run</RunLink>}
-          </p>
-        )}
       </div>
-      <div className="when">
-        <When at={entry.at} now={now} />
-        <div>
-          <Digest label={`digest of entry ${String(entry.entry)}`} value={entry.entryHash} />
-        </div>
-      </div>
+      {(more !== "" || run !== undefined) && (
+        <p className="q-text-s q-subtle wrap-anywhere">
+          {more} {run !== undefined && <RunLink runId={run.id} className="inline-flex min-h-6 items-center max-md:min-h-11">See the run</RunLink>}
+        </p>
+      )}
+      <p className="q-text-s q-subtlest flex flex-wrap items-center gap-x-2">
+        <Time value={entry.at} />
+        <Digest label={`digest of entry ${String(entry.entry)}`} value={entry.entryHash} />
+      </p>
     </li>
   );
 }

@@ -28,44 +28,60 @@ export interface Rule {
 
 /** The part of the policy that is on the ledger, as a person would say it. */
 export function rulesOf(policy: Policy): Rule[] {
+  const { agreement, closure, attempt, recheck, proof, approvals, due } = sentencesOf(policy);
+  return [
+    { title: "Agreement", sentences: agreement },
+    { title: "Closure", sentences: [closure, attempt, recheck] },
+    { title: "Domain proofs", sentences: [proof] },
+    { title: "Approvals", sentences: approvals },
+    { title: "Due dates", sentences: [due] },
+  ];
+}
+
+export interface Tile {
+  label: string;
+  /** What one looks for: the number or the word that the sentences are about. */
+  value: string;
+  sentences: readonly string[];
+}
+
+/** The same sentences, each beside its value. The due dates are a table. */
+export function tilesOf(policy: Policy): Tile[] {
+  const { agreement, closure, attempt, recheck, proof, approvals } = sentencesOf(policy);
+  const again = every(policy.recheckIntervalSeconds);
+  return [
+    { label: "Vantage points that must agree", value: `${String(policy.quorumM)} of ${String(policy.quorumN)}`, sentences: agreement },
+    { label: "To close a case as verified", value: runs(policy.closureK), sentences: [closure] },
+    { label: "Time for an attempt", value: formatSeconds(policy.verificationWindowSeconds), sentences: [attempt] },
+    { label: "Checks of a closed case", value: again.charAt(0).toUpperCase() + again.slice(1), sentences: [recheck] },
+    { label: "A domain proof ends after", value: formatSeconds(policy.proofValiditySeconds), sentences: [proof] },
+    { label: "Who approves a proposal", value: policy.fourEyes ? "Another person" : "Also the same person", sentences: approvals },
+  ];
+}
+
+export const dueSentence = (policy: Policy) => sentencesOf(policy).due;
+export const dueAfter = daysOf;
+
+function sentencesOf(policy: Policy) {
   const { quorumM: m, quorumN: n, closureK, slaDays } = policy;
   const over = policy.closureMinIntervalSeconds === 0 ? "" : ` over at least ${formatSeconds(policy.closureMinIntervalSeconds, false)}`;
-  return [
-    {
-      title: "Agreement",
-      sentences:
-        n === 1
-          ? ["One vantage point decides alone.", "Every result is marked Single vantage point."]
-          : [`${String(m)} of ${String(n)} vantage points must agree.`, "If fewer are available, the number that must agree stays the same, and the run could not tell."],
-    },
-    {
-      title: "Closure",
-      sentences: [
-        `A claimed fix closes the case as verified after ${runs(closureK)}${over}.`,
-        `If that does not happen within ${formatSeconds(policy.verificationWindowSeconds)}, the case goes back to Confirmed.`,
-        `A closed case is checked again ${every(policy.recheckIntervalSeconds)}.`,
-      ],
-    },
-    {
-      title: "Domain proofs",
-      sentences: [`The proof of a domain ends after ${formatSeconds(policy.proofValiditySeconds)} without a renewal.`],
-    },
-    {
-      title: "Approvals",
-      sentences: [
-        policy.fourEyes
-          ? "An approval must come from another person than the proposal."
-          : "An approval may come from the person who made the proposal.",
-        noProposals,
-      ],
-    },
-    {
-      title: "Due dates",
-      sentences: [
-        `A confirmed case is due after ${daysOf(slaDays.critical)} if it is critical, ${daysOf(slaDays.high)} if high, ${daysOf(slaDays.medium)} if medium and ${daysOf(slaDays.low)} if low. A case of severity info has no due date.`,
-      ],
-    },
-  ];
+  return {
+    agreement:
+      n === 1
+        ? ["One vantage point decides alone.", "Every result is marked Single vantage point."]
+        : [`${String(m)} of ${String(n)} vantage points must agree.`, "If fewer are available, the number that must agree stays the same, and the run could not tell."],
+    closure: `A claimed fix closes the case as verified after ${runs(closureK)}${over}.`,
+    attempt: `If that does not happen within ${formatSeconds(policy.verificationWindowSeconds)}, the case goes back to Confirmed.`,
+    recheck: `A closed case is checked again ${every(policy.recheckIntervalSeconds)}.`,
+    proof: `The proof of a domain ends after ${formatSeconds(policy.proofValiditySeconds)} without a renewal.`,
+    approvals: [
+      policy.fourEyes
+        ? "An approval must come from another person than the proposal."
+        : "An approval may come from the person who made the proposal.",
+      noProposals,
+    ],
+    due: `A confirmed case is due after ${daysOf(slaDays.critical)} if it is critical, ${daysOf(slaDays.high)} if high, ${daysOf(slaDays.medium)} if medium and ${daysOf(slaDays.low)} if low. A case of severity info has no due date.`,
+  };
 }
 
 /** The bounds that are not part of the evidence. */

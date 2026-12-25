@@ -239,7 +239,7 @@ test("the panel shows all of an event, follows the keys, and gives the focus bac
 });
 
 test("the keys bring the next row into view, and the focus goes along if it is in the list", async () => {
-  setMedia("(min-width: 87.5rem)");
+  setMedia("(min-width: 90rem)");
   start();
   await userEvent.click(await screen.findByRole("button", { name: "API key created" }));
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");

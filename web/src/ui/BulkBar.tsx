@@ -29,23 +29,25 @@ export function BulkBar({ nouns, count, mix, actions, onClear }: BulkBarProps) {
     <div
       role="region"
       aria-label="Bulk actions"
-      className="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-frame border border-line-strong bg-surface px-3.5 py-2.5 shadow-float"
+      className="q-bulkbar sticky bottom-3 z-10"
     >
-      <p role="status" className="font-bold">
+      <p role="status" className="q-strong">
         {formatCount(count)} {nouns[count === 1 ? 0 : 1]} selected
       </p>
-      <p className="text-ink-2">{mix}</p>
-      {actions
-        .filter(({ applies }) => applies > 0)
-        .map(({ label, preposition = "for", applies, onSelect }) => (
-          <Button key={label} onClick={onSelect}>
-            {label} {preposition} {formatCount(applies)}
-            {applies < count && ` of ${formatCount(count)}`}
-          </Button>
-        ))}
-      <Button variant="quiet" onClick={onClear}>
-        Clear selection
-      </Button>
+      <p className="q-text-s">{mix}</p>
+      <div className="q-row q-row--wrap q-push">
+        {actions
+          .filter(({ applies }) => applies > 0)
+          .map(({ label, preposition = "for", applies, onSelect }) => (
+            <Button key={label} onClick={onSelect}>
+              {label} {preposition} {formatCount(applies)}
+              {applies < count && ` of ${formatCount(count)}`}
+            </Button>
+          ))}
+        <Button variant="quiet" onClick={onClear}>
+          Clear selection
+        </Button>
+      </div>
     </div>
   );
 }

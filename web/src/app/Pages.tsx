@@ -12,6 +12,7 @@ import { ImportPage } from "../findings/ImportPage";
 import { DomainPage } from "../domains/DomainPage";
 import { DomainsPage } from "../domains/DomainsPage";
 import { HomePage } from "../home/HomePage";
+import { OverviewPage } from "../home/OverviewPage";
 import { KeysPage } from "../ledger/KeysPage";
 import { LedgerPage } from "../ledger/LedgerPage";
 import { PeoplePage } from "../members/PeoplePage";
@@ -23,10 +24,8 @@ import { roleLabels } from "../session/roles";
 import { usePermission, useSession } from "../session/session";
 import { ButtonLink } from "../ui/Button";
 import { PageHeader } from "../ui/PageHeader";
-import { NoPermission } from "../ui/States";
+import { EmptyState, NoPermission } from "../ui/States";
 import { VantagesPage } from "../vantages/VantagesPage";
-import { EvidenceLayout } from "./EvidenceLayout";
-import { SettingsLayout } from "./SettingsLayout";
 import { Shell } from "./Shell";
 
 /** Every page for someone who is signed in. A file of its own in the build, because signing in needs none of it. */
@@ -91,7 +90,7 @@ export default function Pages() {
             </RequirePermission>
           }
         />
-        <Route path="/evidence" element={<EvidenceLayout />}>
+        <Route path="/evidence">
           <Route index element={<Navigate to="/evidence/ledger" replace />} />
           <Route
             path="ledger"
@@ -117,68 +116,65 @@ export default function Pages() {
               </RequirePermission>
             }
           />
-          <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="/profile" element={<AccountPage />} />
-        <Route element={<SettingsLayout />}>
-          <Route
-            path="/members"
-            element={
-              <RequirePermission page="People" permission="member.read">
-                <PeoplePage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="/api-keys"
-            element={
-              <RequirePermission page="API keys" permission="api_key.read">
-                <ApiKeysPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="/audit-log"
-            element={
-              <RequirePermission page="Audit log" permission="audit.read">
-                <AuditPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="/policy"
-            element={
-              <RequirePermission page="Policy" permission="policy.read">
-                <PolicyPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="/policy/edit"
-            element={
-              <RequirePermission page="Change the policy" permission="policy.manage">
-                <ChangePolicyPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="/organizations"
-            element={
-              <RequirePermission page="Organisations" permission="organization.list">
-                <OrganizationsPage />
-              </RequirePermission>
-            }
-          />
-        </Route>
+        <Route
+          path="/members"
+          element={
+            <RequirePermission page="People" permission="member.read">
+              <PeoplePage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/api-keys"
+          element={
+            <RequirePermission page="API keys" permission="api_key.read">
+              <ApiKeysPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/audit-log"
+          element={
+            <RequirePermission page="Audit log" permission="audit.read">
+              <AuditPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/policy"
+          element={
+            <RequirePermission page="Policy" permission="policy.read">
+              <PolicyPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/policy/edit"
+          element={
+            <RequirePermission page="Change the policy" permission="policy.manage">
+              <ChangePolicyPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/organizations"
+          element={
+            <RequirePermission page="Organisations" permission="organization.list">
+              <OrganizationsPage />
+            </RequirePermission>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );
 }
 
-/** Overview comes with phase 5. Until then the work begins with the cases. */
+/** The work begins with an overview of the cases, for whoever may read them. */
 function StartPage() {
-  return usePermission("case.read") ? <Navigate to="/cases" replace /> : <HomePage />;
+  return usePermission("case.read") ? <OverviewPage /> : <HomePage />;
 }
 
 /** Who holds a permission, where it is not only admins. */
@@ -206,7 +202,7 @@ function RequirePermission({ page, permission, children }: RequirePermissionProp
   // docs/security/permissions.md says who holds what.
   const ofOperators = permission === "organization.list";
   return (
-    <>
+    <div className="q-page">
       <PageHeader title={page} />
       <NoPermission title="You cannot open this page" actions={<ButtonLink to="/">Go to the start page</ButtonLink>}>
         {ofOperators
@@ -215,15 +211,15 @@ function RequirePermission({ page, permission, children }: RequirePermissionProp
             ? "It belongs to an organisation, and none is chosen."
             : `Your role in ${activeOrganization.name} is ${roleLabels[activeOrganization.role]}. The page is ${holders[permission] ?? "for admins"}. Ask an admin of ${activeOrganization.name} if you need it.`}
       </NoPermission>
-    </>
+    </div>
   );
 }
 
 function NotFoundPage() {
   return (
-    <>
-      <PageHeader title="Page not found" description="There is no page at this address." />
-      <ButtonLink to="/">Go to the start page</ButtonLink>
-    </>
+    <div className="q-page">
+      <PageHeader title="Page not found" />
+      <EmptyState title="There is no page at this address." actions={<ButtonLink to="/">Go to the start page</ButtonLink>} />
+    </div>
   );
 }

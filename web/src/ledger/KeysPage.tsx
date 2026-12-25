@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router";
 
 import { downloadCheckpoint, issueCheckpoint, listLedgerKeys, rotateLedgerKey, type LedgerCheckpoint, type LedgerKey } from "../api/ledger";
 import { describeError, hasCode, isOutcomeUnknown } from "../api/errors";
 import { useRequestedForm } from "../app/requestedForm";
 import { useOrganizationKey, usePermission, useSession } from "../session/session";
 import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
 import { CopyButton, Digest } from "../ui/Copy";
 import { CancelButton, Dialog } from "../ui/Dialog";
 import { saveFile } from "../ui/download";
-import { Fact, Facts, Section } from "../ui/Facts";
+import { Fact, Facts } from "../ui/Facts";
 import { Actions } from "../ui/Form";
 import { KeyIcon } from "../ui/icons";
 import { List, useList } from "../ui/List";
@@ -21,7 +21,8 @@ import { EmptyState } from "../ui/States";
 import type { Column } from "../ui/Table";
 import { Time } from "../ui/Time";
 import { EntryLink, SeeEntry } from "./EntryLink";
-import { checkpointText, ledgerLimits } from "./words";
+import { LedgerLimits } from "./LedgerLimits";
+import { checkpointText } from "./words";
 
 const useLedgerKey = () => useOrganizationKey("ledger");
 
@@ -31,13 +32,6 @@ export function KeysPage() {
   const canRotate = usePermission("ledger.rotate_key");
   const [rotating, setRotating] = useState<LedgerKey>();
   const current = list.rows.find(({ retiredAtSeq }) => retiredAtSeq === undefined);
-  const { hash } = useLocation();
-  useEffect(() => {
-    if (hash !== "#limits") return;
-    const target = document.getElementById("limits");
-    target?.scrollIntoView({ block: "start" });
-    target?.focus({ preventScroll: true });
-  }, [hash]);
 
   const columns: Column<LedgerKey>[] = [
     { header: "Fingerprint", record: "title", cell: ({ fingerprint }) => <Digest label="key fingerprint" value={fingerprint} /> },
@@ -46,41 +40,48 @@ export function KeysPage() {
       record: "line",
       cell: ({ activeFromSeq, retiredAtSeq }) => (
         <span className="whitespace-nowrap">
-          <EntryLink entry={activeFromSeq} /> to {retiredAtSeq === undefined ? "now" : <EntryLink entry={retiredAtSeq} />}
+          <EntryLink entry={activeFromSeq} inSentence /> to {retiredAtSeq === undefined ? "now" : <EntryLink entry={retiredAtSeq} inSentence />}
         </span>
       ),
     },
     { header: "Created", record: "labelled", cell: ({ createdAt }) => <Time value={createdAt} /> },
-    { header: "Replaced", record: "labelled", cell: ({ retiredAt }) => (retiredAt === undefined ? <span className="text-ink-2">In use</span> : <Time value={retiredAt} />) },
+    { header: "Replaced", record: "labelled", cell: ({ retiredAt }) => (retiredAt === undefined ? <span className="q-lozenge q-tone-success">In use</span> : <Time value={retiredAt} />) },
   ];
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Keys and checkpoints"
         description="Whoever checks your evidence without this installation needs the fingerprint of your ledger key. An earlier checkpoint shows them also that nothing before it was changed."
       />
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_23.75rem]">
-        <div className="grid min-w-0 content-start gap-8">
+      <div className="q-cols">
+        <div className="q-cols__main">
           {current !== undefined && (
-            <Section title="Fingerprint of the ledger key">
-              <div className="flex flex-wrap items-center gap-3 rounded-frame border border-line-strong px-3.5 py-3">
-                <code className="min-w-0 flex-1 basis-72 text-section wrap-anywhere">{current.fingerprint}</code>
+            <Card
+              title="Fingerprint of the ledger key"
+              foot={
+                <span>
+                  In use since entry <EntryLink entry={current.activeFromSeq} inSentence />. On the server,{" "}
+                  <span className="q-mono">quittance key</span> prints the same fingerprint.
+                </span>
+              }
+            >
+              <div className="flex flex-wrap items-center gap-4">
+                <code className="q-mono--lg min-w-0 flex-1 basis-72">{current.fingerprint}</code>
                 <CopyButton what="fingerprint of the ledger key" value={current.fingerprint} />
               </div>
-              <p className="mt-2 max-w-prose">
-                <b>Give this to your auditor through a channel you both trust,</b> and not together with an evidence pack. On the server,{" "}
-                <span className="data">quittance key</span> prints the same fingerprint.
+              <p className="max-w-prose">
+                <b>Give this to your auditor through a channel you both trust,</b> and not together with an evidence pack.
               </p>
-            </Section>
+            </Card>
           )}
-          <Checkpoint />
-          <Section
+          <Card
             title="Key history"
+            flush
             actions={
-              canRotate &&
-              current !== undefined && (
+              canRotate && current !== undefined && (
                 <Button
+                  size="small"
                   onClick={() => {
                     setRotating(current);
                   }}
@@ -97,18 +98,12 @@ export function KeysPage() {
               rowKey={({ fingerprint }) => fingerprint}
               empty={<EmptyState Icon={KeyIcon} title="No key yet">The first entry of the ledger brings the first key.</EmptyState>}
             />
-          </Section>
+          </Card>
         </div>
-        <section id="limits" tabIndex={-1} aria-label="What the ledger cannot show" className="outline-none">
-          <h2 className="mb-1">What the ledger cannot show</h2>
-          <ul className="text-small">
-            {ledgerLimits.map((limit) => (
-              <li key={limit} className="border-line py-2 not-first:border-t">
-                {limit}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="q-cols__side">
+          <Checkpoint />
+          <LedgerLimits />
+        </div>
       </div>
       {rotating !== undefined && (
         <RotateDialog
@@ -118,7 +113,7 @@ export function KeysPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -150,9 +145,9 @@ function Checkpoint() {
     },
   });
   return (
-    <Section title="Checkpoint">
-      <p className="max-w-prose text-ink-2">{checkpointText}</p>
-      <div ref={button} className="mt-3 grid justify-items-start gap-3">
+    <Card title="Checkpoint">
+      <div ref={button} className="q-stack q-gap-4">
+        <p className="q-subtle max-w-prose">{checkpointText}</p>
         {canIssue && (
           <Button
             variant="primary"
@@ -184,7 +179,7 @@ function Checkpoint() {
                 <Time value={last.issuedAt} seconds />
               </Fact>
               <Fact label="Check a pack with it">
-                <span className="data">
+                <span className="q-mono wrap-anywhere">
                   quittance verify pack.json --trusted-key ledger-key.txt --checkpoint {fileOf(last)}
                 </span>
               </Fact>
@@ -192,7 +187,7 @@ function Checkpoint() {
           </div>
         )}
       </div>
-    </Section>
+    </Card>
   );
 }
 
@@ -226,13 +221,13 @@ function RotateDialog({ current, onClose }: { current: LedgerKey; onClose: () =>
       <Facts>
         <Fact label="Key now">
           <Digest label="fingerprint of the current key" value={current.fingerprint} />
-          <span className="block text-small text-ink-2">
-            In use since entry <EntryLink entry={current.activeFromSeq} />
+          <span className="block text-body-s text-text-subtle">
+            In use since entry <EntryLink entry={current.activeFromSeq} inSentence />
           </span>
         </Fact>
       </Facts>
-      <section className="mt-4 border-t border-line pt-3">
-        <h3 className="mb-1.5">What will be recorded</h3>
+      <section className="mt-4 border-t border-border pt-3">
+        <h3 className="q-h4 mb-1.5">What will be recorded</h3>
         <Facts>
           <Fact label="By">{user.displayName}</Fact>
           <Fact label="Entry">The new key, signed by the old and the new one</Fact>

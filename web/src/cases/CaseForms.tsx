@@ -75,9 +75,11 @@ export function useClosingRule(): { rule: ClosingRule | undefined; pending: bool
 /** What the ledger or the page will hold after the button, and what does not happen. */
 export function Recorded({ title = "What will be recorded", children }: { title?: string | undefined; children: ReactNode }) {
   return (
-    <section className="mt-4 border-t border-line pt-3">
-      <h3 className="mb-1.5">{title}</h3>
-      {children}
+    <section className="q-message">
+      <div className="q-message__body gap-3">
+        <h3 className="q-message__title">{title}</h3>
+        {children}
+      </div>
     </section>
   );
 }
@@ -152,30 +154,28 @@ export function CaseForm({ action, of: c, onClose }: CaseFormProps) {
   return (
     // What the server answers is told here and nowhere else, so the form stays until it has.
     <Dialog title={text.title(c)} persistent={act.isPending} onClose={onClose}>
-      <p className="data -mt-3 wrap-anywhere text-ink-2">{targetOfCase(c)}</p>
-      {c.lastRun !== undefined && (
-        <section className="mt-4 border-t border-line pt-3">
-          <h3 className="mb-1.5">Last run</h3>
-          <RunVerdict run={c.lastRun} />
-          <p className="text-small text-ink-2">
-            <Time value={c.lastRun.concludedAt} />
-            {c.lastRun.verdict === "inconclusive" && `. ${undecided(c.lastRun)}`}
-          </p>
-        </section>
-      )}
-      <Recorded title={action === "check_again" ? "What will happen" : undefined}>
-        <Facts>
-          {action !== "check_again" && <Fact label="By">{user.displayName}</Fact>}
-          <Content action={action} of={c} />
-        </Facts>
-      </Recorded>
-      <div className="mt-4">
+      <div className="q-stack gap-4">
+        <p className="q-mono q-subtle wrap-anywhere">{targetOfCase(c)}</p>
+        {c.lastRun !== undefined && (
+          <section className="q-stack gap-1">
+            <h3 className="q-overline">Last run</h3>
+            <RunVerdict run={c.lastRun} />
+            <p className="q-text-s q-subtle">
+              <Time value={c.lastRun.concludedAt} />
+              {c.lastRun.verdict === "inconclusive" && `. ${undecided(c.lastRun)}`}
+            </p>
+          </section>
+        )}
+        <Recorded title={action === "check_again" ? "What will happen" : undefined}>
+          <Facts>
+            {action !== "check_again" && <Fact label="By">{user.displayName}</Fact>}
+            <Content action={action} of={c} />
+          </Facts>
+        </Recorded>
         {act.error !== null && (
-          <div className="mb-3">
-            <Notice tone="error">
-              <Failure action={action} of={c} error={act.error} seen={seen} unsure={unsure} />
-            </Notice>
-          </div>
+          <Notice tone="error">
+            <Failure action={action} of={c} error={act.error} seen={seen} unsure={unsure} />
+          </Notice>
         )}
         <Actions>
           {over ? (

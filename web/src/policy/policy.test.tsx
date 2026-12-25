@@ -43,7 +43,7 @@ describe("the policy", () => {
       expect(screen.getByText(sentence)).toBeTruthy();
     }
     expect(screen.getByRole("link", { name: "#1500" }).getAttribute("href")).toBe("/evidence/ledger?entry=1500");
-    expect(within(screen.getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Policy" }).getAttribute("aria-current")).toBe("page");
+    expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Policy" }).getAttribute("aria-current")).toBe("page");
   });
 
   test("of one vantage point says so", async () => {

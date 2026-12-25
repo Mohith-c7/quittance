@@ -10,6 +10,9 @@ export const vantageStates: Record<Vantage["state"], string> = {
   revoked: "Revoked",
 };
 
+/** Who runs it. */
+export const classNames: Record<Vantage["class"], string> = { built_in: "Built in", operator: "Operator" };
+
 type Quorum = VantageList["quorum"];
 
 const canTakePart = (n: number) => countOf(n, "vantage point can take part", "vantage points can take part");

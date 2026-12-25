@@ -12,8 +12,6 @@ import { EntryLink } from "./EntryLink";
 import { StatementFacts } from "./statement";
 import { kindNames } from "./words";
 
-const part = "mt-3 border-t border-line pt-3";
-
 const methods = { session: "signed in", api_key: "with an API key", none: undefined };
 
 /** One entry with everything that is signed in it. An entry never changes, so it is asked for once. */
@@ -43,32 +41,32 @@ function Entry({ entry }: { entry: LedgerEntryDetail }) {
   const envelope = decodeEnvelope(entry.envelope);
   const how = methods[actor.authMethod];
   return (
-    <>
-      <h2 className="wrap-anywhere">{summary}</h2>
-      <div className="mt-3">
+    <div className="q-stack gap-5">
+      <h2 className="q-h4 wrap-anywhere">{summary}</h2>
+      <div>
         <Facts inPanel>
           <Fact label="Recorded">
             <Time value={recordedAt} seconds />
           </Fact>
           <Fact label="By">
             {nameOf(actor)}
-            {how !== undefined && <span className="text-ink-2">, {how}</span>}
+            {how !== undefined && <span className="text-text-subtle">, {how}</span>}
           </Fact>
           <Fact label="Kind">
-            {kindNames[kind]}, <span className="data">{event}</span>
+            {kindNames[kind]}, <span className="q-mono">{event}</span>
           </Fact>
         </Facts>
       </div>
-      <section className={part}>
-        <h3 className="mb-1.5">Signed statement</h3>
+      <section className="q-stack">
+        <h3 className="q-h4">Signed statement</h3>
         <StatementFacts entry={entry} />
       </section>
-      <section className={part}>
-        <h3 className="mb-1.5">Signature and chain</h3>
+      <section className="q-stack">
+        <h3 className="q-h4">Signature and chain</h3>
         <Facts inPanel>
           <Fact label={envelope.signatures === 2 ? "Signed by the old key" : "Signed by"}>
             <Digest label="fingerprint of the signing key" value={signingKey.fingerprint} />
-            {envelope.signatures === 2 && <span className="block text-small text-ink-2">And by the new key, which it names</span>}
+            {envelope.signatures === 2 && <span className="block text-body-s text-text-subtle">And by the new key, which it names</span>}
           </Fact>
           <Fact label="Entry hash">
             <Digest label="entry hash" value={entryHash} />
@@ -76,26 +74,26 @@ function Entry({ entry }: { entry: LedgerEntryDetail }) {
           <Fact label="Hash before it">
             <Digest label="hash of the entry before it" value={prevEntryHash} />
             {seq > 1 ? (
-              <span className="block text-small text-ink-2">
-                Entry <EntryLink entry={seq - 1} />
+              <span className="block text-body-s text-text-subtle">
+                Entry <EntryLink entry={seq - 1} inSentence />
               </span>
             ) : (
-              <span className="block text-small text-ink-2">This is the first entry</span>
+              <span className="block text-body-s text-text-subtle">This is the first entry</span>
             )}
           </Fact>
           <Fact label="Envelope digest">
             <Digest label="envelope digest" value={envelopeDigest} />
           </Fact>
         </Facts>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 pt-1">
           <CopyButton what="as it was signed" label="Copy the envelope" value={envelope.text} />
         </div>
-        <p className="mt-2 text-small text-ink-2">
+        <p className="q-text-s q-subtle">
           The envelope is the exact text that was signed and stored, and its SHA-256 is the envelope digest. This page does not check the
-          signature. <span className="data">quittance verify</span> checks it in an evidence pack, without this installation.
+          signature. <span className="q-mono">quittance verify</span> checks it in an evidence pack, without this installation.
         </p>
       </section>
-    </>
+    </div>
   );
 }
 

@@ -23,16 +23,16 @@ export function ViewTabs({ label, views, current }: ViewTabsProps) {
   return (
     <>
       <nav aria-label={label} className="max-lg:hidden">
-        <ul className="flex flex-wrap gap-0.5">
+        <ul className="q-tabs">
           {views.map(({ id, label: name, count, to }) => (
-            <li key={id}>
+            <li key={id} className="flex">
               <Link
                 to={to}
                 aria-current={id === current ? "page" : undefined}
-                className="hover-motion flex min-h-7.5 items-center gap-1.5 rounded-control px-2.5 whitespace-nowrap text-ink-2 hover:bg-sunken hover:text-ink aria-[current]:bg-ground aria-[current]:font-bold aria-[current]:text-ink"
+                className="q-tab"
               >
                 {name}
-                {count !== undefined && <span className="font-medium text-ink-2">{formatCount(count)}</span>}
+                {count !== undefined && <span className="q-badge">{formatCount(count)}</span>}
               </Link>
             </li>
           ))}
@@ -45,7 +45,7 @@ export function ViewTabs({ label, views, current }: ViewTabsProps) {
           const view = views.find(({ id }) => id === event.currentTarget.value);
           if (view !== undefined) void navigate(view.to);
         }}
-        className="min-h-control min-w-0 rounded-control border border-line-strong bg-surface px-2 max-md:flex-1 lg:hidden"
+        className="q-select w-auto min-w-0 max-md:w-full lg:hidden"
       >
         {views.map(({ id, label: name, count }) => (
           <option key={id} value={id}>

@@ -378,8 +378,8 @@ const asksBeforeUnload = () => !window.dispatchEvent(new Event("beforeunload", {
 
 async function startAtHome(routes: Routes) {
   const app = renderApp("/", { "GET /api/v1/members": page, ...routes });
-  // The first page of the settings is that of the people.
-  await userEvent.click(await screen.findByRole("link", { name: "Settings" }));
+  // The side menu has it directly.
+  await userEvent.click(await screen.findByRole("link", { name: "People" }));
   return app;
 }
 
@@ -416,7 +416,7 @@ test("leaving the page does not lose a password whose outcome is unknown without
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(asksBeforeUnload()).toBe(false);
   await goBack(router);
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
 });
 
 test("leaving the page does not lose the password of a member who has been added", async () => {
@@ -430,7 +430,7 @@ test("leaving the page does not lose the password of a member who has been added
   await userEvent.click(created.getByRole("button", { name: "Done" }));
   expect(asksBeforeUnload()).toBe(false);
   await goBack(router);
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
 });
 
 test("the page can be left while there is no password to lose", async () => {
@@ -438,7 +438,7 @@ test("the page can be left while there is no password to lose", async () => {
   await add("existing");
   expect(asksBeforeUnload()).toBe(false);
   await goBack(router);
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 

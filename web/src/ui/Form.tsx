@@ -161,7 +161,7 @@ export function Form<Field extends string>(props: FormProps<Field>) {
         event.stopPropagation();
         pressMainButton(event.currentTarget);
       }}
-      className={className ?? "grid gap-4"}
+      className={className ?? "q-form"}
       aria-label={label}
     >
       <FormProblems value={general}>
@@ -178,15 +178,15 @@ export function Form<Field extends string>(props: FormProps<Field>) {
 export function Actions({ children }: { children: ReactNode }) {
   const problems = useContext(FormProblems);
   return (
-    <div className="grid gap-3 pt-1">
+    <div className="grid gap-4">
       {problems.length > 0 && <Notice tone="error">{problems.join(" ")}</Notice>}
-      <div className="flex flex-wrap gap-2 max-md:[&>button]:flex-1">{children}</div>
+      <div className="q-actions max-md:[&>button]:flex-1">{children}</div>
     </div>
   );
 }
 
-export const controlStyle =
-  "block min-h-9 w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-ink placeholder:text-ink-3 placeholder:opacity-100 aria-invalid:border-exposed aria-invalid:ring aria-invalid:ring-exposed max-md:min-h-11";
+/** Of a text field. A select and a text area have classes of their own. */
+export const controlStyle = "q-input";
 
 interface FieldProps {
   name: string;
@@ -219,7 +219,7 @@ export function useFieldState(name: string, hasHint: boolean) {
 
 function Hint({ field, children }: { field: string; children: ReactNode }) {
   return (
-    <p id={`${field}-hint`} className="mt-1 text-small text-ink-2">
+    <p id={`${field}-hint`} className="q-hint">
       {children}
     </p>
   );
@@ -228,8 +228,8 @@ function Hint({ field, children }: { field: string; children: ReactNode }) {
 /** What is wrong with one field. The icon says so without the colour. */
 export function FieldError({ field, children }: { field: string; children: ReactNode }) {
   return (
-    <p className="mt-1 flex gap-1.5 text-small text-exposed">
-      <AlertIcon className="mt-px size-4" />
+    <p className="q-error items-start">
+      <AlertIcon />
       <span id={`${field}-error`} className="min-w-0 wrap-anywhere">
         {children}
       </span>
@@ -242,10 +242,10 @@ function FormField(props: FieldProps & { children: (control: ControlProps) => Re
   const { name, label, hint, optional = false, children } = props;
   const { id, message, ...state } = useFieldState(name, hint !== undefined);
   return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block font-medium">
+    <div className="q-field">
+      <label htmlFor={id} className="q-label">
         {label}
-        {optional && <span className="font-normal text-ink-2"> (optional)</span>}
+        {optional && <span className="font-normal"> (optional)</span>}
       </label>
       {children({ id, name, className: controlStyle, ...state })}
       {hint !== undefined && <Hint field={id}>{hint}</Hint>}
@@ -263,7 +263,8 @@ export function TextField({
 }: FieldProps & Omit<ComponentProps<"input">, "name">) {
   return (
     <FormField name={name} label={label} hint={hint} optional={optional}>
-      {(control) => <input type="text" {...input} {...control} />}
+      {/* A page may add a size (q-input--lg) to the class of the control; it must not replace it. */}
+      {(control) => <input type="text" {...input} {...control} className={`${control.className} ${input.className ?? ""}`} />}
     </FormField>
   );
 }
@@ -285,7 +286,7 @@ export function SelectField({ name, label, hint, optional = false, options, ...s
   return (
     <FormField name={name} label={label} hint={hint} optional={optional}>
       {(control) => (
-        <select {...select} {...control}>
+        <select {...select} {...control} className="q-select">
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -308,14 +309,14 @@ export function ChoiceField({ name, label, hint, optional = false, options, defa
   const { id, message, ...state } = useFieldState(name, hint !== undefined);
   return (
     <fieldset role="radiogroup" {...state} className="min-w-0">
-      <legend className="font-medium">
+      <legend className="q-label mb-2">
         {label}
-        {optional && <span className="font-normal text-ink-2"> (optional)</span>}
+        {optional && <span className="font-normal"> (optional)</span>}
       </legend>
-      {hint !== undefined && <Hint field={id}>{hint}</Hint>}
-      <div className="mt-1 grid">
+      <div className="q-choices">
+        {hint !== undefined && <Hint field={id}>{hint}</Hint>}
         {options.map((option) => (
-          <label key={option.value} className="flex gap-2.5 border-line py-2 not-first:border-t max-md:min-h-11">
+          <label key={option.value} className="q-choice">
             <input
               type="radio"
               name={name}
@@ -324,20 +325,17 @@ export function ChoiceField({ name, label, hint, optional = false, options, defa
               onChange={() => onChange?.(option.value)}
               aria-labelledby={`${id}-${option.value}`}
               aria-describedby={`${id}-${option.value}-text`}
-              className="mt-0.5 size-4 shrink-0"
             />
-            <span className="min-w-0">
-              <span id={`${id}-${option.value}`} className="block font-medium">
-                {option.label}
-              </span>
-              <span id={`${id}-${option.value}-text`} className="block text-small text-ink-2">
+            <span className="q-choice__text">
+              <span id={`${id}-${option.value}`}>{option.label}</span>
+              <span id={`${id}-${option.value}-text`} className="q-choice__hint">
                 {option.description}
               </span>
             </span>
           </label>
         ))}
+        {message !== undefined && <FieldError field={id}>{message}</FieldError>}
       </div>
-      {message !== undefined && <FieldError field={id}>{message}</FieldError>}
     </fieldset>
   );
 }
@@ -349,8 +347,8 @@ interface CheckboxProps extends Omit<ComponentProps<"input">, "type" | "children
 /** A checkbox whose whole label can be pressed. */
 export function Checkbox({ children, className, ...input }: CheckboxProps) {
   return (
-    <label className={`flex min-h-8 items-start gap-2 py-1.5 max-md:min-h-11 max-md:py-3 ${className ?? ""}`}>
-      <input {...input} type="checkbox" className="mt-0.5 size-4 shrink-0" />
+    <label className={`q-check flex items-start py-1.5 max-md:py-3 ${className ?? ""}`}>
+      <input {...input} type="checkbox" className="mt-0.5 shrink-0" />
       <span className="min-w-0">{children}</span>
     </label>
   );

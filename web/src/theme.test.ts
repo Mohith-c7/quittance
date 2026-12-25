@@ -8,17 +8,32 @@ import { followTheme, themePreference } from "./theme";
 
 type Colors = Readonly<Record<string, string>>;
 
-/** The colour tokens in the first rule of the style sheet that begins with some text. */
-function colorsAfter(start: string): Colors {
+/** What the rule of the style sheet that begins with some text sets. */
+function rule(start: string): Readonly<Record<string, string>> {
   const from = css.indexOf(start);
   if (from < 0) throw new Error(`theme.css has no ${start}`);
-  const rule = css.slice(from, css.indexOf("}", from));
+  const text = css.slice(from, css.indexOf("}", from));
+  return Object.fromEntries([...text.matchAll(/--([\w-]+): ([^;]+);/g)].map(([, name = "", value = ""]) => [name, value]));
+}
+
+const references = rule(":root {");
+
+/** The colour tokens of a rule. A token names a step of the reference palette, and that has the value. */
+function colorsOf(start: string): Colors {
+  const colors = Object.entries(rule(start)).filter(([name]) => name.startsWith("color-"));
   return Object.fromEntries(
-    [...rule.matchAll(/--color-([\w-]+): (#[0-9a-f]{6});/g)].map(([, name = "", hex = ""]) => [name, hex]),
+    colors.map(([name, value]) => {
+      const reference = /^var\(--(ref-[\w-]+)\)$/.exec(value)?.[1];
+      return [name.slice("color-".length), reference === undefined ? value : (references[reference] ?? "")];
+    }),
   );
 }
 
-const themes = { light: colorsAfter("@theme static {"), dark: colorsAfter(':root[data-theme="dark"] {') };
+/** Not in the document: they are translucent or mixed, and no text lies on them alone. */
+const mixed = ["scrim", "inverse-control", "bg-behind"];
+const solid = (colors: Colors): Colors => Object.fromEntries(Object.entries(colors).filter(([name]) => !mixed.includes(name)));
+
+const themes = { light: solid(colorsOf("@theme static {")), dark: solid(colorsOf(':root[data-theme="dark"] {')) };
 
 /** The rows of the table in the document whose first column is a token. */
 function table(heading: string, until: string): string[][] {
@@ -35,9 +50,23 @@ test("the tokens are those of the design document, in both themes", () => {
       expected.dark[name] = values(dark)[i] ?? "";
     });
   }
-  expect(Object.keys(expected.light)).toHaveLength(21);
+  expect(Object.keys(expected.light)).toHaveLength(55);
   expect(themes.light).toEqual(expected.light);
   expect(themes.dark).toEqual(expected.dark);
+});
+
+test("only the first tier has raw colours, besides what is translucent", () => {
+  expect(Object.keys(references).every((name) => name.startsWith("ref-"))).toBe(true);
+  for (const start of ["@theme static {", ':root[data-theme="dark"] {']) {
+    const raw = Object.entries(rule(start)).filter(([name, value]) => name.startsWith("color-") && !value.startsWith("var(--ref-"));
+    expect(raw.map(([name]) => name.slice("color-".length)).every((name) => mixed.includes(name))).toBe(true);
+  }
+});
+
+test("forced colours replace every token by a colour of the system", () => {
+  const forced = rule(css.slice(css.indexOf("@media (forced-colors: active)")).split("\n").slice(1, 3).join("\n"));
+  expect(Object.keys(forced).map((name) => name.slice("color-".length)).sort()).toEqual(Object.keys(themes.light).sort());
+  for (const value of Object.values(forced)) expect(value).toMatch(/^(Canvas|CanvasText|LinkText|GrayText|Highlight)$/);
 });
 
 function luminance(hex: string): number {
@@ -53,22 +82,27 @@ function contrast(a: string, b: string): number {
   return (high + 0.05) / (low + 0.05);
 }
 
-const surfaces = ["surface", "sunken", "ground"];
-const tints = ["accent-soft", "exposed-soft", "clear-soft", "unsure-soft", "proven-soft"];
+const tones = ["neutral", "brand", "info", "success", "warning", "high", "danger", "discovery"];
+const grounds = ["bg", "surface", "surface-sunken", "surface-overlay", "surface-hover"];
+const subtle = tones.map((tone) => `${tone}-bg-subtle`);
 
 /** What each foreground may lie on, as the column "On" of the document says in words. */
 const pairs: Readonly<Record<string, readonly string[]>> = {
-  ink: [...surfaces, ...tints],
-  "ink-2": [...surfaces, "accent-soft"],
-  "ink-3": surfaces,
-  accent: [...surfaces, "accent-soft"],
-  "on-accent": ["accent", "accent-strong"],
-  inverse: ["ink"],
-  exposed: [...surfaces, "exposed-soft", "accent-soft"],
-  clear: [...surfaces, "clear-soft", "accent-soft"],
-  unsure: [...surfaces, "unsure-soft", "accent-soft"],
-  proven: [...surfaces, "proven-soft", "accent-soft"],
-  "line-strong": surfaces,
+  text: [...grounds, "surface-selected", ...subtle],
+  "text-subtle": [...grounds, "surface-selected", ...subtle],
+  "text-subtlest": grounds,
+  link: [...grounds, "surface-selected"],
+  "on-brand": ["brand", "brand-hover", "brand-pressed"],
+  "text-inverse": ["surface-inverse"],
+  "on-bold": tones.map((tone) => `${tone}-bold`),
+  ...Object.fromEntries(
+    tones.flatMap((tone) => [
+      [`${tone}-text`, [`${tone}-bg`, `${tone}-bg-subtle`, "surface", "surface-hover", "surface-selected"]],
+      [`${tone}-bold`, ["bg", "surface", "surface-hover", "surface-selected", `${tone}-bg-subtle`]],
+    ]),
+  ),
+  "border-input": ["bg", "surface", "surface-overlay"],
+  "border-focus": ["bg", "surface", "surface-overlay"],
 };
 
 const contrastRows = table("| Foreground | On |", "- A unit test must recompute").map(
@@ -102,12 +136,12 @@ test("no component has a colour, a size of text or a shadow of its own", () => {
   const found = Object.entries(sources).flatMap(([file, text]) =>
     [...text.matchAll(raw)].map(([match]) => `${file}: ${match}`),
   );
-  // The backdrop of a dialog darkens the page in both themes; it is not a colour of the interface.
-  expect(found).toEqual(["./index.css: rgb("]);
+  expect(found).toEqual([]);
 });
 
 test("nothing uses Tailwind's own palette, and it is not imported", () => {
   const all = Object.values(sources).join("\n");
+  expect(all).not.toContain("--ref-");
   expect(all).not.toMatch(/@import "tailwindcss"|tailwindcss\/theme/);
   expect(all).not.toMatch(
     /-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d/,

@@ -80,10 +80,9 @@ test("the new API key cannot be lost by closing the form while it is made", asyn
 });
 
 // React Router opens a page with a slash at its end too.
-test.each(["/members", "/members/"])("the settings know which page %s is", async (path) => {
+test.each(["/members", "/members/"])("the side menu knows which page %s is", async (path) => {
   renderApp(path, { "GET /api/v1/members": json({ items: [member] }) });
   await screen.findByRole("heading", { level: 1, name: "People" });
-  const settings = within(screen.getByRole("navigation", { name: "Settings" }));
-  expect(settings.getByRole("link", { name: "People" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.getByLabelText<HTMLSelectElement>("Settings page").value).not.toBe("");
+  const menu = within(screen.getByRole("navigation", { name: "Main" }));
+  expect(menu.getAllByRole("link", { current: "page" }).map((link) => link.textContent)).toEqual(["People"]);
 });

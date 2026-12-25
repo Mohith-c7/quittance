@@ -1,13 +1,14 @@
 import type { ProofState } from "../api/assets";
-import { KeyIcon } from "../ui/icons";
 import { proofStates } from "./words";
 
-/** The state of the proof of a domain. It is no observation of an exposure, so it is drawn in ink. */
+const tones: Record<ProofState, string> = {
+  not_proven: "q-tone-neutral",
+  proven: "q-tone-success",
+  failing: "q-tone-danger",
+  expired: "q-tone-warning",
+};
+
+/** The state of the proof of a domain. The word says it, and the colour repeats it. */
 export function ProofMark({ state }: { state: ProofState }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
-      <KeyIcon className={`size-4 ${state === "proven" ? "" : "text-ink-2"}`} />
-      {proofStates[state]}
-    </span>
-  );
+  return <span className={`q-lozenge ${tones[state]}`}>{proofStates[state]}</span>;
 }

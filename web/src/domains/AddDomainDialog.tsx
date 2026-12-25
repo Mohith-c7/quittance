@@ -57,8 +57,8 @@ export function AddDomainDialog({ onClose }: { onClose: () => void }) {
           maxLength={1000}
           required
         />
-        <section className="border-t border-line pt-3">
-          <h3 className="mb-1.5">What will be recorded</h3>
+        <section className="border-t border-border pt-3">
+          <h3 className="q-h4 mb-1.5">What will be recorded</h3>
           <Facts>
             <Fact label="By">{user.displayName}</Fact>
             <Fact label="Data">The domain, and the digest of a random value that is made for it</Fact>

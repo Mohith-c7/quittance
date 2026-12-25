@@ -10,8 +10,8 @@ interface DueProps {
 }
 
 /**
- * The time to a deadline or since it. Past due is inverted and not red: a deadline is not an observation. The
- * text is renewed once a minute, and that is not announced.
+ * The time to a deadline or since it. Past due is a solid label. The text is renewed once a
+ * minute, and that is not announced.
  */
 export function Due({ value, now }: DueProps) {
   return now === undefined ? <DueWithClock value={value} /> : <DueAt value={value} now={now} />;
@@ -22,7 +22,7 @@ function DueWithClock({ value }: Pick<DueProps, "value">) {
 }
 
 function DueAt({ value, now }: Required<DueProps>) {
-  if (value === undefined) return <span className="text-ink-2">None yet</span>;
+  if (value === undefined) return <span className="q-subtlest">None yet</span>;
   const left = new Date(value).getTime() - now.getTime();
   return (
     <time dateTime={value} title={value}>
@@ -31,10 +31,7 @@ function DueAt({ value, now }: Required<DueProps>) {
           in <Duration ms={left} />
         </>
       ) : (
-        // On two lines each has a ground of its own, as wide as its words, instead of one dark field.
-        <span className="rounded-label bg-ink box-decoration-clone px-1.5 py-px font-medium text-inverse forced-colors:border">
-          {formatWait(-left)} overdue
-        </span>
+        <span className="q-lozenge q-lozenge--bold q-lozenge--wrap q-tone-danger">{formatWait(-left)} overdue</span>
       )}
     </time>
   );

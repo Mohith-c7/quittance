@@ -16,7 +16,7 @@ const remarks: Partial<Record<OutcomeReason, string>> = {
   no_alias: "A DNS provider that hides the alias gives the same answer.",
 };
 
-const Name = ({ children }: { children: string | undefined }) => <span className="data">{children}</span>;
+const Name = ({ children }: { children: string | undefined }) => <span className="q-mono">{children}</span>;
 
 const notYours = "Quittance cannot see who created it: you, or a stranger who has taken over this name. Check now that it is yours.";
 const removeAlias = "To have the fix verified, remove the alias at your own DNS or change it to address records, then check again.";
@@ -130,16 +130,16 @@ export function ObservedFacts({ reason, observation, check }: ObservedFactsProps
       <div className="grid gap-1 wrap-anywhere">
         <p>{proofReason({ outcomeReason: reason, nameServers })}.</p>
         {nameServers.map((server) => (
-          <p key={`${server.name} ${server.address}`} className="text-ink-2">
-            <span className="data">
+          <p key={`${server.name} ${server.address}`} className="text-text-subtle">
+            <span className="q-mono">
               {server.name}, {server.address}
             </span>
             : {answerText(server)}
           </p>
         ))}
         {facts.zone !== undefined && (
-          <p className="text-ink-2">
-            Zone <span className="data">{facts.zone}</span>
+          <p className="text-text-subtle">
+            Zone <span className="q-mono">{facts.zone}</span>
           </p>
         )}
       </div>
@@ -154,8 +154,8 @@ export function ObservedFacts({ reason, observation, check }: ObservedFactsProps
       {perAddress.map((result) => (
         <div key={result.address}>
           {several && (
-            <span className="text-ink-2">
-              <span className="data">{result.address}</span>: {outcomes[result.outcome].label}.{" "}
+            <span className="text-text-subtle">
+              <span className="q-mono">{result.address}</span>: {outcomes[result.outcome].label}.{" "}
             </span>
           )}
           <Answer result={result} facts={facts} endpoint={control.endpointReachable} />
@@ -163,28 +163,28 @@ export function ObservedFacts({ reason, observation, check }: ObservedFactsProps
       ))}
       {aliases !== undefined && (
         <p>
-          Alias of <span className="data">{aliases.join(" → ")}</span>.
+          Alias of <span className="q-mono">{aliases.join(" → ")}</span>.
         </p>
       )}
       {facts.otherAliases !== undefined && (
         <p>
-          Another answer of the resolver had <span className="data">{facts.otherAliases.join(" → ")}</span>.
+          Another answer of the resolver had <span className="q-mono">{facts.otherAliases.join(" → ")}</span>.
         </p>
       )}
       {service !== undefined && <p>Hosting service: {service}.</p>}
       {meaning === undefined && perAddress.length === 0 && aliases === undefined && <p>{reasonText(reason)}.</p>}
-      {!control.resolved && <p className="text-ink-2">No resolver answered, so this says nothing about the exposure.</p>}
+      {!control.resolved && <p className="text-text-subtle">No resolver answered, so this says nothing about the exposure.</p>}
       {deniedAddresses.length > 0 && (
-        <p className="text-ink-2">
-          Not contacted, because not public: <span className="data">{deniedAddresses.join(", ")}</span>
+        <p className="text-text-subtle">
+          Not contacted, because not public: <span className="q-mono">{deniedAddresses.join(", ")}</span>
         </p>
       )}
       {uncheckedAddresses !== undefined && (
-        <p className="text-ink-2">
+        <p className="text-text-subtle">
           {formatCount(uncheckedAddresses)} more {uncheckedAddresses === 1 ? "address was" : "addresses were"} not checked.
         </p>
       )}
-      {check !== undefined && remark !== undefined && <p className="text-ink-2">{remark}</p>}
+      {check !== undefined && remark !== undefined && <p className="text-text-subtle">{remark}</p>}
     </div>
   );
 }
@@ -199,7 +199,7 @@ function Answer({ result, facts, endpoint }: { result: AddressResult; facts: Obs
         {defects.length > 0 && `, ${defects.map((defect) => defectNames[defect]).join(", ")}`}
         {uncertainDefects.length > 0 && `, perhaps ${uncertainDefects.map((defect) => defectNames[defect]).join(", ")}`}
         {selfSigned && ", self-signed"}.
-        <span className="block text-ink-2">
+        <span className="block text-text-subtle">
           Certificate <Digest label="certificate digest" value={leafSha256} />
         </span>
       </>
@@ -218,11 +218,11 @@ function Answer({ result, facts, endpoint }: { result: AddressResult; facts: Obs
         {locationHost !== undefined && (
           <>
             {" "}
-            Redirects to <span className="data">{`${locationScheme ?? "https"}://${isolated(locationHost)}`}</span>, which was not followed.
+            Redirects to <span className="q-mono">{`${locationScheme ?? "https"}://${isolated(locationHost)}`}</span>, which was not followed.
           </>
         )}
         {body !== undefined && (
-          <span className="block text-ink-2">
+          <span className="block text-text-subtle">
             Body digest <Digest label="body digest" value={body.sha256} />
           </span>
         )}
@@ -240,7 +240,7 @@ function Answer({ result, facts, endpoint }: { result: AddressResult; facts: Obs
   }
   return (
     <>
-      {reasonText(reason)} at <span className="data">{address}</span>.
+      {reasonText(reason)} at <span className="q-mono">{address}</span>.
     </>
   );
 }

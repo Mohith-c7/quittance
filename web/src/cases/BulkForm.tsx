@@ -89,16 +89,16 @@ export function BulkForm({ action, of, onClose }: BulkFormProps) {
           onClose(true);
         }}
       >
-        <p role="status">
-          {(recorded > 0 || unknown.length === 0) &&
-            `${formatCount(recorded)} of ${cases(results.length)} ${results.length === 1 ? "was" : "were"} recorded on the ledger. `}
-          {unknown.length > 0 && `For ${formatCount(unknown.length)} of ${cases(results.length)} the server has not said what happened.`}
-        </p>
-        <Failures title="Not known whether recorded" of={unknown}>
-          The list reads these cases again. Look at their state there before you repeat the act.
-        </Failures>
-        <Failures title="Not recorded" of={refused} />
-        <div className="mt-4">
+        <div className="q-stack gap-4">
+          <p role="status">
+            {(recorded > 0 || unknown.length === 0) &&
+              `${formatCount(recorded)} of ${cases(results.length)} ${results.length === 1 ? "was" : "were"} recorded on the ledger. `}
+            {unknown.length > 0 && `For ${formatCount(unknown.length)} of ${cases(results.length)} the server has not said what happened.`}
+          </p>
+          <Failures title="Not known whether recorded" of={unknown}>
+            The list reads these cases again. Look at their state there before you repeat the act.
+          </Failures>
+          <Failures title="Not recorded" of={refused} />
           <Actions>
             <Button
               variant="primary"
@@ -121,16 +121,16 @@ export function BulkForm({ action, of, onClose }: BulkFormProps) {
         onClose(false);
       }}
     >
-      <ul className="grid max-h-56 gap-1 overflow-y-auto border-y border-line py-2" tabIndex={0} aria-label="Cases">
-        {applies.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <Name of={c} />
-            <CaseStateMark state={c.state} />
-          </li>
-        ))}
-      </ul>
-      {left.length > 0 && (
-        <div className="mt-3">
+      <div className="q-stack gap-4">
+        <ul className="max-h-56 overflow-y-auto rounded-md border border-border" tabIndex={0} aria-label="Cases">
+          {applies.map((c) => (
+            <li key={c.id} className="q-list__item flex-wrap justify-between gap-y-1">
+              <Name of={c} />
+              <CaseStateMark state={c.state} />
+            </li>
+          ))}
+        </ul>
+        {left.length > 0 && (
           <Note>
             <b>
               {cases(left.length)} {left.length === 1 ? "is" : "are"} left out.
@@ -144,30 +144,28 @@ export function BulkForm({ action, of, onClose }: BulkFormProps) {
               ))}
             </ul>
           </Note>
-        </div>
-      )}
-      <Recorded>
-        <Facts>
-          <Fact label="Entries">One for each case</Fact>
-          <Fact label="By">{user.displayName}</Fact>
-          <Fact label="New state">
-            <CaseStateMark state={text.state} />
-          </Fact>
-          {action === "claim_fix" && (
-            <>
-              <RuleFact />
-              <Fact label="Closure">A claim closes no case. Runs have to show that the exposures are gone.</Fact>
-            </>
-          )}
-        </Facts>
-      </Recorded>
-      <div className="mt-4">
+        )}
+        <Recorded>
+          <Facts>
+            <Fact label="Entries">One for each case</Fact>
+            <Fact label="By">{user.displayName}</Fact>
+            <Fact label="New state">
+              <CaseStateMark state={text.state} />
+            </Fact>
+            {action === "claim_fix" && (
+              <>
+                <RuleFact />
+                <Fact label="Closure">A claim closes no case. Runs have to show that the exposures are gone.</Fact>
+              </>
+            )}
+          </Facts>
+        </Recorded>
         <Actions>
           <Button variant="primary" pending={phase === "working"} pendingLabel={text.pending} onClick={() => void submit()}>
             {text.button(applies.length)}
           </Button>
           {phase === "ask" && <CancelButton />}
-          <p role="status" className="self-center text-small text-ink-2">
+          <p role="status" className="q-text-s q-subtle self-center">
             {phase === "working" && `${formatCount(results.length)} of ${formatCount(applies.length)}`}
           </p>
         </Actions>
@@ -179,17 +177,17 @@ export function BulkForm({ action, of, onClose }: BulkFormProps) {
 function Failures({ title, of, children }: { title: string; of: readonly Failed[]; children?: ReactNode }) {
   if (of.length === 0) return null;
   return (
-    <section aria-label={title} className="mt-4 border-t border-line pt-3">
-      <h3 className="mb-1.5 flex items-center gap-1.5">
+    <section aria-label={title} className="q-stack">
+      <h3 className="q-h4 flex items-center gap-1.5">
         <AlertIcon />
         {title}
       </h3>
-      {children !== undefined && <p className="mb-2">{children}</p>}
+      {children !== undefined && <p>{children}</p>}
       <ul className="grid gap-2">
         {of.map(({ of: c, error }) => (
           <li key={c.id}>
             <Name of={c} />
-            <span className="block text-small text-ink-2">{describeError(error)}</span>
+            <span className="q-text-s q-subtle block">{describeError(error)}</span>
           </li>
         ))}
       </ul>
@@ -200,7 +198,7 @@ function Failures({ title, of, children }: { title: string; of: readonly Failed[
 function Name({ of: c }: { of: Case }) {
   return (
     <span className="min-w-0 wrap-anywhere">
-      <span className="font-medium">{titleOf(c)}</span> <span className="text-small text-ink-2">{c.hostname}</span>
+      <span className="font-medium">{titleOf(c)}</span> <span className="q-mono q-subtle">{c.hostname}</span>
     </span>
   );
 }

@@ -1,4 +1,6 @@
-import { Fragment, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
+
+import { CheckIcon } from "./icons";
 
 /** How far one link of the chain has come. */
 export type LinkState =
@@ -38,19 +40,16 @@ function describe(state: LinkState): string {
   }[state];
 }
 
-/** More pips than this cannot be told apart. */
-const mostPips = 5;
-
-const Pips = ({ x, y, clean, needed, step, r }: Record<"x" | "y" | "clean" | "needed" | "step" | "r", number>) =>
-  Array.from({ length: needed }, (_, i) => (
-    <circle
-      key={i}
-      className={i < clean ? "chain-pip" : "chain-pip-open"}
-      cx={x + (i - (needed - 1) / 2) * step}
-      cy={y}
-      r={r}
-    />
-  ));
+/** The tone of the chain in a row: how far it has come, or what stops it. */
+function toneOf(chain: Chain): string {
+  const [, , reproduction, action, verification, closure] = chain;
+  if (closure === "proven") return "q-tone-success";
+  if (closure === "recorded") return "q-tone-discovery";
+  if (chain.some((state) => state === "blocked" || state === "unsure")) return "q-tone-warning";
+  if (verification !== "todo") return "q-tone-info";
+  if (action !== "todo") return "q-tone-high";
+  return reproduction === "exposed" ? "q-tone-danger" : "q-tone-neutral";
+}
 
 interface ChainRowProps {
   chain: Chain;
@@ -59,50 +58,18 @@ interface ChainRowProps {
   large?: boolean;
 }
 
-/** The chain of a case in a row: one drawing with one name. */
+/** The chain of a case in a row: six segments with one name. They are filled up to the first link that does not hold. */
 export function ChainRow({ chain, holding, large = false }: ChainRowProps) {
-  const holds = (i: number) => holding?.[i] ?? holdsByState(chain[i]);
+  const gap = chain.findIndex((state, i) => !(holding?.[i] ?? holdsByState(state)));
   const name = chain.map((state, i) => `${linkNames[i] ?? ""}: ${describe(state)}`).join("; ");
-  const left = (i: number) => 1 + i * 20.4;
   return (
-    <svg
-      viewBox="0 0 118 14"
+    <span
       role="img"
       aria-label={name}
-      // The panel shows it half as large again.
-      className={`chain-row ${large ? "h-5.25 w-44" : ""}`}
-    >
-      {chain.map((state, i) => {
-        const x = left(i);
-        const ring = typeof state === "object" || state === "recorded" || state === "in_progress";
-        return (
-          <Fragment key={linkNames[i]}>
-            <rect
-              className={ring ? "ring" : state === "blocked" ? "unsure" : state}
-              x={x}
-              y="2"
-              width="14"
-              height="10"
-              rx="5"
-            />
-            {state === "in_progress" && <circle className="dot" cx={x + 7} cy="7" r="2" />}
-            {typeof state === "object" &&
-              (state.needed > mostPips ? (
-                <path className="half" d={`M${String(x + 7)} 2h-2a5 5 0 0 0 0 10h2z`} />
-              ) : (
-                <Pips x={x + 7} y={7} step={Math.min(3.4, 9.6 / state.needed)} r={state.needed > 3 ? 0.85 : 1.1} {...state} />
-              ))}
-          </Fragment>
-        );
-      })}
-      {chain.map(
-        (_, i) =>
-          holds(i) &&
-          holds(i + 1) && (
-            <path key={linkNames[i]} className="bar" d={`M${String(left(i) + 11)} 7h12.4`} />
-          ),
-      )}
-    </svg>
+      className={`q-steps ${large ? "q-steps--large" : ""} ${toneOf(chain)}`}
+      // A single property, which the Content-Security-Policy allows.
+      style={{ "--n": gap === -1 ? chain.length : gap } as CSSProperties}
+    />
   );
 }
 
@@ -111,7 +78,7 @@ export interface ChainLink {
   state: LinkState;
   /** Whether it holds, if the server says so. */
   holds?: boolean;
-  /** The icon in the ring. A link with clean runs shows those instead. */
+  /** The icon in the ring while the link is in progress. In every other state the ring has a sign for that state. */
   Icon: ComponentType<{ className?: string }>;
   /** The ledger entry, usually a link to it. */
   entry?: ReactNode;
@@ -125,66 +92,76 @@ function ring(state: LinkState): string {
   return state === "blocked" ? "unsure" : state;
 }
 
-interface LinkDrawingProps {
-  ring: string;
-  joined: boolean;
-  /** A dashed line leads to the next link. */
-  open: boolean;
-  children: ReactNode;
+function stepStyle(state: LinkState): string {
+  if (typeof state === "object") return "q-tone-info";
+  return {
+    recorded: "q-tone-neutral",
+    in_progress: "q-tone-high",
+    exposed: "q-step--solid q-tone-danger",
+    proven: "q-step--solid q-tone-success",
+    unsure: "q-step--blocked q-tone-warning",
+    blocked: "q-step--blocked q-tone-warning",
+    todo: "",
+  }[state];
 }
 
-function LinkDrawing({ ring, joined, open, children }: LinkDrawingProps) {
-  return (
-    <div
-      aria-hidden="true"
-      className="link-drawing"
-      data-ring={ring}
-      data-joined={joined ? "" : undefined}
-      data-open={open ? "" : undefined}
-    >
-      <span>{children}</span>
-    </div>
-  );
+function sign(state: LinkState, place: number, Icon: ChainLink["Icon"]): ReactNode {
+  if (typeof state === "object") return `${String(state.clean)}/${String(state.needed)}`;
+  switch (state) {
+    case "recorded":
+    case "proven":
+      return <CheckIcon />;
+    case "in_progress":
+      return <Icon />;
+    case "exposed":
+      return "!";
+    case "unsure":
+    case "blocked":
+      return "?";
+    case "todo":
+      return place;
+  }
 }
 
-/** Sets the number of columns. It is a single property, which the Content-Security-Policy allows. */
-const columns = (count: number) => ({ "--count": count }) as CSSProperties;
-
-/** The chain at the head of a page. It runs across, and down the page on a phone. */
+/**
+ * The chain at the head of a page. The line between two links is dark only where both hold, so a gap stays visible. Tests
+ * find the drawings by `link-drawing` and its data.
+ */
 export function ChainBand({ label, links }: { label: string; links: readonly ChainLink[] }) {
   return (
-    <div className="border-y border-line bg-sunken px-gutter py-4">
-      <ol className="chain" aria-label={label} style={columns(links.length)}>
-        {links.map(({ title, state, holds, Icon, entry, fact, detail }, i) => {
-          const last = i === links.length - 1;
-          const next = links[i + 1];
-          const joined = (holds ?? holdsByState(state)) && (next?.holds ?? holdsByState(next?.state));
-          return (
-            <li key={title}>
-              <LinkDrawing ring={ring(state)} joined={joined} open={!last && !joined}>
-                {typeof state === "string" ? (
-                  <Icon className="size-4.5" />
-                ) : state.needed > mostPips ? (
-                  <span className="text-small font-bold">{`${String(state.clean)}/${String(state.needed)}`}</span>
-                ) : (
-                  <svg viewBox="0 0 44 12" className="h-3 w-11">
-                    <Pips x={22} y={6} step={8.4} r={3} {...state} />
-                  </svg>
-                )}
-              </LinkDrawing>
-              <div className="min-w-0 wrap-anywhere">
-                <h3 className="flex flex-wrap items-baseline gap-x-2">
-                  {title}
-                  {entry}
-                </h3>
+    <div className="q-frame">
+      <div className="q-card__body">
+        <ol className="q-stepper chain" aria-label={label}>
+          {links.map(({ title, state, holds, Icon, entry, fact, detail }, i) => {
+            const last = i === links.length - 1;
+            const next = links[i + 1];
+            const joined = (holds ?? holdsByState(state)) && (next?.holds ?? holdsByState(next?.state));
+            const hasDetail = detail !== undefined && detail !== false;
+            return (
+              <li key={title} className={`q-step ${joined ? "q-step--held" : ""} ${stepStyle(state)}`}>
+                <div
+                  aria-hidden="true"
+                  className="q-step__track link-drawing"
+                  data-ring={ring(state)}
+                  data-joined={joined ? "" : undefined}
+                  data-open={!last && !joined ? "" : undefined}
+                >
+                  <span className="q-step__ring">{sign(state, i + 1, Icon)}</span>
+                  <span className="q-step__line" />
+                </div>
+                <h3 className={`q-step__title ${state === "todo" ? "q-subtle" : ""}`}>{title}</h3>
                 <span className="sr-only">{describe(state)}. </span>
-                <div className="text-small">{fact}</div>
-                {detail !== undefined && detail !== false && <div className="text-small text-ink-2">{detail}</div>}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+                <div className="q-step__fact wrap-anywhere">{fact}</div>
+                {(entry !== undefined || hasDetail) && (
+                  <div className="q-step__fact wrap-anywhere">
+                    {entry} {detail}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -195,22 +172,16 @@ export interface Slot {
   children: ReactNode;
 }
 
-/** The clean runs that a closure needs, drawn like the chain. */
+/** The clean runs that a closure needs, side by side. */
 export function Slots({ slots }: { slots: readonly Slot[] }) {
   return (
-    <ol className="slots" style={columns(slots.length)}>
-      {slots.map(({ ring, content, children }, i) => {
-        const next = slots[i + 1];
-        const joined = ring === "clear" && next?.ring === "clear";
-        return (
-          <li key={i} className="min-w-0 pr-1 text-small">
-            <LinkDrawing ring={ring} joined={joined} open={next !== undefined && !joined}>
-              {content}
-            </LinkDrawing>
-            {children}
-          </li>
-        );
-      })}
+    <ol className="slots grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2">
+      {slots.map(({ ring, content, children }, i) => (
+        <li key={i} className={`q-message ${ring === "clear" ? "q-tone-info" : ""}`}>
+          {content}
+          <div className="q-text-s min-w-0 flex-1">{children}</div>
+        </li>
+      ))}
     </ol>
   );
 }

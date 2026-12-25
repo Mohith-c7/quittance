@@ -14,7 +14,7 @@ export function RunLink({ runId, className = "", children }: { runId: string; cl
   const next = new URLSearchParams(search);
   next.set(runParam, runId);
   return (
-    <Link to={{ search: next.toString(), hash: evidenceAnchor }} state={state} className={`link ${className}`}>
+    <Link to={{ search: next.toString(), hash: evidenceAnchor }} state={state} className={`q-link ${className}`}>
       {children}
     </Link>
   );

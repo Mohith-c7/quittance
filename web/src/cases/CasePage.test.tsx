@@ -29,10 +29,15 @@ function open(name: string, { search = "", routes = {}, session = analystSession
 
 const heading = (name: string | RegExp) => screen.findByRole("heading", { name });
 const evidence = () => screen.findByRole("region", { name: "Evidence of the run" });
+/** The words of each link. The sign in its ring is a drawing, which is hidden from screen readers. */
 const chain = async () =>
   within(await screen.findByRole("list", { name: "From claim to verified closure" }))
     .getAllByRole("listitem")
-    .map((item) => item.textContent);
+    .map((item) => {
+      const words = item.cloneNode(true) as HTMLElement;
+      for (const drawing of words.querySelectorAll("[aria-hidden=true]")) drawing.remove();
+      return words.textContent;
+    });
 const nextStep = () => screen.findByRole("region", { name: "Next step" });
 const address = () => screen.getByTestId("address").textContent;
 
@@ -81,8 +86,8 @@ describe("the chain of a case that waits", () => {
         delete found.at;
       }
     });
-    expect(links[3]).toBe(`Actionnot yet. No new fix claimed${says}`);
-    expect(links[4]).toBe("Verificationnot yet. Not started againBegins when a fix is claimed");
+    expect(links[3]).toBe(`Actionnot yet. No new fix claimed ${says}`);
+    expect(links[4]).toBe("Verificationnot yet. Not started again Begins when a fix is claimed");
   });
 
   test("a check is under way only while it runs", async () => {
@@ -92,7 +97,7 @@ describe("the chain of a case that waits", () => {
       const found = link(detail, "reproduction");
       Object.assign(found, { state: "in_progress", holds: false });
     };
-    expect((await change("case-verifying", inProgress(false)))[2]).toContain("Check planned24 Dec, 08:10");
+    expect((await change("case-verifying", inProgress(false)))[2]).toContain("Check planned#1846 24 Dec, 08:10");
     cleanup();
     expect((await change("case-verifying", inProgress(true)))[2]).toContain("Check under way");
   });
@@ -104,12 +109,12 @@ describe("a case that is being verified", () => {
     expect(await heading("Git Config File - Detect")).toBeTruthy();
     expect(document.title).toBe("Git Config File - Detect · Quittance");
     expect(await chain()).toEqual([
-      "Claim#1841recorded. nuclei import18 Dec, 09:12",
-      "Ownership#2109recorded. example.com proven by DNSValid to 24 Mar 2027",
-      "Reproduction#1846exposed at quorum. Exposed, 2 of 3 agreed18 Dec, 09:31",
-      "Action#1990recorded. Fix claimed by Asha Rao22 Dec, 08:30, second attempt",
-      "Verification#21012 of 3 clean runs. 2 of 3 clean runsNext check 24 Dec, 09:01",
-      "Closurenot yet. Not closedStays on watch after closing",
+      "Claimrecorded. nuclei import#1841 18 Dec, 09:12",
+      "Ownershiprecorded. example.com proven by DNS#2109 Valid to 24 Mar 2027",
+      "Reproductionexposed at quorum. Exposed, 2 of 3 agreed#1846 18 Dec, 09:31",
+      "Actionrecorded. Fix claimed by Asha Rao#1990 22 Dec, 08:30, second attempt",
+      "Verification2 of 3 clean runs. 2 of 3 clean runs#2101 Next check 24 Dec, 09:01",
+      "Closurenot yet. Not closed Stays on watch after closing",
     ]);
     // The server says which links hold: the verification does not yet, so no bar leads to it.
     const joined = [...document.querySelectorAll(".chain .link-drawing")].map((drawing) => drawing.hasAttribute("data-joined"));
@@ -258,7 +263,7 @@ describe("other cases", () => {
     open("case-blocked");
     expect(await screen.findByText(/No check runs since/)).toBeTruthy();
     expect(screen.getByText(/Nobody has proven yet that the organisation controls example\.org\./)).toBeTruthy();
-    expect((await chain())[1]).toBe("Ownershipblocked. example.org not provenNo check runs without it");
+    expect((await chain())[1]).toBe("Ownershipblocked. example.org not proven No check runs without it");
     expect(within(await nextStep()).getByRole("heading").textContent).toBe("Your move: prove example.org");
     expect(within(await nextStep()).queryAllByRole("button")).toEqual([]);
     expect(screen.getByText("Not run. No vantage point has looked yet.")).toBeTruthy();
@@ -288,8 +293,8 @@ describe("other cases", () => {
     open("case-closed-verified");
     const links = await chain();
     expect(links[2]).toContain("Exposed, 3 of 3 agreed");
-    expect(links[4]).toContain("3 clean runsOver 48 h");
-    expect(links[5]).toBe("Closure#1823closed, verified. Closed, verified17 Dec, 13:30");
+    expect(links[4]).toContain("3 clean runs#1822 Over 48 h");
+    expect(links[5]).toBe("Closureclosed, verified. Closed, verified#1823 17 Dec, 13:30");
     expect(document.querySelectorAll(".chain [data-joined]")).toHaveLength(5);
     expect((await nextStep()).textContent).toContain("The next check of the closed case runs at 13:30, in 5 h 50 m.");
     expect((await nextStep()).textContent).toContain("The case opens again as Confirmed.");
@@ -443,7 +448,7 @@ describe("other cases", () => {
     detail.case.nextStep = { actor: "you", move: "prove_domain" };
     const path = `GET /api/v1/cases/${detail.case.id}`;
     const { routes, client } = open("case-verifying", { routes: { [path]: json(detail) } });
-    expect((await chain())[4]).toContain("2 of 3 clean runsChecks are stopped");
+    expect((await chain())[4]).toContain("2 of 3 clean runs#2101 Checks are stopped");
     delete detail.case.block;
     routes[path] = json(detail);
     await act(() => client.invalidateQueries());
