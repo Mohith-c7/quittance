@@ -39,7 +39,7 @@ async function typeInto(page: Page, field: Locator, text: string): Promise<void>
 }
 
 const open = async (page: Page, name: string) => {
-  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 };
 
@@ -79,8 +79,8 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.getByRole("button", { name: "Set up and sign in" }).click();
 
     // Whoever has just chosen the password is signed in with it.
-    // The work begins with the cases, and an empty list says what comes before the first one.
-    await expect(page.getByRole("heading", { level: 1, name: "Cases" })).toBeVisible();
+    // The work begins with the overview, which says what comes before the first case.
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     const steps = page.getByRole("list", { name: "First steps" }).getByRole("listitem");
     await expect(steps).toHaveCount(3);
     await expect(steps.nth(0).getByRole("link", { name: "Add a domain" })).toBeVisible();
@@ -242,18 +242,19 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await memberPage.getByLabel("Repeat the new password").fill(member.password);
     await memberPage.getByRole("button", { name: "Change password" }).click();
 
-    await expect(memberPage.getByRole("heading", { level: 1, name: "Cases" })).toBeVisible();
+    await expect(memberPage.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(memberPage.getByText("Analysts, approvers and admins can add findings.")).toBeVisible();
     // What every member may read (docs/security/permissions.md), and nothing else.
     const destinations = memberPage.getByRole("navigation", { name: "Main" }).getByRole("link");
-    await expect(destinations).toHaveText(["Cases", "Domains", "Evidence", "Vantage points", "Settings"]);
+    // The link to the cases has the number of the view "Your move" beside its name.
+    await expect(destinations).toHaveText(["Overview", /^Cases\d*$/, "Domains", "Vantage points", "Ledger", "Keys and checkpoints", "Policy"]);
     await expect(memberPage.getByRole("region", { name: "Server" })).toHaveCount(0);
     await inspect(memberPage, "first steps of a viewer");
-    await destinations.filter({ hasText: "Evidence" }).click();
+    await destinations.filter({ hasText: "Ledger" }).click();
     await expect(memberPage.getByRole("heading", { name: "Ledger", level: 1 })).toBeVisible();
     await expect(memberPage.getByRole("contentinfo")).toContainText("Ledger head #");
     await inspect(memberPage, "ledger of a viewer");
-    await destinations.filter({ hasText: "Settings" }).click();
+    await destinations.filter({ hasText: "Policy" }).click();
     await expect(memberPage.getByRole("heading", { name: "Policy", level: 1 })).toBeVisible();
     await expect(memberPage.getByText("Only an admin can change the policy.")).toBeVisible();
     await expect(memberPage.getByRole("link", { name: "Change the policy" })).toHaveCount(0);
@@ -388,9 +389,8 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
     await page.getByRole("button", { name: "Menu" }).click();
     await inspect(page, "navigation");
     await page.setViewportSize({ width: 375, height: 800 });
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Audit log" }).click();
     await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
-    await page.getByRole("combobox", { name: "Settings page" }).selectOption("Audit log");
     await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
     await chooseInAccountMenu(page, admin.name, "Your account");
     await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
@@ -422,7 +422,7 @@ test("from a new installation to an audited API key", async ({ browser, playwrig
   await test.step("a session that the server has ended leads to sign-in", async () => {
     await adminContext.clearCookies();
     await page.getByRole("button", { name: "Menu" }).click();
-    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "People" }).click();
     await expect(page.getByText("Your session ended.")).toBeVisible();
   });
 

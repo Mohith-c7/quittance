@@ -22,6 +22,7 @@ import { useActorNames } from "./actors";
 import { entryParam } from "./EntryLink";
 import { EntryPanel } from "./EntryPanel";
 import { useLedgerHead } from "./head";
+import { LedgerLimits } from "./LedgerLimits";
 import { filterKinds, kindNames } from "./words";
 
 const filterNames = ["kind", "from", "to"] as const;
@@ -73,7 +74,7 @@ export function LedgerPage() {
     {
       header: "Entry",
       record: "labelled",
-      cell: (entry) => <span className="data font-medium">#{entry.seq}</span>,
+      cell: (entry) => <span className="q-mono">#{entry.seq}</span>,
     },
     { header: "Time", record: "end", cell: (entry) => <Time value={entry.recordedAt} /> },
     { header: "Kind", record: "fact", from: "lg", cell: ({ kind }) => <span className="whitespace-nowrap">{kindNames[kind]}</span> },
@@ -89,7 +90,7 @@ export function LedgerPage() {
           onClick={() => {
             selection.select(String(entry.seq));
           }}
-          className="min-h-6 text-left font-medium hover:underline max-md:-my-2 max-md:min-h-11"
+          className="q-link--strong min-h-6 text-left hover:underline max-md:-my-2 max-md:min-h-11"
         >
           {entry.summary}
         </button>
@@ -101,27 +102,31 @@ export function LedgerPage() {
       record: "none",
       inPanel: true,
       from: "xl",
-      cell: (entry) => <Digest label={`hash of entry ${String(entry.seq)}`} value={entry.entryHash} />,
+      cell: (entry) => (
+        <span className="whitespace-nowrap">
+          <Digest label={`hash of entry ${String(entry.seq)}`} value={entry.entryHash} />
+        </span>
+      ),
     },
   ];
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Ledger"
         description={
           <>
             Every proof, claim, verdict and change of the policy as a signed entry. Each entry contains the hash of the one before it, so a
             change to one of them breaks the chain after it.{" "}
-            <Link to="/evidence/keys#limits" className="link">
+            <Link to={{ search: search.toString(), hash: "#limits" }} className="q-link">
               What the ledger cannot show
             </Link>
           </>
         }
       />
       <Filters chosen={chosen} onChange={change} onClear={clear} head={head} onGo={(number) => { selection.select(String(number)); }} />
-      <div className="flex">
-        <div className={`min-w-0 flex-1 border-line ${seq === undefined ? "" : "2xl:border-r"}`}>
+      <div className="flex items-start gap-6">
+        <div className="min-w-0 flex-1">
           <List
             nouns={["entry", "entries"]}
             list={list}
@@ -160,7 +165,7 @@ export function LedgerPage() {
             label="Selected entry"
             noun="entry"
             slide={selection.slide}
-            head={<span className="data font-bold">#{seq}</span>}
+            head={<span className="q-h3">Entry #{seq}</span>}
             onPrevious={selection.step(-1)}
             onNext={selection.step(1)}
             onClose={selection.close}
@@ -170,7 +175,8 @@ export function LedgerPage() {
           </SidePanel>
         )}
       </div>
-    </>
+      <LedgerLimits />
+    </div>
   );
 }
 
@@ -203,7 +209,7 @@ function Filters({ chosen, onChange, onClear, head, onGo }: FiltersProps) {
   const focusFirst = () => bar.current?.querySelector("select")?.focus();
   useShortcut("/", "Filter this list", focusFirst);
   return (
-    <div className="mb-1 flex flex-wrap items-start gap-2 max-md:mb-3">
+    <div className="q-toolbar items-start">
       <div ref={bar} role="search" aria-label="Filter the ledger" className="flex flex-wrap items-start gap-2 max-md:w-full">
         <Choice
           label="Kind"
@@ -261,7 +267,7 @@ function GoTo({ head, onGo }: { head: number | undefined; onGo: (seq: number) =>
   };
   return (
     <form onSubmit={submit} noValidate className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
-      <label htmlFor={id} className="text-ink-2">
+      <label htmlFor={id} className="text-text-subtle">
         Go to entry
       </label>
       <input
@@ -276,7 +282,7 @@ function GoTo({ head, onGo }: { head: number | undefined; onGo: (seq: number) =>
         }}
         aria-invalid={problem !== undefined}
         aria-describedby={problem === undefined ? undefined : `${id}-error`}
-        className="min-h-control w-24 rounded-control border border-line-strong bg-surface px-2 hover:border-ink-2 aria-invalid:border-exposed aria-invalid:ring aria-invalid:ring-exposed"
+        className="q-input w-24"
       />
       <Button type="submit">Go</Button>
       {problem !== undefined && (

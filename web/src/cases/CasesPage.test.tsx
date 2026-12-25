@@ -38,8 +38,8 @@ const lastQuery = (sent: ReturnType<typeof open>["sent"], route = "GET /api/v1/c
   sent.findLast((request) => request.route === route)?.url.searchParams.toString();
 
 describe("the list", () => {
-  test("is the start page, and groups the cases by who has to act", async () => {
-    const { sent } = open("/");
+  test("groups the cases by who has to act", async () => {
+    const { sent } = open();
     await row("cache-eu.example.com");
     await screen.findByText("Show only these", { exact: false, selector: "a[href*=check]" });
     const shown = within(await table()).getAllByRole("row").slice(1).map((tr) => tr.textContent.replaceAll(/\s+/g, " "));
@@ -54,7 +54,7 @@ describe("the list", () => {
     expect(sent.find(({ route }) => route === "GET /api/v1/cases")?.url.searchParams.toString()).toBe("view=open&sort=next&limit=100");
     expect(screen.getByText("7 cases.")).toBeTruthy();
     // Teams, approvals and metrics come later, and nothing here may look as if they existed.
-    expect(document.body.textContent).not.toMatch(/Owner|Unowned|Awaiting approval|Overview|Connectors|Teams/);
+    expect(document.body.textContent).not.toMatch(/Owner|Unowned|Awaiting approval|Connectors|Teams/);
   });
 
   test("every row has one next step: an action, or what it waits for and when", async () => {
@@ -74,7 +74,7 @@ describe("the list", () => {
   test("a row shows severity, state, chain, last run and due date", async () => {
     open();
     const cells = within(await row("cache-eu.example.com")).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(cells.slice(1, 7)).toEqual(["Critical", "Redis Service - Detectcache-eu.example.com", "Confirmed", "", "2 of 3 exposed", "12 h 57 m overdue"]);
+    expect(cells.slice(1, 6)).toEqual(["Critical", "Redis Service - Detectcache-eu.example.com", "Confirmed", "2 of 3 exposed", "23 Dec, 18:4212 h 57 m overdue"]);
     expect(within(await row("cache-eu.example.com")).getByRole("img").getAttribute("aria-label")).toMatch(/Reproduction: exposed at quorum; Action: not yet/);
     expect(within(await row("shop.example.com")).getByRole("img").getAttribute("aria-label")).toMatch(/Verification: 2 of 3 clean runs/);
   });
@@ -247,7 +247,7 @@ describe("conditions", () => {
     expect(screen.getByText("Loading cases…")).toBeTruthy();
     expect(document.querySelectorAll("tr.case")).toHaveLength(0);
     await waitFor(() => { expect(document.querySelectorAll("tr.case[aria-hidden]").length).toBeGreaterThan(5); });
-    expect(screen.getByRole("columnheader", { name: "Proof so far" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "State and proof" })).toBeTruthy();
   });
 
   test("the rows of the last filter stay until the next ones are there, but not for long", async () => {
@@ -312,7 +312,7 @@ describe("conditions", () => {
 
 describe("the panel", () => {
   test("opens at a press on the row without asking the server, and goes on with the keys", async () => {
-    setMedia("(min-width: 87.5rem)");
+    setMedia("(min-width: 90rem)");
     const { sent } = open();
     await userEvent.click(await row("cache-eu.example.com"));
     const { length } = sent;
@@ -599,9 +599,10 @@ describe("the palette", () => {
     await userEvent.keyboard("{Control>}k{/Control}");
     const field = screen.getByRole("combobox", { name: "Type a page, a case or an action" });
     const options = () => within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent);
-    expect(options().slice(0, 14)).toEqual([
+    expect(options().slice(0, 15)).toEqual([
       "Claim fix: Redis Service - DetectAction",
       "Start work: Redis Service - DetectAction",
+      "OverviewPage",
       "CasesPage",
       "DomainsPage",
       "LedgerPage",

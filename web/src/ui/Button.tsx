@@ -1,22 +1,23 @@
 import { useId, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
-const base =
-  "hover-motion inline-flex min-h-control items-center justify-center gap-1.5 rounded-control border py-1 font-medium whitespace-nowrap max-[16rem]:whitespace-normal";
-
 const variants = {
   /** The one main act of a region. */
-  primary: "px-3 border-accent bg-accent text-on-accent hover:border-accent-strong hover:bg-accent-strong",
-  secondary: "px-3 border-line-strong bg-surface text-ink hover:border-ink-2 hover:bg-sunken",
-  quiet: "border-transparent bg-transparent px-2 text-ink-2 hover:bg-sunken hover:text-ink",
+  primary: "q-btn--primary",
+  secondary: "",
+  quiet: "q-btn--subtle",
   /** A quiet button without words. */
-  icon: "w-control border-transparent bg-transparent text-ink-2 hover:bg-sunken hover:text-ink",
+  icon: "q-btn--subtle q-btn--icon",
 };
 
-const unavailableStyle = "px-3 border-line bg-ground text-ink-2";
+const sizes = { small: "q-btn--sm", medium: "", large: "q-btn--lg" };
+
+const styleOf = (variant: keyof typeof variants, size: keyof typeof sizes) =>
+  ["q-btn", variants[variant], sizes[size]].filter((name) => name !== "").join(" ");
 
 interface ButtonProps extends Omit<ComponentProps<"button">, "disabled"> {
   variant?: keyof typeof variants;
+  size?: keyof typeof sizes;
   /** The action is in progress. The button keeps its width and its focus, and cannot be pressed again. */
   pending?: boolean;
   /** Replaces the label while the action is in progress. */
@@ -28,6 +29,7 @@ interface ButtonProps extends Omit<ComponentProps<"button">, "disabled"> {
 export function Button(props: ButtonProps) {
   const {
     variant = "secondary",
+    size = "medium",
     pending = false,
     pendingLabel,
     unavailable,
@@ -57,7 +59,7 @@ export function Button(props: ButtonProps) {
         aria-disabled={blocked || undefined}
         aria-busy={pending || undefined}
         aria-describedby={description.length > 0 ? description.join(" ") : undefined}
-        className={`${base} ${unavailable === undefined ? variants[variant] : unavailableStyle} ${blocked ? "cursor-not-allowed" : ""} ${disabled === true ? "opacity-60" : ""} ${className ?? ""}`}
+        className={`${styleOf(variant, size)} ${className ?? ""}`}
       >
         {pendingLabel === undefined ? (
           children
@@ -70,7 +72,7 @@ export function Button(props: ButtonProps) {
         )}
       </button>
       {unavailable !== undefined && (
-        <p id={reason} className="order-last basis-full text-small text-ink-2">
+        <p id={reason} className="order-last basis-full q-text-s q-subtle">
           {unavailable}
         </p>
       )}
@@ -104,24 +106,21 @@ export function IconButton({ label, shortcut, ...props }: IconButtonProps) {
 }
 
 /** For what looks like a button and is none. */
-export const buttonStyle = (variant: keyof typeof variants = "secondary") => `${base} ${variants[variant]}`;
+export const buttonStyle = (variant: keyof typeof variants = "secondary") => styleOf(variant, "medium");
 
 interface ButtonLinkProps extends ComponentProps<typeof Link> {
   variant?: keyof typeof variants;
+  size?: keyof typeof sizes;
 }
 
 /** Goes somewhere, and looks like a button. */
-export function ButtonLink({ variant, className, ...props }: ButtonLinkProps) {
-  return <Link {...props} className={`${buttonStyle(variant)} ${className ?? ""}`} />;
+export function ButtonLink({ variant = "secondary", size = "medium", className, ...props }: ButtonLinkProps) {
+  return <Link {...props} className={`${styleOf(variant, size)} ${className ?? ""}`} />;
 }
 
 /** The key that presses a button, printed on it. Phones have no keys, so it is not shown there. */
 export function Key({ children }: { children: string }) {
-  return (
-    <kbd className="rounded-label border border-current px-1 font-mono text-key font-medium max-md:hidden">
-      {children}
-    </kbd>
-  );
+  return <kbd className="q-kbd max-md:hidden">{children}</kbd>;
 }
 
 /** Presses the main button of a form or a dialog, as Ctrl Enter does. */

@@ -32,7 +32,8 @@ describe("the ledger", () => {
     expect(rows[0]?.slice(0, 5)).toEqual(["Entry#2121", "24 Dec, 07:39", "Domain proof", "Proof of example.com renewed", "ByQuittance"]);
     // Nobody has told this person who that is, so the id stays an id.
     expect(rows[5]?.[4]).toBe("ByPerson 019b4fef…550736");
-    expect(within(screen.getByRole("navigation", { name: "Evidence" })).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    // The three pages about evidence are a group of the side menu.
+    expect(within(within(screen.getByRole("navigation", { name: "Main" })).getByRole("list", { name: "Evidence" })).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Ledger",
       "Evidence packs",
       "Keys and checkpoints",
@@ -243,6 +244,23 @@ describe("keys and checkpoints", () => {
     expect(limits.textContent).toContain("Whoever holds the ledger key and the database could do that.");
   });
 
+  test("the number of an entry is underlined beside words, and gives up the width of a target only in a sentence", async () => {
+    openKeys();
+    const sentence = within(await screen.findByRole("region", { name: "Fingerprint of the ledger key" })).getByRole("link", { name: "#1410" });
+    expect(sentence.classList).toContain("q-link");
+    expect(sentence.classList).not.toContain("q-link--alone");
+    expect(sentence.className).not.toContain("min-w-");
+    const alone = await within(screen.getByRole("contentinfo")).findByRole("link", { name: /^#\d+$/ });
+    expect(alone.classList).toContain("q-link");
+    expect(alone.classList).toContain("q-link--alone");
+    for (const width of ["min-w-6", "max-md:min-w-11"]) expect(alone.classList).toContain(width);
+    await userEvent.click(screen.getByRole("button", { name: "Replace the key" }));
+    const underlined = within(screen.getByRole("dialog", { name: "Replace the ledger key?" })).getByRole("link", { name: "#1410" });
+    expect(underlined.classList).toContain("q-link");
+    expect(underlined.classList).not.toContain("q-link--alone");
+    for (const width of ["min-w-6", "max-md:min-w-11"]) expect(underlined.classList).toContain(width);
+  });
+
   test("a checkpoint is issued and saved under a name that the command repeats", async () => {
     const names: string[] = [];
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined }));
@@ -320,7 +338,13 @@ describe("the bar and the footer", () => {
   test("the destinations are in the order of the design, and only for those who may open them", async () => {
     renderApp("/profile", evidenceRoutes());
     const bar = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(bar).getAllByRole("link").map((link) => link.textContent)).toEqual(["Cases", "Domains", "Evidence", "Vantage points", "Settings"]);
+    // By their names: the text of the cases also holds the number of those that wait, once it is known.
+    const inOrder = [
+      ...["Overview", "Cases", "Domains", "Vantage points"],
+      ...["Ledger", "Evidence packs", "Keys and checkpoints"],
+      ...["People", "API keys", "Audit log", "Policy", "Organisations"],
+    ].map((name) => within(bar).getByRole("link", { name }));
+    expect(within(bar).getAllByRole("link")).toEqual(inOrder);
   });
 
   test("the palette has the new pages and actions, and an action opens its form", async () => {

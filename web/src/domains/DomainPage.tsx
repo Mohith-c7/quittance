@@ -13,20 +13,25 @@ import { useEntryShown } from "../ledger/head";
 import { usePermission } from "../session/session";
 import { Breadcrumb } from "../ui/Breadcrumb";
 import { Button, ButtonLink } from "../ui/Button";
+import { Card, CardTitle } from "../ui/Card";
 import { ChainBand, type ChainLink } from "../ui/Chain";
 import { formatCount, formatDay, useNow } from "../ui/clock";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CopyButton } from "../ui/Copy";
+import { Fact, Facts } from "../ui/Facts";
 import { CouldNotTellIcon, DownIcon, KeyIcon, NotPublishedIcon, PlannedIcon, PublishedIcon, RecordIcon } from "../ui/icons";
 import { useMessages } from "../ui/Messages";
 import { Note, Notice } from "../ui/Notice";
 import { RelaxedNetworkRules, SingleVantagePoint } from "../ui/Outcome";
+import { PageHeader } from "../ui/PageHeader";
 import { ErrorState, Loading } from "../ui/States";
 import { Time } from "../ui/Time";
 import { useDomainDetail, useDomainKey, useDomainsKey, useStoreDomain } from "./data";
 import { HostnamesSection } from "./HostnamesSection";
+import { ProofMark } from "./ProofMark";
 import { ServerTable } from "./ServerTable";
-import { adviceFor, casesText, checkTitles, instructions, nobodyLooked, serversOf, stoppedCases } from "./words";
+import { Validity } from "./Validity";
+import { adviceFor, casesText, checkTitles, instructions, nobodyLooked, serversOf, stoppedCases, verdictText } from "./words";
 
 /** One domain: the record that proves it, what the last check saw, and the host names that share the proof. */
 export function DomainPage() {
@@ -35,20 +40,23 @@ export function DomainPage() {
   const detail = query.data;
   const now = useNow();
   const title = detail === undefined ? "Domain" : titleOf(detail.domain, now);
-  useEffect(() => {
-    document.title = `${title} · Quittance`;
-  }, [title]);
   if (detail === undefined) {
     return (
-      <>
-        <Breadcrumb to="/domains" label="Domains" />
-        <h1 className="mb-4">Domain</h1>
-        {query.isError ? (
-          <ErrorState title="The domain could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
-        ) : (
-          <Loading label="Loading the domain…" rows={8} />
-        )}
-      </>
+      <div className="q-page">
+        <div className="q-stack">
+          <Breadcrumb to="/domains" label="Domains" />
+          <PageHeader title={title} />
+        </div>
+        <section className="q-card" aria-label="Domain">
+          {query.isError ? (
+            <ErrorState title="The domain could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
+          ) : (
+            <div className="q-card__body">
+              <Loading label="Loading the domain…" rows={8} />
+            </div>
+          )}
+        </section>
+      </div>
     );
   }
   return <DomainView key={detail.domain.id} detail={detail} title={title} stale={query.isError} now={now} />;
@@ -84,42 +92,40 @@ function DomainView({ detail, title, stale, now }: DomainViewProps) {
   const run = search.get(runParam);
   useEntryShown(Math.max(detail.issuedEntry, proof.entry ?? 0, lastCheck?.entry ?? 0));
   const relaxed = useRelaxed(lastCheck);
+  const check = useCheck(domain.id);
   return (
-    <>
-      <Breadcrumb to="/domains" label="Domains" here={name} />
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3 pb-4">
-        <div className="min-w-0 flex-1 basis-80">
-          <h1 className="wrap-anywhere">{title}</h1>
-          <p className="mt-1 max-w-prose text-ink-2">
-            <Meaning domain={domain} />
-            <Waiting domain={domain} />
-          </p>
-        </div>
-        {canRemove && <RemoveButton domain={domain} />}
+    <div className="q-page">
+      <div className="q-stack">
+        <Breadcrumb to="/domains" label="Domains" here={name} />
+        <PageHeader
+          title={title}
+          description={
+            <>
+              <Meaning domain={domain} />
+              <Waiting domain={domain} />
+            </>
+          }
+          {...(canRemove && { actions: <RemoveButton domain={domain} /> })}
+        />
       </div>
       {/* The page follows the checks by itself, so a change of the proof has to be heard too. */}
       <p role="status" className="sr-only">
         {title}
       </p>
-      {stale && (
-        <div className="pb-4">
-          <Note>The domain could not be read again just now. What you see may be out of date.</Note>
-        </div>
-      )}
-      <div className="-mx-gutter">
-        <ProofChain detail={detail} relaxed={relaxed} />
-      </div>
-      <div className="grid gap-x-10 gap-y-8 pt-5 xl:grid-cols-[minmax(0,1fr)_23.75rem]">
-        <div className="grid min-w-0 content-start gap-8">
+      {stale && <Note>The domain could not be read again just now. What you see may be out of date.</Note>}
+      <ProofChain detail={detail} relaxed={relaxed} />
+      <div className="q-cols">
+        <div className="q-cols__main">
           {proven && domain.hostnames === 0 && <NextStep />}
-          {!proven && <RecordToCreate detail={detail} />}
-          <LastCheck detail={detail} relaxed={relaxed} now={now} />
+          {!proven && <RecordToCreate detail={detail} check={check} />}
+          <LastCheck detail={detail} relaxed={relaxed} now={now} check={check} />
           {run !== null && <CheckEvidence runId={run} domain={domain} last={lastCheck?.summary.runId} />}
-          {!proven && <Help recordName={record.name} checked={lastCheck !== undefined} />}
           {proven && <RecordToKeep detail={detail} />}
           <HostnamesSection domain={domain} />
         </div>
-        <aside className="grid min-w-0 content-start gap-6 max-xl:md:grid-cols-2">
+        <aside className="q-cols__side">
+          <Details detail={detail} now={now} />
+          {!proven && <Help recordName={record.name} checked={lastCheck !== undefined} />}
           <SideList title="What the proof covers">
             <li>Every host name under {name}, such as api.{name}.</li>
             <li>Your organisation only. The value is made for it and for this domain.</li>
@@ -129,14 +135,9 @@ function DomainView({ detail, title, stale, now }: DomainViewProps) {
             <li>It shows control of the DNS, not who owns the servers behind it.</li>
             <li>It gives no access to your systems. The record holds no secret.</li>
           </SideList>
-          <section>
-            <h2 className="mb-1.5">Someone else manages the DNS?</h2>
-            <p className="mb-3 text-ink-2">Send them the record and one sentence on why it is needed.</p>
-            <CopyButton what="for a DNS team" label="Copy instructions" value={instructions(name, record)} />
-          </section>
         </aside>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -174,7 +175,7 @@ function Waiting({ domain: { id, blockedCases: count } }: { domain: Domain }) {
     <>
       {" "}
       {canRead ? (
-        <Link to={stoppedCases(id)} className="link">
+        <Link to={stoppedCases(id)} className="q-link">
           {text}
         </Link>
       ) : (
@@ -298,52 +299,72 @@ function held({ proof: { state, checksAllowed, validUntil, misses } }: Domain): 
 
 // ---------- the record ----------
 
-function RecordToCreate({ detail }: { detail: DomainDetail }) {
+function RecordToCreate({ detail, check }: { detail: DomainDetail; check: Check }) {
   const { domain } = detail;
+  const canManage = usePermission("domain.manage");
   const again = domain.proof.state !== "not_proven";
   return (
-    <section aria-labelledby="record" className="min-w-0">
-      <h2 id="record">{again ? "Put this DNS record back" : "Create this DNS record"}</h2>
-      <p className="mt-0.5 mb-3 max-w-prose text-ink-2 wrap-anywhere">
-        Add it where the DNS for {domain.name} is managed. Keep it there after the proof succeeds: it is checked again every day.
-      </p>
+    <Card
+      title={again ? "Put this DNS record back" : "Create this DNS record"}
+      note={`Add it where the DNS for ${domain.name} is managed. Keep it there after the proof succeeds: it is checked again every day.`}
+      flush
+      foot={
+        <>
+          {canManage && <CheckButton detail={detail} check={check} variant="primary" />}
+          <CopyInstructions detail={detail} />
+        </>
+      }
+    >
       <DnsRecord detail={detail} />
-    </section>
+      <CheckProblem check={check} />
+    </Card>
   );
 }
 
 function RecordToKeep({ detail }: { detail: DomainDetail }) {
   return (
-    <details className="group">
-      <summary className="flex min-h-control items-center gap-1.5 rounded-control">
-        <h2>Keep this record in place</h2>
-        <DownIcon className="size-4 text-ink-2 group-open:rotate-180" />
+    <details className="q-card group">
+      {/* The card cuts off what leaves it, so the outline of the focus lies inside. */}
+      <summary className="q-card__head cursor-pointer border-b-0 group-open:border-b focus-visible:-outline-offset-2">
+        <CardTitle title="Keep this record in place" note="The proof lasts only as long as the daily checks see it." />
+        <DownIcon className="size-4 text-text-subtle group-open:rotate-180" />
       </summary>
-      <p className="mt-0.5 mb-3 max-w-prose text-ink-2">The proof lasts only as long as the daily checks see it.</p>
       <DnsRecord detail={detail} />
+      <div className="q-card__foot">
+        <CopyInstructions detail={detail} />
+      </div>
     </details>
+  );
+}
+
+function CopyInstructions({ detail: { domain, record } }: { detail: DomainDetail }) {
+  return (
+    <>
+      <CopyButton what="for a DNS team" label="Copy instructions" value={instructions(domain.name, record)} />
+      <span className="min-w-0 flex-1 basis-48">Someone else manages the DNS? Send them the record and one sentence on why it is needed.</span>
+    </>
   );
 }
 
 function DnsRecord({ detail: { record } }: { detail: DomainDetail }) {
   return (
-    <dl className="rounded-frame border border-line-strong">
-      <Part label="Type">
-        <code className="text-body">{record.type}</code>
+    <dl>
+      <Part label="Type" copy={<CopyButton what="record type" value={record.type} />}>
+        <code className="q-mono">{record.type}</code>
       </Part>
       <Part label="Name" copy={<CopyButton what="record name" value={record.name} />}>
-        <code className="text-body wrap-anywhere">{record.name}</code>
-        <p className="mt-0.5 text-small text-ink-2">
+        <code className="q-mono wrap-anywhere">{record.name}</code>
+        <p className="q-text-s q-subtle">
           Many providers add the name of the zone by themselves. Then enter only the part before it, such as{" "}
-          <span className="data">_quittance-challenge</span>.
+          <span className="q-mono">_quittance-challenge</span>.
         </p>
       </Part>
       <Part label="Value" copy={<CopyButton what="record value" value={record.value} />}>
-        <code className="text-body wrap-anywhere">{record.value}</code>
+        <code className="q-mono wrap-anywhere">{record.value}</code>
       </Part>
       <Part label="TTL">
         Any value
-        <p className="mt-0.5 text-small text-ink-2">Your own name servers are asked directly, so cached answers do not delay the check.</p>
+        <p className="q-text-s q-subtle">Your own name servers are asked directly, so cached answers do not delay the check.</p>
       </Part>
     </dl>
   );
@@ -351,9 +372,9 @@ function DnsRecord({ detail: { record } }: { detail: DomainDetail }) {
 
 function Part({ label, copy, children }: { label: string; copy?: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid items-center gap-x-3.5 gap-y-1 border-line px-3.5 py-2.5 not-first:border-t md:grid-cols-[4.5rem_minmax(0,1fr)]">
-      <dt className="text-ink-2">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2">
+    <div className="q-list__item flex-wrap">
+      <dt className="q-text-s q-subtle w-16 shrink-0">{label}</dt>
+      <dd className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-48">{children}</div>
         {copy}
       </dd>
@@ -365,62 +386,100 @@ function Part({ label, copy, children }: { label: string; copy?: ReactNode; chil
 
 const noteTones = { exposed: "neutral", not_exposed: "neutral", inconclusive: "unsure" } as const;
 
-function LastCheck({ detail, relaxed, now }: { detail: DomainDetail; relaxed: boolean; now: Date }) {
-  const { domain, record, lastCheck, runningCheck, nextCheckAt } = detail;
+type Check = ReturnType<typeof useCheck>;
+
+/** Starts a check. The button is where the page wants it pressed, and the result has a place of its own. */
+function useCheck(domainId: string) {
   const store = useStoreDomain();
   const client = useQueryClient();
-  const domainKey = useDomainKey(domain.id);
-  const canManage = usePermission("domain.manage");
-  const canReadRuns = usePermission("run.read");
-  const [search] = useSearchParams();
-  const check = useMutation({
-    mutationFn: () => checkDomain(domain.id),
+  const domainKey = useDomainKey(domainId);
+  return useMutation({
+    mutationFn: () => checkDomain(domainId),
     onSuccess: store,
     onError: (error) => {
       // Somebody else, or the daily check, was faster, or it is not known whether this one runs. The page then shows it.
       if (hasCode(error, "check_running") || isOutcomeUnknown(error)) void client.invalidateQueries({ queryKey: domainKey });
     },
   });
+}
+
+function CheckButton({ detail: { lastCheck, runningCheck }, check, variant }: { detail: DomainDetail; check: Check; variant: "primary" | "secondary" }) {
+  return (
+    <Button
+      variant={variant}
+      pending={check.isPending || runningCheck !== undefined}
+      pendingLabel={runningCheck === undefined ? "Starting…" : "Checking…"}
+      onClick={() => {
+        check.mutate();
+      }}
+    >
+      {lastCheck === undefined ? "Check now" : "Check again"}
+    </Button>
+  );
+}
+
+/** Beside the button that was pressed. */
+function CheckProblem({ check: { error } }: { check: Check }) {
+  if (error === null || hasCode(error, "check_running")) return null;
+  return (
+    <div className="p-4">
+      <Notice tone="error">
+        <b>{isOutcomeUnknown(error) ? "It is not known whether a check was started." : "No check was started."}</b> {describeError(error)}
+      </Notice>
+    </div>
+  );
+}
+
+function LastCheck({ detail, relaxed, now, check }: { detail: DomainDetail; relaxed: boolean; now: Date; check: Check }) {
+  const { domain, record, lastCheck, runningCheck, nextCheckAt } = detail;
+  const canManage = usePermission("domain.manage");
+  const canReadRuns = usePermission("run.read");
+  const [search] = useSearchParams();
+  // Until the proof holds, the button is below the record, because that comes first.
+  const proven = domain.proof.state === "proven";
   const advice = lastCheck && adviceFor(lastCheck, record.name);
   const next = nextCheckAt !== undefined && new Date(nextCheckAt) > now ? `The next automatic check is ${atText(nextCheckAt, now)}.` : "";
   const runId = lastCheck?.summary.runId;
   return (
-    <section aria-labelledby="last-check">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-2">
-        <h2 id="last-check">{lastCheck === undefined ? "Not checked yet" : checkTitles[lastCheck.summary.verdict]}</h2>
-        {lastCheck !== undefined && (
-          <p className="flex flex-wrap items-baseline gap-x-2 text-small text-ink-2">
+    <Card
+      title={lastCheck === undefined ? "Not checked yet" : checkTitles[lastCheck.summary.verdict]}
+      note={
+        lastCheck !== undefined && (
+          <span className="flex flex-wrap items-baseline gap-x-2">
             <Time value={lastCheck.summary.checkedAt} />
             {lastCheck.entry !== undefined && (
               <span>
-                Entry <EntryLink entry={lastCheck.entry} />
+                Entry <EntryLink entry={lastCheck.entry} underlined />
               </span>
             )}
             {lastCheck.summary.policy.n === 1 && <SingleVantagePoint />}
             {relaxed && <RelaxedNetworkRules />}
-          </p>
-        )}
-        {canManage && (
-          <div className="ml-auto max-md:ml-0">
-            <Button
-              variant={domain.proof.state === "proven" ? "secondary" : "primary"}
-              pending={check.isPending || runningCheck !== undefined}
-              pendingLabel={runningCheck === undefined ? "Starting…" : "Checking…"}
-              onClick={() => {
-                check.mutate();
-              }}
-            >
-              {lastCheck === undefined ? "Check now" : "Check again"}
-            </Button>
-          </div>
-        )}
-      </div>
-      <div className="grid gap-3.5">
-        {check.isError && !hasCode(check.error, "check_running") && (
-          <Notice tone="error">
-            <b>{isOutcomeUnknown(check.error) ? "It is not known whether a check was started." : "No check was started."}</b> {describeError(check.error)}
-          </Notice>
-        )}
+          </span>
+        )
+      }
+      actions={canManage && proven && <CheckButton detail={detail} check={check} variant="secondary" />}
+      flush
+      {...(lastCheck !== undefined && {
+        foot: (
+          <>
+            <span>
+              <b className="q-strong">Verdict:</b> <span>{verdictText(lastCheck)}</span>
+            </span>
+            {next !== "" && runningCheck === undefined && <span>{next}</span>}
+            {canReadRuns && runId !== undefined && search.get(runParam) !== runId && (
+              <Link
+                to={{ search: `?${runParam}=${runId}`, hash: evidenceAnchor }}
+                className="q-link q-link--alone md:ml-auto max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              >
+                Show the signed evidence of this check
+              </Link>
+            )}
+          </>
+        ),
+      })}
+    >
+      {proven && <CheckProblem check={check} />}
+      <div className="q-card__body">
         <div role="status" className="empty:hidden">
           {runningCheck !== undefined && (
             <Note>
@@ -431,40 +490,23 @@ function LastCheck({ detail, relaxed, now }: { detail: DomainDetail; relaxed: bo
             </Note>
           )}
         </div>
-        {lastCheck === undefined && runningCheck === undefined && (
-          <p className="max-w-prose text-ink-2">Create the record first. {next}</p>
-        )}
+        {lastCheck === undefined && runningCheck === undefined && <p className="q-subtle max-w-prose">Create the record first. {next}</p>}
         {lastCheck !== undefined && advice !== undefined && (
-          <>
-            <Note tone={noteTones[lastCheck.summary.verdict]}>
-              <b>{advice.what}</b> {advice.todo}
-              {advice.aboutVantages && (
-                <>
-                  {" "}
-                  <Link to="/vantage-points" className="link">
-                    See the vantage points
-                  </Link>
-                </>
-              )}
-            </Note>
-            <div className="@container">
-              <ServerTable check={lastCheck} />
-            </div>
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-small text-ink-2">
-              {canReadRuns && runId !== undefined && search.get(runParam) !== runId && (
-                <Link
-                  to={{ search: `?${runParam}=${runId}`, hash: evidenceAnchor }}
-                  className="link max-md:inline-flex max-md:min-h-11 max-md:items-center"
-                >
-                  Show the signed evidence of this check
+          <Note tone={noteTones[lastCheck.summary.verdict]}>
+            <b>{advice.what}</b> {advice.todo}
+            {advice.aboutVantages && (
+              <>
+                {" "}
+                <Link to="/vantage-points" className="q-link">
+                  See the vantage points
                 </Link>
-              )}
-              {next !== "" && runningCheck === undefined && <span className="max-md:self-center">{next}</span>}
-            </p>
-          </>
+              </>
+            )}
+          </Note>
         )}
       </div>
-    </section>
+      {lastCheck !== undefined && <ServerTable check={lastCheck} />}
+    </Card>
   );
 }
 
@@ -479,10 +521,10 @@ function CheckEvidence({ runId, domain, last }: { runId: string; domain: Domain;
     frame?.focus({ preventScroll: true });
   }, [runId]);
   return (
-    <section aria-label={title} className="min-w-0">
+    <section aria-label={title} className="q-stack">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2>{title}</h2>
-        <Link to={{ search: "" }} replace className="link ml-auto text-small max-md:inline-flex max-md:min-h-11 max-md:items-center">
+        <h2 className="q-h3">{title}</h2>
+        <Link to={{ search: "" }} replace className="q-link q-link--alone q-text-s ml-auto max-md:inline-flex max-md:min-h-11 max-md:items-center">
           Hide it
         </Link>
       </div>
@@ -497,23 +539,18 @@ function CheckEvidence({ runId, domain, last }: { runId: string; domain: Domain;
 
 function Help({ recordName, checked }: { recordName: string; checked: boolean }) {
   return (
-    <section aria-labelledby="help">
-      <h2 id="help" className="mb-1">
-        {checked ? "If it still fails" : "If the check fails"}
-      </h2>
-      <ul className="max-w-prose list-disc pl-4.5 *:py-0.5">
-        <li>
-          Look for the domain written twice, such as{" "}
-          <span className="data wrap-anywhere">
-            {recordName}.{recordName.replace("_quittance-challenge.", "")}
-          </span>
-          .
-        </li>
-        <li>Compare the value letter by letter. Capitals matter.</li>
-        <li>Make sure the change was published at your DNS provider, not only saved.</li>
-        <li>Make sure that every name server of the domain has the same records.</li>
-      </ul>
-    </section>
+    <SideList title={checked ? "If it still fails" : "If the check fails"}>
+      <li>
+        Look for the domain written twice, such as{" "}
+        <span className="q-mono wrap-anywhere">
+          {recordName}.{recordName.replace("_quittance-challenge.", "")}
+        </span>
+        .
+      </li>
+      <li>Compare the value letter by letter. Capitals matter.</li>
+      <li>Make sure the change was published at your DNS provider, not only saved.</li>
+      <li>Make sure that every name server of the domain has the same records.</li>
+    </SideList>
   );
 }
 
@@ -522,27 +559,63 @@ function NextStep() {
   const canAdd = usePermission("finding.create");
   if (!canAdd) return null;
   return (
-    <section aria-labelledby="next">
-      <h2 id="next">Next: bring in what was found</h2>
-      <p className="mt-0.5 mb-3 max-w-prose text-ink-2">
-        A finding about a host name under this domain opens a case, and Quittance checks from outside whether it is real.
-      </p>
+    <Card
+      title="Next: bring in what was found"
+      note="A finding about a host name under this domain opens a case, and Quittance checks from outside whether it is real."
+    >
       <div className="flex flex-wrap gap-2">
         <ButtonLink variant="primary" to="/cases/new">
           Add a finding
         </ButtonLink>
         <ButtonLink to="/cases/import">Import findings</ButtonLink>
       </div>
-    </section>
+    </Card>
+  );
+}
+
+function Details({ detail: { domain, addedBy, nextCheckAt }, now }: { detail: DomainDetail; now: Date }) {
+  const { id, name, proof, blockedCases, hostnames, addedAt } = domain;
+  const canReadCases = usePermission("case.read");
+  return (
+    <Card title="Details">
+      <Facts>
+        <Fact label="Proof">
+          <ProofMark state={proof.state} />
+        </Fact>
+        <Fact label="Valid until">
+          <Validity {...domain} />
+        </Fact>
+        <Fact label="Cases stopped">
+          {blockedCases === 0 ? (
+            <span className="q-subtlest">None</span>
+          ) : canReadCases ? (
+            <Link to={stoppedCases(id)} className="q-link q-link--alone">
+              {casesText(blockedCases)} <span className="sr-only">of {name}</span>
+            </Link>
+          ) : (
+            casesText(blockedCases)
+          )}
+        </Fact>
+        <Fact label="Host names">{hostnames === 0 ? <span className="q-subtlest">None</span> : formatCount(hostnames)}</Fact>
+        <Fact label="Added by">{actorName(addedBy)}</Fact>
+        <Fact label="Added on">
+          <Time value={addedAt} />
+        </Fact>
+        {nextCheckAt !== undefined && new Date(nextCheckAt) > now && (
+          <Fact label="Next check">
+            <Time value={nextCheckAt} />, automatic
+          </Fact>
+        )}
+      </Facts>
+    </Card>
   );
 }
 
 function SideList({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section>
-      <h2 className="mb-1">{title}</h2>
-      <ul className="text-small *:border-line *:py-2 *:wrap-anywhere *:not-first:border-t">{children}</ul>
-    </section>
+    <Card title={title}>
+      <ul className="q-stack q-subtle gap-3 wrap-anywhere">{children}</ul>
+    </Card>
   );
 }
 
@@ -556,7 +629,7 @@ function RemoveButton({ domain }: { domain: Domain }) {
   usePageCommand(`Remove ${domain.name}`, start);
   return (
     <>
-      <Button variant="quiet" onClick={start}>
+      <Button onClick={start}>
         Remove domain
       </Button>
       {asking && (

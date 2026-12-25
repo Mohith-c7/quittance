@@ -9,13 +9,17 @@ export type Outcome = "exposed" | "not_exposed" | "inconclusive";
 interface Mark {
   label: string;
   Icon: ComponentType<{ className?: string }>;
+  /** Of the icon, where that is used instead of the mark. */
   color: string;
+  tone: string;
+  /** The mark beside the words: solid, a ring or dashed, so that its shape says it too. Absent for a proof. */
+  mark?: string;
 }
 
 export const outcomes: Record<Outcome, Mark> = {
-  exposed: { label: "Exposed", Icon: ExposedIcon, color: "text-exposed" },
-  not_exposed: { label: "Not exposed", Icon: NotExposedIcon, color: "text-clear" },
-  inconclusive: { label: "Could not tell", Icon: CouldNotTellIcon, color: "text-unsure" },
+  exposed: { label: "Exposed", Icon: ExposedIcon, color: "text-danger-bold", tone: "q-tone-danger", mark: "q-outcome--exposed" },
+  not_exposed: { label: "Not exposed", Icon: NotExposedIcon, color: "text-info-bold", tone: "q-tone-info", mark: "" },
+  inconclusive: { label: "Could not tell", Icon: CouldNotTellIcon, color: "text-warning-bold", tone: "q-tone-warning", mark: "q-outcome--unsure" },
 };
 
 /**
@@ -23,8 +27,8 @@ export const outcomes: Record<Outcome, Mark> = {
  * words and no colour for the two answers.
  */
 export const proofOutcomes: Record<Outcome, Mark> = {
-  exposed: { label: "Published", Icon: PublishedIcon, color: "text-ink" },
-  not_exposed: { label: "Not published", Icon: NotPublishedIcon, color: "text-ink" },
+  exposed: { label: "Published", Icon: PublishedIcon, color: "text-text-subtle", tone: "q-tone-neutral" },
+  not_exposed: { label: "Not published", Icon: NotPublishedIcon, color: "text-text-subtle", tone: "q-tone-neutral" },
   inconclusive: outcomes.inconclusive,
 };
 
@@ -113,10 +117,14 @@ interface OutcomeMarkProps {
 }
 
 export function OutcomeMark({ outcome, proof = false, children }: OutcomeMarkProps) {
-  const { label, Icon, color } = (proof ? proofOutcomes : outcomes)[outcome];
+  const { label, Icon, color, tone, mark } = (proof ? proofOutcomes : outcomes)[outcome];
   return (
-    <span className="inline-flex items-start gap-1.5">
-      <Icon className={`mt-0.5 size-4 ${color}`} />
+    <span className="inline-flex items-start gap-2">
+      {mark === undefined ? (
+        <Icon className={`mt-0.5 ${color}`} />
+      ) : (
+        <span aria-hidden="true" className={`q-outcome mt-1 ${mark} ${tone}`} />
+      )}
       <span>
         {label}
         {children}
@@ -139,36 +147,28 @@ interface VerdictProps {
 
 /** The verdict of a run. It always carries its count. */
 export function Verdict({ outcome, agreeing, total, policyTotal, proof = false }: VerdictProps) {
+  const { label, tone } = (proof ? proofOutcomes : outcomes)[outcome];
   const points = total === 1 ? "vantage point" : "vantage points";
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <OutcomeMark outcome={outcome} proof={proof}>
-        {outcome === "inconclusive"
-          ? `, ${String(agreeing)} of ${String(total)} ${points} saw it`
-          : `, ${String(agreeing)} of ${String(total)} ${points}`}
-      </OutcomeMark>
+      <span className={`q-lozenge q-lozenge--wrap ${tone}`}>
+        {`${label}, ${String(agreeing)} of ${String(total)} ${points}${outcome === "inconclusive" ? " saw it" : ""}`}
+      </span>
       {policyTotal === 1 && <SingleVantagePoint />}
     </span>
   );
 }
 
+/** A dashed label beside a verdict, that weakens what it says. */
+const Caveat = ({ children }: { children: string }) => (
+  <span className="verdict-mark q-lozenge q-lozenge--outline q-lozenge--wrap q-tone-neutral">{children}</span>
+);
+
 /** Stands beside a verdict whose observations were made with the address rules loosened for development. */
-export function RelaxedNetworkRules() {
-  return (
-    <span className="verdict-mark inline-block rounded-control border border-dashed border-ink-2 px-2 text-small font-medium">
-      Relaxed network rules
-    </span>
-  );
-}
+export const RelaxedNetworkRules = () => <Caveat>Relaxed network rules</Caveat>;
 
 /** Stands beside every verdict, clean run and closure of a policy with one vantage point. It cannot be hidden. */
-export function SingleVantagePoint() {
-  return (
-    <span className="verdict-mark inline-block rounded-control border border-dashed border-ink-2 px-2 text-small font-medium">
-      Single vantage point
-    </span>
-  );
-}
+export const SingleVantagePoint = () => <Caveat>Single vantage point</Caveat>;
 
 /** What has to stand beside a verdict, a clean run or a closure, wherever one is shown. Nothing if neither applies. */
 export function VerdictMarks({ single, relaxed }: { single: boolean; relaxed: boolean }) {

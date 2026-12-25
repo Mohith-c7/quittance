@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 
 import { createPack, downloadPack, listPacks, type Pack } from "../api/cases";
 import { describeError, isOutcomeUnknown } from "../api/errors";
+import { AddIcon } from "../app/navigationIcons";
 import { useRequestedForm } from "../app/requestedForm";
 import { isDay, startOfDay } from "../audit/dates";
 import { actorName } from "../cases/words";
@@ -74,7 +75,7 @@ export function PacksPage() {
       header: "Period",
       record: "title",
       cell: (pack) => (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 q-strong">
           <span>
             <Period of={pack} />
           </span>
@@ -93,8 +94,7 @@ export function PacksPage() {
       record: "line",
       cell: (pack) => (
         <Button
-          variant="quiet"
-          className="-ml-2 text-accent!"
+          size="small"
           onClick={() => {
             setOpened({ pack, isNew: false });
           }}
@@ -106,7 +106,7 @@ export function PacksPage() {
     },
   ];
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="Evidence packs"
         description="One file with the signed ledger entries of a period and the observations they rest on. It is checked offline, without this installation."
@@ -117,6 +117,7 @@ export function PacksPage() {
               setCreating({ from: "" });
             }}
           >
+            <AddIcon />
             Create a pack
           </Button>
         }
@@ -137,6 +138,7 @@ export function PacksPage() {
                   setCreating({ from: "" });
                 }}
               >
+                <AddIcon />
                 Create a pack
               </Button>
             }
@@ -165,7 +167,7 @@ export function PacksPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -222,8 +224,8 @@ function CreateDialog({ from, onCreated, onClose }: CreateDialogProps) {
           <DateField name="from" label="First day" defaultValue={from} />
           <DateField name="to" label="Last day" defaultValue={today()} />
         </div>
-        <section className="border-t border-line pt-3">
-          <h3 className="mb-1.5">What the file will hold</h3>
+        <section className="border-t border-border pt-3">
+          <h3 className="q-h4 mb-1.5">What the file will hold</h3>
           <ul className="list-disc pl-4.5 *:py-0.5">
             <li>Every ledger entry of these days without a gap, so also those about other cases, domains and the policy.</li>
             <li>The signed observations that they rest on, the entries needed to check them, and a new checkpoint.</li>
@@ -236,7 +238,7 @@ function CreateDialog({ from, onCreated, onClose }: CreateDialogProps) {
           </Button>
           <CancelButton unavailable={create.isPending ? "Wait for the answer." : undefined} />
         </Actions>
-        <p role="status" className="text-small text-ink-2">
+        <p role="status" className="text-body-s text-text-subtle">
           {create.isPending && "The pack is being made. That can take a minute, and longer while the server works on others."}
         </p>
       </Form>
@@ -281,13 +283,13 @@ function PackDialog({ pack, isNew, onClose }: { pack: Pack; isNew: boolean; onCl
           <SingleVantagePoint /> At least one verdict in it rests on one vantage point alone.
         </p>
       )}
-      <section className="mt-4 border-t border-line pt-3">
-        <h3 className="mb-1.5">Check it offline</h3>
-        <pre className="data rounded-control border border-line bg-sunken px-3 py-2 whitespace-pre-wrap wrap-anywhere">{command(pack)}</pre>
+      <section className="mt-4 border-t border-border pt-3">
+        <h3 className="q-h4 mb-1.5">Check it offline</h3>
+        <pre className="q-codeblock">{command(pack)}</pre>
         <div className="mt-2 flex flex-wrap gap-2">
           <CopyButton what="the command" value={command(pack)} />
         </div>
-        <p className="mt-2 text-small text-ink-2">
+        <p className="mt-2 text-body-s text-text-subtle">
           The fingerprint in it is that of your ledger key. The check is worth something only if the recipient has this fingerprint from a
           channel that both of you trust, and not from the message with the pack.
         </p>

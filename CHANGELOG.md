@@ -4,8 +4,21 @@ All notable changes are recorded here. The format follows Keep a Changelog; vers
 
 ## [Unreleased]
 
+### Changed
+
+- The interface is rebuilt after version 2 of `docs/design/DESIGN.md` (ADR 0019), which the owner approved on a design canvas:
+  a side menu and a top bar in place of one bar, cards on a tinted page, colour by tone for states, outcomes and severity, and
+  one set of tokens (`web/src/theme.css`, in three tiers) and component classes (`web/src/ui/components.css`) that every screen
+  uses, in light and dark. Evidence and Settings have no sub-menus any more: every page is one destination of the side menu.
+  Behaviour, keys and addresses are as before, except that the start page is now the Overview. The fixed words (states,
+  outcomes, actions) are as before; some notes and descriptions were reworded or added on API keys, People, Organisations, the
+  audit log, the policy, Domains and Vantage points.
+
 ### Added
 
+- An Overview as the start page of a person who may read cases: four counts that each open the list with the same total, the
+  closure pipeline, the cases that need this person first, and the vantage points. "Latest runs" and "Closure by severity"
+  follow with the measures of phase 5.
 - Product decision record, requirements, architecture and phased implementation plan.
 - Market and prior-art research in `docs/research/`.
 - Phase 0 foundation: Go binary (`server`, `migrate`, `version`; `dev` behind a build tag), environment

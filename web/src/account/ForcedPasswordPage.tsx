@@ -15,11 +15,11 @@ export default function ForcedPasswordPage() {
       title="Choose a new password"
       description={`You are signed in as ${user.email} with a temporary password. Replace it to continue.`}
     >
-      <PasswordForm currentLabel="Temporary password" />
-      <div className="mt-6 grid gap-3 border-t border-line pt-4">
+      <PasswordForm currentLabel="Temporary password" large />
+      <div className="q-stack gap-3 border-t border-border pt-5">
         {signOut.error !== null && <Notice tone="error">{describeError(signOut.error)}</Notice>}
         <Button
-          className="justify-self-start"
+          size="large" className="q-btn--block"
           pending={signOut.isPending}
           pendingLabel="Signing out…"
           onClick={() => {

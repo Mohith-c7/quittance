@@ -5,9 +5,6 @@ import { FieldError } from "./Form";
 
 /* The fields above a list that narrow it. Each applies at once, and shows what the address has even if it means nothing. */
 
-const control =
-  "min-h-control rounded-control border border-line-strong bg-surface hover:border-ink-2 aria-invalid:border-exposed aria-invalid:ring aria-invalid:ring-exposed";
-
 interface ChoiceProps {
   label: string;
   value: string;
@@ -28,7 +25,7 @@ export function Choice({ label, value, other, options, onChange }: ChoiceProps) 
       onChange={(event) => {
         onChange(event.currentTarget.value);
       }}
-      className={`${control} max-w-64 px-2 font-medium max-md:w-full max-md:max-w-none`}
+      className="q-select w-auto max-w-64 max-md:w-full max-md:max-w-none"
     >
       {!known && <option value={value}>{other ?? value}</option>}
       {options.map((option) => (
@@ -56,7 +53,7 @@ export function Day({ label, value, onChange }: DayProps) {
   return (
     <div className="max-md:min-w-0 max-md:flex-auto">
       <div className="flex items-center gap-2">
-        <label htmlFor={id} className="text-ink-2">
+        <label htmlFor={id} className="q-label q-nowrap">
           {label}
         </label>
         <input
@@ -81,12 +78,12 @@ export function Day({ label, value, onChange }: DayProps) {
           onKeyDown={(event) => {
             if (event.key === "Enter") setDraft((before) => ({ ...before, left: true }));
           }}
-          className={`${control} w-29 px-2 placeholder:text-ink-3 placeholder:opacity-100 max-md:w-0 max-md:min-w-0 max-md:flex-1 max-md:px-1.5`}
+          className="q-input w-32 max-md:w-0 max-md:min-w-0 max-md:flex-1 max-md:px-1.5"
         />
       </div>
       {wrong && (
-        <div className="max-w-41 max-md:w-0 max-md:max-w-none max-md:min-w-full">
-          <FieldError field={id}>Write a day that exists, such as <span className="whitespace-nowrap">2026-12-24</span>.</FieldError>
+        <div className="mt-1 max-w-44 max-md:w-0 max-md:max-w-none max-md:min-w-full">
+          <FieldError field={id}>Write a day that exists, such as <span className="q-nowrap">2026-12-24</span>.</FieldError>
         </div>
       )}
     </div>

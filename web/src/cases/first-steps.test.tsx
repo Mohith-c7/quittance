@@ -53,14 +53,14 @@ describe("a new organisation", () => {
     open(domain("example.com"));
     const [first, , third] = await steps();
     expect(first?.textContent).toContain("example.comProven");
-    expect(within(third as HTMLElement).getByRole("link", { name: "Import findings" }).className).toContain("bg-accent");
+    expect(within(third as HTMLElement).getByRole("link", { name: "Import findings" }).className).toContain("q-btn--primary");
   });
 
   test("needs more vantage points first where too few are there, and an operator gets the way to them", async () => {
     open(domain("example.com"), everythingSession, "vantages-too-few");
     const [, second, third] = await steps();
     expect(second?.textContent).toContain("One vantage point can take part now, and 2 must agree. So no run can decide.");
-    expect(within(third as HTMLElement).getByRole("link", { name: "Import findings" }).className).not.toContain("bg-accent");
+    expect(within(third as HTMLElement).getByRole("link", { name: "Import findings" }).className).not.toContain("q-btn--primary");
     await userEvent.click(within(second as HTMLElement).getByRole("link", { name: "Add a vantage point" }));
     expect(await screen.findByRole("dialog", { name: "Enrol a vantage point" })).toBeTruthy();
   });
@@ -84,8 +84,9 @@ describe("the list of cases for one domain", () => {
     const id = "019b4363-b673-7951-8f61-e5b1fa1c2c52";
     const { sent } = renderApp(`/cases?view=all&domain=${id}&blocked=true`, { ...evidenceRoutes(), [`GET /api/v1/domains/${id}`]: answer("domain-undecided") });
     expect((await screen.findByRole("link", { name: "example.org" })).getAttribute("href")).toBe(`/domains/${id}`);
+    // The menu counts all cases beside them, on every page.
     for (const path of ["/api/v1/cases", "/api/v1/cases/counts"]) {
-      const { searchParams } = sent.find(({ url }) => url.pathname === path)?.url ?? new URL("http://x/");
+      const { searchParams } = sent.find(({ url }) => url.pathname === path && url.searchParams.has("domainId"))?.url ?? new URL("http://x/");
       expect(Object.fromEntries(searchParams)).toMatchObject({ view: "all", domainId: id, blocked: "true" });
     }
     await userEvent.click(screen.getByRole("button", { name: "Show those of every domain" }));

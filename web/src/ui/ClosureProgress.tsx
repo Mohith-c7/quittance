@@ -49,7 +49,7 @@ export function ClosureProgress(props: ClosureProgressProps) {
   const left = at(attempt.end) - now;
   const planned = next !== undefined && count < needed;
   return (
-    <div className="grid gap-3">
+    <div className="q-stack q-gap-4">
       {reset !== undefined && <Note tone="exposed">{reset}</Note>}
       {/* The slots show the same number. */}
       <p className={single || relaxed || count > needed || needed > mostSlots ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "sr-only"}>
@@ -64,7 +64,7 @@ export function ClosureProgress(props: ClosureProgressProps) {
             if (i < count) {
               return {
                 ring: "clear",
-                content: <NotExposedIcon className="size-4.5" />,
+                content: <NotExposedIcon />,
                 children: run !== undefined && (
                   <>
                     <Time value={run.time} />
@@ -74,35 +74,35 @@ export function ClosureProgress(props: ClosureProgressProps) {
               };
             }
             if (running && i === count) {
-              return { ring: "todo", content: <PlannedIcon className="size-4.5" />, children: "Under way" };
+              return { ring: "todo", content: <PlannedIcon />, children: "Under way" };
             }
             const isNext = planned && i === count;
             return {
               ring: "todo",
-              content: isNext && <PlannedIcon className="size-4.5" />,
+              content: isNext && <PlannedIcon />,
               children: isNext ? (
                 <>
                   <Time value={next} />
-                  <div className="text-ink-2">planned</div>
+                  <div className="q-subtle">planned</div>
                 </>
               ) : (
-                <span className="text-ink-2">Not run</span>
+                <span className="q-subtle">Not run</span>
               ),
             };
           })}
         />
       ) : (
-        <ol className="grid gap-1 text-small">
+        <ol className="q-stack q-gap-1 q-text-s">
           {clean.map((run) => (
             <li key={run.time} className="flex gap-2">
-              <NotExposedIcon className="mt-px size-4 text-clear" />
+              <NotExposedIcon className="text-info-bold" />
               <Time value={run.time} />
               {run.entry}
             </li>
           ))}
           {planned && (
-            <li className="flex gap-2 text-ink-2">
-              <PlannedIcon className="mt-px size-4" />
+            <li className="flex gap-2 text-text-subtle">
+              <PlannedIcon />
               <Time value={next} />
               planned
             </li>
@@ -110,7 +110,7 @@ export function ClosureProgress(props: ClosureProgressProps) {
         </ol>
       )}
       {next !== undefined && !planned && (
-        <p className="text-small">
+        <p className="q-text-s">
           Next run <Time value={next} />
         </p>
       )}
@@ -120,6 +120,7 @@ export function ClosureProgress(props: ClosureProgressProps) {
           label="Since the first clean run"
           value={first === undefined ? "None yet" : `${formatSpan(since)} of ${formatSpan(minimumMs)}`}
           share={since / minimumMs}
+          tone="q-tone-info"
         />
       )}
       <Gauge
@@ -129,23 +130,23 @@ export function ClosureProgress(props: ClosureProgressProps) {
           </>
         }
         value={left > 0 ? `${formatWait(left)} left` : "No time left"}
+        tone="q-tone-neutral"
         share={(now - at(attempt.start)) / (at(attempt.end) - at(attempt.start))}
       />
     </div>
   );
 }
 
-function Gauge({ label, value, share }: { label: ReactNode; value: string; share: number }) {
+function Gauge({ label, value, share, tone }: { label: ReactNode; value: string; share: number; tone: string }) {
   return (
-    <div>
-      <p className="mb-1 flex flex-wrap justify-between gap-x-3 text-small">
+    <div className="q-stack q-gap-1">
+      <p className="flex flex-wrap justify-between gap-x-3">
         <span>{label}</span>
-        <span className="whitespace-nowrap">{value}</span>
+        <span className="q-strong q-nowrap">{value}</span>
       </p>
-      <svg viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" className="h-1.5 w-full">
-        <rect width="300" height="6" rx="3" className="fill-line forced-colors:fill-none forced-colors:stroke-current" />
-        <rect width={300 * Math.min(1, Math.max(0, share))} height="6" rx="3" className="fill-ink-2" />
-      </svg>
+      <span aria-hidden="true" className={`q-meter ${tone}`}>
+        <span className="q-meter__fill" style={{ width: `${String(100 * Math.min(1, Math.max(0, share)))}%` }} />
+      </span>
     </div>
   );
 }

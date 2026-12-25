@@ -102,134 +102,133 @@ export function WitnessTable(props: WitnessTableProps) {
   }
 
   return (
-    <div>
-      <table
-        role="table"
-        aria-label="What each vantage point saw"
-        className="witness"
-        style={{ "--runs": shown.length } as CSSProperties}
-      >
-        <colgroup>
-          <col className="who" />
-        </colgroup>
-        <thead role="rowgroup">
-          <tr role="row" className="attempts">
-            <td role="cell" />
-            {attempts.map(({ name, count }, i) => (
-              <th key={i} role="columnheader" scope="colgroup" colSpan={count}>
-                {name}
-              </th>
-            ))}
-          </tr>
-          <tr role="row" className="runs">
-            <th role="columnheader" scope="col">
-              <span className="sr-only">Vantage point</span>
-            </th>
-            {shown.map(({ id, time, verdict, running }) => {
-              const date = new Date(time);
-              const today = date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
-              return (
-                <th key={id} role="columnheader" scope="col">
-                  <button
-                    type="button"
-                    className="run"
-                    title={time}
-                    aria-pressed={id === chosen}
-                    onClick={() => {
-                      onChoose(id);
-                    }}
-                  >
-                    {today ? "Today" : formatDay(date, now)} <span>{formatClock(date)}</span>
-                    {verdict === undefined && <span className="sr-only">{running === true ? "under way" : "planned"}</span>}
-                  </button>
+    <div className="q-frame">
+      <div className="q-tablewrap">
+        <table
+          role="table"
+          aria-label="What each vantage point saw"
+          className="q-table q-witness witness"
+          data-many={shown.length > 3 ? "" : undefined}
+          style={{ "--runs": shown.length } as CSSProperties}
+        >
+          <colgroup>
+            <col className="who" />
+          </colgroup>
+          <thead role="rowgroup">
+            <tr role="row" className="attempts">
+              <td role="cell" />
+              {attempts.map(({ name, count }, i) => (
+                <th key={i} role="columnheader" scope="colgroup" colSpan={count}>
+                  {name}
                 </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          {witnesses.map(({ id: witness, name, operatorClass, results }) => (
-            <tr key={witness} role="row">
-              <th role="rowheader" scope="row">
-                {name} <span>{operatorClass}</span>
+              ))}
+            </tr>
+            <tr role="row" className="runs">
+              <th role="columnheader" scope="col">
+                <span className="sr-only">Vantage point</span>
               </th>
-              {shown.map(({ id, verdict, running }) => {
-                const result = results[id];
-                const seen = result !== undefined && "outcome" in result ? result : undefined;
-                const differs = seen !== undefined && disagrees(seen.outcome, verdict);
+              {shown.map(({ id, time, verdict, running }) => {
+                const date = new Date(time);
+                const today = date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
                 return (
-                  <td
-                    key={id}
-                    role="cell"
-                    data-chosen={id === chosen ? "" : undefined}
-                    data-disagrees={differs ? "" : undefined}
-                  >
-                    {seen !== undefined ? (
-                      <Cell outcome={seen.outcome}>
-                        <span className="sr-only">{outcomes[seen.outcome].label}: </span>
-                        <Hyphenated>{reasonText(seen.reason)}</Hyphenated>
-                        {differs && (
-                          <>
-                            <br />
-                            disagrees
-                          </>
-                        )}
-                      </Cell>
-                    ) : result !== undefined && "missing" in result && result.missing !== "waiting" ? (
-                      <Nothing>{missingText[result.missing]}</Nothing>
-                    ) : verdict === undefined ? (
-                      <Planned>{running === true ? missingText.waiting : "Planned"}</Planned>
-                    ) : (
-                      <Nothing>Not run</Nothing>
-                    )}
-                  </td>
+                  <th key={id} role="columnheader" scope="col">
+                    <button
+                      type="button"
+                      className="run"
+                      title={time}
+                      aria-pressed={id === chosen}
+                      onClick={() => {
+                        onChoose(id);
+                      }}
+                    >
+                      {today ? "Today" : formatDay(date, now)} <span>{formatClock(date)}</span>
+                      {verdict === undefined && <span className="sr-only">{running === true ? "under way" : "planned"}</span>}
+                    </button>
+                  </th>
                 );
               })}
             </tr>
-          ))}
-          <tr role="row" className="verdict">
-            <th role="rowheader" scope="row">
-              Verdict
-            </th>
-            {shown.map(({ id, verdict, time, running, single = false, relaxed = false }) => (
-              <td key={id} role="cell" data-outcome={verdict}>
-                {verdict !== undefined ? (
-                  <>
-                    <Cell outcome={verdict}>{outcomes[verdict].label}</Cell>
-                    {/* A phone has no room for it here. The evidence below has it. */}
-                    <div className="max-md:sr-only">
-                      <VerdictMarks single={single} relaxed={relaxed} />
-                    </div>
-                  </>
-                ) : (
-                  <Planned>{running === true ? "Under way" : until(time, now)}</Planned>
-                )}
-              </td>
+          </thead>
+          <tbody role="rowgroup">
+            {witnesses.map(({ id: witness, name, operatorClass, results }) => (
+              <tr key={witness} role="row">
+                <th role="rowheader" scope="row">
+                  <b>{name}</b> <span>{operatorClass}</span>
+                </th>
+                {shown.map(({ id, verdict, running }) => {
+                  const result = results[id];
+                  const seen = result !== undefined && "outcome" in result ? result : undefined;
+                  const differs = seen !== undefined && disagrees(seen.outcome, verdict);
+                  return (
+                    <td
+                      key={id}
+                      role="cell"
+                      data-chosen={id === chosen ? "" : undefined}
+                      data-disagrees={differs ? "" : undefined}
+                    >
+                      {seen !== undefined ? (
+                        <Cell outcome={seen.outcome}>
+                          <span className="sr-only">{outcomes[seen.outcome].label}: </span>
+                          <Hyphenated>{reasonText(seen.reason)}</Hyphenated>
+                          {differs && <span className="q-lozenge q-lozenge--outline q-tone-neutral mt-0.5 flex w-fit">disagrees</span>}
+                        </Cell>
+                      ) : result !== undefined && "missing" in result && result.missing !== "waiting" ? (
+                        <Nothing>{missingText[result.missing]}</Nothing>
+                      ) : verdict === undefined ? (
+                        <Planned>{running === true ? missingText.waiting : "Planned"}</Planned>
+                      ) : (
+                        <Nothing>Not run</Nothing>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
             ))}
-          </tr>
-          {shown.some(({ cleanRuns }) => cleanRuns !== undefined) && (
-            <tr role="row" className="streak">
+            <tr role="row" className="verdict">
               <th role="rowheader" scope="row">
-                Clean runs
+                Verdict
               </th>
-              {shown.map(({ id, cleanRuns }) => (
-                <td key={id} role="cell" data-chosen={id === chosen ? "" : undefined}>
-                  {cleanRuns}
+              {shown.map(({ id, verdict, time, running, single = false, relaxed = false }) => (
+                <td key={id} role="cell">
+                  {verdict !== undefined ? (
+                    <>
+                      <VerdictCell outcome={verdict} />
+                      {/* A phone has no room for it here. The evidence below has it. */}
+                      <div className="@max-[36rem]/frame:sr-only">
+                        <VerdictMarks single={single} relaxed={relaxed} />
+                      </div>
+                    </>
+                  ) : (
+                    <Planned>{running === true ? "Under way" : until(time, now)}</Planned>
+                  )}
                 </td>
               ))}
             </tr>
-          )}
-        </tbody>
-      </table>
+            {shown.some(({ cleanRuns }) => cleanRuns !== undefined) && (
+              <tr role="row" className="streak">
+                <th role="rowheader" scope="row">
+                  Clean runs
+                </th>
+                {shown.map(({ id, cleanRuns }) => (
+                  <td key={id} role="cell" data-chosen={id === chosen ? "" : undefined}>
+                    {cleanRuns}
+                  </td>
+                ))}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {(start + notLoaded > 0 || end < runs.length) && (
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="q-card__foot">
           {start + notLoaded > 0 && (
-            <Button pending={loading} pendingLabel="Loading…" onClick={earlier}>
+            <Button size="small" pending={loading} pendingLabel="Loading…" onClick={earlier}>
               Earlier runs ({formatCount(start + notLoaded)})
             </Button>
           )}
           {end < runs.length && (
             <Button
+              size="small"
               onClick={() => {
                 setSkips(skips.slice(0, -1));
               }}
@@ -254,11 +253,24 @@ function until(time: string, now: Date): ReactNode {
 }
 
 function Cell({ outcome, children }: { outcome: Outcome; children: ReactNode }) {
-  const { Icon, color } = outcomes[outcome];
+  const { mark = "", tone } = outcomes[outcome];
   return (
     <div className="cell">
-      <Icon className={`size-4 ${color}`} />
-      <span>{children}</span>
+      <span aria-hidden="true" className={`q-outcome ${mark} ${tone}`} />
+      <span className="words">{children}</span>
+    </div>
+  );
+}
+
+/** A label, and on a phone the mark alone, as in the rows above. */
+function VerdictCell({ outcome }: { outcome: Outcome }) {
+  const { label, mark = "", tone } = outcomes[outcome];
+  return (
+    <div className="cell">
+      <span aria-hidden="true" className={`q-outcome only-phone ${mark} ${tone}`} />
+      <span className="words">
+        <span className={`q-lozenge q-lozenge--wrap ${tone}`}>{label}</span>
+      </span>
     </div>
   );
 }
@@ -276,20 +288,20 @@ function Hyphenated({ children: text }: { children: string }) {
 /** A vantage point without an outcome. A phone shows only drawings, so the stroke stands for the words there. */
 function Nothing({ children }: { children: string }) {
   return (
-    <div className="cell text-ink-2">
-      <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0 stroke-current" strokeWidth="1.5">
+    <div className="cell text-text-subtlest">
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="q-icon only-phone">
         <path d="M5 8h6" />
       </svg>
-      <span>{children}</span>
+      <span className="words">{children}</span>
     </div>
   );
 }
 
 function Planned({ children }: { children: ReactNode }) {
   return (
-    <div className="cell text-ink-2">
+    <div className="cell text-text-subtle">
       <PlannedIcon />
-      <span>{children}</span>
+      <span className="words">{children}</span>
     </div>
   );
 }

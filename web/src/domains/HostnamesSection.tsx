@@ -5,13 +5,14 @@ import { Link } from "react-router";
 
 import { addHostname, listHostnames, removeHostname, type Domain, type Hostname } from "../api/assets";
 import { hasCode, isOutcomeUnknown } from "../api/errors";
+import { AddIcon } from "../app/navigationIcons";
 import { usePageCommand } from "../app/pageCommands";
 import { actorName } from "../cases/words";
 import { usePermission } from "../session/session";
 import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CancelButton, Dialog } from "../ui/Dialog";
-import { Section } from "../ui/Facts";
 import { Actions, Form, TextField } from "../ui/Form";
 import { List, useList } from "../ui/List";
 import { useMessages } from "../ui/Messages";
@@ -34,7 +35,7 @@ export function HostnamesSection({ domain }: { domain: Domain }) {
   };
 
   const columns: Column<Hostname>[] = [
-    { header: "Host name", record: "title", wide: true, cell: ({ name }) => <span className="font-medium">{name}</span> },
+    { header: "Host name", record: "title", wide: true, cell: ({ name }) => <span className="q-strong">{name}</span> },
     {
       header: "Added by",
       record: "line",
@@ -45,12 +46,12 @@ export function HostnamesSection({ domain }: { domain: Domain }) {
       record: "labelled",
       cell: ({ name, openCases }) =>
         openCases === 0 ? (
-          <span className="text-ink-2">None</span>
+          <span className="q-subtlest">None</span>
         ) : canReadCases ? (
           <Link
             to={`/cases?domain=${domain.id}`}
             state={{ text: name }}
-            className="link max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
+            className="q-link q-link--alone max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
           >
             {casesText(openCases)} <span className="sr-only">on {name}</span>
           </Link>
@@ -61,7 +62,7 @@ export function HostnamesSection({ domain }: { domain: Domain }) {
     {
       header: "Last check",
       record: "labelled",
-      cell: ({ lastCheckedAt }) => (lastCheckedAt === undefined ? <span className="text-ink-2">Not run</span> : <Time value={lastCheckedAt} />),
+      cell: ({ lastCheckedAt }) => (lastCheckedAt === undefined ? <span className="q-subtlest">Not run</span> : <Time value={lastCheckedAt} />),
     },
   ];
   if (canManage) {
@@ -73,6 +74,7 @@ export function HostnamesSection({ domain }: { domain: Domain }) {
         <div className="text-right max-md:-my-3 max-md:-mr-2">
           <Button
             variant="quiet"
+            size="small"
             aria-label={`Remove ${hostname.name}`}
             onClick={() => {
               setRemoving(hostname);
@@ -86,7 +88,7 @@ export function HostnamesSection({ domain }: { domain: Domain }) {
   }
 
   return (
-    <Section title="Host names" actions={canManage && <AddButton onPress={start} />}>
+    <Card title="Host names" flush actions={canManage && <AddButton onPress={start} />}>
       <List
         nouns={["host name", "host names"]}
         list={list}
@@ -115,13 +117,18 @@ export function HostnamesSection({ domain }: { domain: Domain }) {
           }}
         />
       )}
-    </Section>
+    </Card>
   );
 }
 
 function AddButton({ onPress }: { onPress: () => void }) {
   usePageCommand("Add a host name", onPress);
-  return <Button onClick={onPress}>Add a host name</Button>;
+  return (
+    <Button size="small" onClick={onPress}>
+      <AddIcon />
+      Add a host name
+    </Button>
+  );
 }
 
 /** The lists change, and so do the numbers of the domain. */
@@ -189,7 +196,7 @@ function AddDialog({ domain, onClose }: { domain: Domain; onClose: () => void })
           maxLength={1000}
           required
         />
-        <p className="text-ink-2">Adding a name starts no check. Checks belong to cases, and a finding opens one.</p>
+        <p className="text-text-subtle">Adding a name starts no check. Checks belong to cases, and a finding opens one.</p>
         <Actions>
           <Button type="submit" variant="primary" pending={add.isPending} pendingLabel="Adding…">
             Add the host name

@@ -1,13 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { listMembers, updateMember, type Member, type Role, type UpdateMemberRequest } from "../api/client";
 import { hasCode } from "../api/errors";
+import { AddIcon } from "../app/navigationIcons";
 import { useRequestedForm } from "../app/requestedForm";
 import { roleLabels, roleOptions, roleRights } from "../session/roles";
 import { useOrganizationKey, usePermission, useSession } from "../session/session";
-import { Badge } from "../ui/Badge";
+import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CancelButton, Dialog } from "../ui/Dialog";
 import { Actions, ChoiceField, Form } from "../ui/Form";
@@ -28,7 +31,7 @@ type OpenDialog = { kind: "add" } | { kind: "role" | "disable" | "enable"; membe
 export function PeoplePage() {
   const list = useList(useOrganizationKey("members"), listMembers);
   const canManage = usePermission("member.manage");
-  const { user } = useSession();
+  const { user, activeOrganization } = useSession();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const messages = useMessages();
   // What the person may have to act on later stays in the page. Anything else is a message that leaves.
@@ -55,21 +58,29 @@ export function PeoplePage() {
       wide: true,
       record: "title",
       cell: (m) => (
-        <>
-          <span className="font-medium">{m.displayName}</span>
-          {m.userId === user.id && <span className="text-ink-2"> (you)</span>}
-          <span className="hidden text-small text-ink-2 md:max-lg:block">
-            <Email>{m.email}</Email>
-          </span>
-        </>
+        <div className="q-cell">
+          <Avatar name={m.displayName} />
+          <div className="q-cell q-cell--stack">
+            <span>
+              <span className="q-strong">{m.displayName}</span>
+              {m.userId === user.id && <span className="q-subtle"> (you)</span>}
+            </span>
+            <span className="q-text-s q-subtlest">
+              <Email>{m.email}</Email>
+            </span>
+          </div>
+        </div>
       ),
     },
-    { header: "Email", wide: true, from: "lg", record: "line", cell: (m) => <Email>{m.email}</Email> },
     { header: "Role", record: "fact", cell: (m) => roleLabels[m.role] },
     {
       header: "State",
       record: "fact",
-      cell: (m) => (m.disabledAt === undefined ? "Active" : <Badge>Disabled</Badge>),
+      cell: (m) => (
+        <span className={`q-lozenge ${m.disabledAt === undefined ? "q-tone-success" : "q-tone-neutral"}`}>
+          {m.disabledAt === undefined ? "Active" : "Disabled"}
+        </span>
+      ),
     },
     { header: "Added", record: "labelled", cell: (m) => <Time value={m.createdAt} /> },
   ];
@@ -79,7 +90,7 @@ export function PeoplePage() {
       headerHidden: true,
       record: "end",
       cell: (member) => (
-        <div className="text-right max-md:-my-3 max-md:-mr-2">
+        <div className="q-cell q-cell--end">
           <Menu
             button={{ variant: "quiet", "aria-label": `Actions for ${member.displayName}` }}
             trigger={
@@ -108,7 +119,7 @@ export function PeoplePage() {
   }
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="People"
         description="Everyone who can sign in to this organisation, and what they may do."
@@ -120,24 +131,45 @@ export function PeoplePage() {
                 open({ kind: "add" });
               }}
             >
+              <AddIcon />
               Add a person
             </Button>
           )
         }
       />
-      <div className="grid gap-3">
-        {remaining !== null && <Notice tone="info">{remaining}</Notice>}
-        <List
-          nouns={["person", "people"]}
-          list={list}
-          columns={columns}
-          rowKey={(m) => m.userId}
-          empty={
-            <EmptyState Icon={PersonIcon} title="Nobody is here yet">
-              Everyone who can sign in to this organisation will be listed here with their role.
-            </EmptyState>
-          }
-        />
+      {remaining !== null && <Notice tone="info">{remaining}</Notice>}
+      <div className="q-cols">
+        <div className="q-cols__main">
+          <Card title={`People in ${activeOrganization?.name ?? "this organisation"}`} flush>
+            <List
+              nouns={["person", "people"]}
+              list={list}
+              columns={columns}
+              rowKey={(m) => m.userId}
+              empty={
+                <EmptyState Icon={PersonIcon} title="Nobody is here yet">
+                  Everyone who can sign in to this organisation will be listed here with their role.
+                </EmptyState>
+              }
+            />
+          </Card>
+          {canManage && (
+            <div className="q-message">
+              <div className="q-message__body">
+                <h2 className="q-message__title">Changing a role ends sessions</h2>
+                <p>The person is signed out of this organisation at once and signs in again with the new role.</p>
+                <p>
+                  API keys that a person created keep working until you revoke them on the page{" "}
+                  <Link to="/api-keys">API keys</Link>
+                  .
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="q-cols__side">
+          <Roles />
+        </div>
       </div>
       {dialog?.kind === "add" && (
         <AddMemberDialog
@@ -158,7 +190,25 @@ export function PeoplePage() {
           onClose={close}
         />
       )}
-    </>
+    </div>
+  );
+}
+
+function Roles() {
+  return (
+    <Card
+      title="What each role may do"
+      foot={<p>An operator also creates organisations on this installation. That is separate from the role.</p>}
+    >
+      <dl className="q-stack gap-4">
+        {roleOptions(roleRights).map(({ value, label, description }) => (
+          <div key={value} className="q-stack gap-1">
+            <dt className="q-strong">{label}</dt>
+            <dd className="q-subtle">{description}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }
 

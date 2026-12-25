@@ -11,6 +11,7 @@ import { Time } from "../ui/Time";
 import { CaseChain } from "./chain";
 import { NextStep } from "./NextStep";
 import { RunVerdict } from "./RunVerdict";
+import { SeenDot } from "./SeenDot";
 import type { BackToList } from "./view";
 import { quorumText, sourceNames, targetOfCase, titleOf, undecided } from "./words";
 
@@ -40,52 +41,58 @@ export function CasePanel({ of: c, onAct, back, ...panel }: CasePanelProps) {
       }
       {...panel}
     >
-      <h2 className="text-balance wrap-anywhere">{titleOf(c)}</h2>
-      <p className="data wrap-anywhere text-ink-2">{targetOfCase(c)}</p>
-      <div className="mt-3">
-        <CaseChain of={c} large />
-      </div>
-      <section className={part}>
-        <h3 className="mb-1.5">Last run</h3>
-        {lastRun === undefined ? (
-          <p className="text-ink-2">{c.mapping.verifiable ? "Not run" : "No recipe"}</p>
-        ) : (
-          <>
-            <p className="font-bold">
-              <RunVerdict run={lastRun} />
-            </p>
-            <p className="mb-1 text-small text-ink-2">
-              <Time value={lastRun.concludedAt} />.{" "}
-              {lastRun.verdict === "inconclusive" ? undecided(lastRun) : quorumText(lastRun.policy)}.
-            </p>
-            <dl>
-              {lastRun.results.map((result) => {
-                const seen = result.state === "observed" ? outcomes[result.outcome] : undefined;
-                return (
-                  <div
-                    key={result.vantage.id}
-                    className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2.5 border-b border-line py-1 text-small last:border-b-0"
-                  >
-                    <dt className="wrap-anywhere">{isolated(result.vantage.name)}</dt>
-                    <dd className="flex gap-1.5">
-                      {seen !== undefined && <seen.Icon className={`mt-px size-4 ${seen.color}`} />}
+      <div className="q-stack gap-5">
+        <div className="q-stack gap-1">
+          <h2 className="q-h2 text-balance wrap-anywhere">{titleOf(c)}</h2>
+          <p className="q-mono q-subtle wrap-anywhere">{targetOfCase(c)}</p>
+        </div>
+        <section aria-label="Next step" className={`q-message ${c.nextStep.actor === "you" ? "q-tone-brand" : ""}`}>
+          <div className="q-message__body gap-3">
+            <NextStep of={c} onAct={onAct} />
+          </div>
+        </section>
+        <section className="q-stack gap-3">
+          <h3 className="q-overline">Chain of evidence</h3>
+          <CaseChain of={c} large />
+        </section>
+        <section className="q-stack gap-3">
+          <h3 className="q-overline">Last run</h3>
+          {lastRun === undefined ? (
+            <p className="q-subtle">{c.mapping.verifiable ? "Not run" : "No recipe"}</p>
+          ) : (
+            <>
+              <div className="q-stack gap-1">
+                <p>
+                  <RunVerdict run={lastRun} />
+                </p>
+                <p className="q-text-s q-subtle">
+                  <Time value={lastRun.concludedAt} />.{" "}
+                  {lastRun.verdict === "inconclusive" ? undecided(lastRun) : quorumText(lastRun.policy)}.
+                </p>
+              </div>
+              <dl className="q-stack">
+                {lastRun.results.map((result) => (
+                  <div key={result.vantage.id} className="flex items-start gap-2">
+                    <SeenDot result={result} className="mt-1" />
+                    <dt className="min-w-0 flex-1 wrap-anywhere">{isolated(result.vantage.name)}</dt>
+                    <dd className="q-text-s q-subtle min-w-0 flex-1 pt-0.5 text-right wrap-anywhere">
                       {result.state === "observed"
-                        ? `${seen?.label ?? ""}, ${lowerFirst(reasonText(result.outcomeReason))}`
+                        ? `${outcomes[result.outcome].label}, ${lowerFirst(reasonText(result.outcomeReason))}`
                         : missingText[result.state]}
                     </dd>
                   </div>
-                );
-              })}
-            </dl>
-          </>
-        )}
-      </section>
-      <section className={part}>
-        <NextStep of={c} onAct={onAct} />
-      </section>
-      <section className={part}>
+                ))}
+              </dl>
+            </>
+          )}
+        </section>
         <Facts>
           <Fact label="Due">
+            {c.dueAt !== undefined && (
+              <>
+                <Time value={c.dueAt} />,{" "}
+              </>
+            )}
             <Due value={c.dueAt} />
           </Fact>
           <Fact label="Claimed by">
@@ -93,17 +100,13 @@ export function CasePanel({ of: c, onAct, back, ...panel }: CasePanelProps) {
             {c.findings > 1 && ` (${String(c.findings)} findings)`}
           </Fact>
         </Facts>
-        <div className="mt-3 max-md:grid">
-          <ButtonLink to={`/cases/${c.id}`} state={back}>
-            Open full case
-          </ButtonLink>
-        </div>
-      </section>
+        <ButtonLink to={`/cases/${c.id}`} state={back} className="w-full">
+          Open full case
+        </ButtonLink>
+      </div>
     </SidePanel>
   );
 }
-
-const part = "mt-3 border-t border-line pt-3";
 
 /** "Exposed, port open", but "Exposed, TLS failed". */
 function lowerFirst(text: string): string {

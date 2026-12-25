@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
 import { getSetupStatus, type SetupStatus } from "../api/client";
 import { CurrentSession, useSessionState } from "../session/session";
-import { Logo } from "../ui/Logo";
 import { ErrorState, Loading } from "../ui/States";
+import { GuestFrame } from "./GuestLayout";
 
 // These decide only what to show. The server decides what is allowed, whatever the application believes.
 
@@ -20,22 +19,11 @@ interface SignInState {
 }
 
 /** Before it is known which page to show. */
-function StartPage({ children }: { children: ReactNode }) {
-  return (
-    <main className="mx-auto w-full max-w-guest-page px-gutter py-10 md:py-16">
-      <h1 className="mb-6">
-        <Logo />
-      </h1>
-      {children}
-    </main>
-  );
-}
-
 export function LoadingApplication() {
   return (
-    <StartPage>
+    <GuestFrame brandIsHeading>
       <Loading label="Loading Quittance…" rows={2} />
-    </StartPage>
+    </GuestFrame>
   );
 }
 
@@ -45,14 +33,14 @@ export function SessionLoader() {
   if (state.data !== undefined) return <Outlet />;
   if (state.isPending) return <LoadingApplication />;
   return (
-    <StartPage>
+    <GuestFrame brandIsHeading>
       <ErrorState
         title="Quittance could not be loaded"
         error={state.error}
         retrying={state.isFetching}
         onRetry={() => void state.refetch()}
       />
-    </StartPage>
+    </GuestFrame>
   );
 }
 
@@ -108,14 +96,14 @@ export function RequireNoSession() {
   if (status.data === undefined) {
     if (status.isPending) return <LoadingApplication />;
     return (
-      <StartPage>
+      <GuestFrame brandIsHeading>
         <ErrorState
           title="The state of this installation could not be loaded"
           error={status.error}
           retrying={status.isFetching}
           onRetry={() => void status.refetch()}
         />
-      </StartPage>
+      </GuestFrame>
     );
   }
   // The setup page itself says so when it is closed.

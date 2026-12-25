@@ -25,7 +25,14 @@ afterEach(() => {
 });
 
 const navigation = (name: string) => within(screen.getByRole("navigation", { name }));
-const links = (name: string) => navigation(name).getAllByRole("link").map((link) => link.textContent);
+/** The pages of the side menu, by group. The pages at the top have no heading. */
+const menu = () =>
+  navigation("Main")
+    .getAllByRole("list")
+    .map((list) => [
+      document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
+      ...within(list).getAllByRole("link").map((link) => link.querySelector(".truncate")?.textContent),
+    ]);
 const emptyPage = json({ items: [] });
 const newToken = "another-token-that-is-as-long-as-a-real-one-is";
 
@@ -40,7 +47,7 @@ test("explains that the session could not be loaded, and tries again", async () 
   expect((await screen.findByRole("alert")).textContent).toContain("Request id: req-1");
   routes["GET /api/v1/session"] = json(adminSession);
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
 });
 
 test.each([
@@ -64,30 +71,37 @@ test.each(["/", "/profile", "/members", "/api-keys", "/audit-log", "/organizatio
 
 test.each(["/sign-in", "/setup", "/change-password"])("%s leads someone with a session to the start page", async (path) => {
   renderApp(path);
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
 });
 
 test("the navigation shows only what the permissions allow", async () => {
   renderApp("/members");
   await screen.findByRole("heading", { name: "People" });
-  expect(links("Main")).toEqual(["Cases", "Domains", "Evidence", "Vantage points", "Settings"]);
-  expect(links("Settings")).toEqual(["People", "API keys", "Audit log", "Policy", "Organisations"]);
-  expect(navigation("Main").getByRole("link", { current: "page" }).textContent).toBe("Settings");
-  expect(navigation("Settings").getByRole("link", { current: "page" }).textContent).toBe("People");
+  expect(menu()).toEqual([
+    ["", "Overview", "Cases", "Domains", "Vantage points"],
+    ["Evidence", "Ledger", "Evidence packs", "Keys and checkpoints"],
+    ["Settings", "People", "API keys", "Audit log", "Policy", "Organisations"],
+  ]);
+  expect(navigation("Main").getAllByRole("link", { current: "page" }).map((link) => link.textContent)).toEqual(["People"]);
 });
 
 test("a viewer gets no links to pages they cannot use", async () => {
   renderApp("/members", { "GET /api/v1/session": json(viewerSession) });
   await screen.findByRole("heading", { name: "People" });
-  expect(links("Main")).toEqual(["Cases", "Domains", "Evidence", "Vantage points", "Settings"]);
-  expect(links("Settings")).toEqual(["Policy"]);
+  expect(menu()).toEqual([
+    ["", "Overview", "Cases", "Domains", "Vantage points"],
+    ["Evidence", "Ledger", "Keys and checkpoints"],
+    ["Settings", "Policy"],
+  ]);
+  expect(screen.queryByRole("link", { name: "Add a finding" })).toBeNull();
 });
 
 test("someone in no organisation gets no links to the pages of one", async () => {
   renderApp("/members", { "GET /api/v1/session": json({ ...viewerSession, activeOrganization: undefined, organizations: [], permissions: [] }) });
   await screen.findByRole("heading", { name: "People" });
-  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-  expect(screen.queryByRole("navigation", { name: "Settings" })).toBeNull();
+  expect(navigation("Main").queryAllByRole("link")).toEqual([]);
+  expect(screen.queryByText("Evidence")).toBeNull();
+  expect(screen.queryByText("Settings")).toBeNull();
 });
 
 test.each<[string, Permission, string, string]>([
@@ -100,8 +114,8 @@ test.each<[string, Permission, string, string]>([
   const { sent } = renderApp(path, { "GET /api/v1/session": json({ ...adminSession, permissions }) });
   await screen.findByRole("heading", { name: title });
   expect(screen.getByText("You cannot open this page").parentElement?.textContent).toContain(help);
-  // Besides the session only the line at the bottom of every page.
-  expect(sent.map((r) => r.route).toSorted()).toEqual(["GET /api/v1/ledger/entries", "GET /api/v1/ledger/keys", "GET /api/v1/session"]);
+  // Besides the session only what the side menu of every page shows.
+  expect(sent.map((r) => r.route).toSorted()).toEqual(["GET /api/v1/cases/counts", "GET /api/v1/ledger/entries", "GET /api/v1/ledger/keys", "GET /api/v1/session"]);
 });
 
 test("someone who may read but not manage gets no controls that change something", async () => {
@@ -113,7 +127,7 @@ test("someone who may read but not manage gets no controls that change something
   });
   await screen.findByText("Nobody is here yet");
   expect(screen.queryByRole("button", { name: "Add a person" })).toBeNull();
-  await userEvent.click(navigation("Settings").getByRole("link", { name: "API keys" }));
+  await userEvent.click(navigation("Main").getByRole("link", { name: "API keys" }));
   await screen.findByText("No API keys yet");
   expect(screen.queryByRole("button", { name: /create/i })).toBeNull();
 });
@@ -169,14 +183,14 @@ test("signing out sends the token, forgets the session, and does not lead the ne
   await userEvent.type(screen.getByLabelText("Email"), "bo@example.com");
   await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
   await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
 });
 
 test("a failed sign-out is shown, and the user stays signed in", async () => {
   renderApp("/", { "DELETE /api/v1/session": internalError });
   await chooseInAccountMenu("Sign out");
   expect((await screen.findByRole("alert")).textContent).toContain("status 500");
-  expect(screen.getByRole("heading", { level: 1, name: "Cases" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy();
 });
 
 test("the organisation can be switched if there are several, and its data is loaded afresh", async () => {
@@ -209,13 +223,13 @@ test("a refused switch is shown", async () => {
 
 test("there is no switcher for a single organisation", async () => {
   renderApp("/");
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   expect(screen.queryByRole("button", { name: /Switch/ })).toBeNull();
 });
 
 test("an organisation switched in another window is noticed on return", async () => {
   const { routes } = renderApp("/");
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   routes["GET /api/v1/session"] = json({ ...adminSession, activeOrganization: orgB });
   focusManager.setFocused(false);
   focusManager.setFocused(true);
@@ -244,7 +258,7 @@ test("a refused token makes the application ask for the current session", async 
 
 test("the token of the session is never stored in the browser", async () => {
   renderApp("/");
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   expect(localStorage).toHaveLength(0);
   expect(sessionStorage).toHaveLength(0);
   expect(document.cookie).toBe("");
@@ -258,13 +272,13 @@ test("someone in no organisation at the moment can choose their only one", async
     "PUT /api/v1/session/organization": json(adminSession),
     "GET /api/v1/organizations": emptyPage,
   });
-  await screen.findByText("No organisation is chosen. Choose one in the bar at the top.");
+  await screen.findByText("No organisation is chosen. Choose one in the side menu.");
   expect(screen.queryByText("You are not a member of any organisation.")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Switch organisation. Now: No organisation" }));
   const choice = await screen.findByRole("menuitemradio", { name: "Acme" });
   expect(choice.getAttribute("aria-checked")).toBe("false");
   await userEvent.click(choice);
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   expect(sent.find((r) => r.route === "PUT /api/v1/session/organization")?.body).toEqual({ organizationId: orgA.id });
 });
 

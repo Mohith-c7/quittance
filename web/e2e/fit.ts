@@ -62,13 +62,13 @@ function textWidths(page: Page, use: keyof typeof wide) {
       probe.remove();
       return result;
     },
-    [wide[use], use === "data" ? "data" : ""] as const,
+    [wide[use], use === "data" ? "q-mono" : ""] as const,
   );
 }
 
 /**
  * What does not fit at the present width: the page itself, each text that leaves an element that it is in at the side, and
- * each drawing that leaves one at any side. A number in a ring counts as a drawing.
+ * each drawing that leaves one at any side. A ring, a mark of an outcome and the chain in a row count as drawings.
  */
 function misfits(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -105,7 +105,7 @@ function misfits(page: Page): Promise<string[]> {
       }
     }
 
-    const drawings = [...document.querySelectorAll("svg, .link-drawing > span > span")];
+    const drawings = [...document.querySelectorAll("svg, .q-step__ring, .q-outcome, .q-steps")];
     for (const drawing of drawings) {
       if (!drawing.checkVisibility({ visibilityProperty: true })) continue;
       const own = drawing.getBoundingClientRect();
@@ -144,6 +144,8 @@ export const fitWidths = [320, 375, 768, 1024, 1200, 1440] as const;
 export async function expectFits(page: Page, view: string, widths: readonly number[]): Promise<void> {
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
+    // The page hears of its new size with the next frame, and an open menu then moves to its button.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(await misfits(page), `what does not fit in ${view} at ${String(width)} px`).toEqual([]);
   }
 }

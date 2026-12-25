@@ -11,7 +11,8 @@ import { Breadcrumb } from "../ui/Breadcrumb";
 import { Button, ButtonLink } from "../ui/Button";
 import { CancelButton, Dialog } from "../ui/Dialog";
 import { Fact, Facts } from "../ui/Facts";
-import { Actions, Checkbox, controlStyle, FieldError, Form, useFieldState } from "../ui/Form";
+import { Actions, Checkbox, FieldError, Form, useFieldState } from "../ui/Form";
+import { WarningIcon } from "../ui/icons";
 import { useMessages } from "../ui/Messages";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
@@ -40,22 +41,27 @@ import { usePolicy } from "./PolicyPage";
 export function ChangePolicyPage() {
   const query = usePolicy();
   return (
-    <>
-      <Breadcrumb to="/policy" label="Policy" />
+    <div className="q-page">
+      <Breadcrumb to="/policy" label="Policy" here="Change the policy" />
       <PageHeader title="Change the policy" description="Nothing is recorded before you have seen old and new side by side." />
       {query.data !== undefined ? (
         <PolicyForm current={query.data} />
-      ) : query.isError ? (
-        <ErrorState title="The policy could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : (
-        <Loading label="Loading the policy…" rows={8} />
+        <div className="q-card w-full max-w-190">
+          {query.isError ? (
+            <ErrorState title="The policy could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
+          ) : (
+            <Loading label="Loading the policy…" rows={8} />
+          )}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
 const names = [...settings.map(({ name }) => name), fourEyesName];
-const row = "grid gap-x-6 gap-y-1.5 md:grid-cols-[minmax(0,1fr)_9rem_14rem] md:items-start";
+/** Two fields beside each other where there is room for a value, its unit and what is in force. */
+const fieldGrid = "mt-3 grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(18.75rem,100%),1fr))]";
 
 /** Whether they are two policies. A change of the quotas alone makes no entry, and so no version. */
 const differ = (a: OrganizationPolicy, b: OrganizationPolicy) => a.version !== b.version || changesBetween(a, b).length > 0;
@@ -88,7 +94,7 @@ function PolicyForm({ current }: { current: OrganizationPolicy }) {
   return (
     <>
       {outdated && (
-        <div className="mb-4 max-w-[56rem]">
+        <div className="w-full max-w-190">
           <Notice tone="error">
             {unsure ? (
               <>
@@ -99,14 +105,14 @@ function PolicyForm({ current }: { current: OrganizationPolicy }) {
                 <b>Somebody else has changed the policy meanwhile.</b> Nothing of yours was recorded.
               </>
             )}{" "}
-            The column Now shows the policy as it is. What you wrote is still in the fields, and the others follow the policy. Look at them and
+            Beside each field, Now shows the policy as it is. What you wrote is still in the fields, and the others follow the policy. Look at them and
             go on.
           </Notice>
         </div>
       )}
       <Form
         label="Policy"
-        className="grid max-w-[56rem] gap-7"
+        className="q-card w-full max-w-190"
         fields={names}
         error={refused}
         validate={() => problemsIn(draft, current)}
@@ -117,70 +123,69 @@ function PolicyForm({ current }: { current: OrganizationPolicy }) {
           else setReviewed({ base: current, next });
         }}
       >
-        {groups.map(({ title, about, settings: inGroup }) => (
-          <fieldset key={title} className="min-w-0">
-            <legend className="text-section font-bold">{title}</legend>
-            <p className="max-w-prose text-ink-2">{about}</p>
-            <div aria-hidden="true" className={`${row} mt-2 border-b border-line pb-1 text-small font-medium text-ink-2 max-md:hidden`}>
-              <span />
-              <span>Now</span>
-              <span>New</span>
-            </div>
-            {inGroup.map((setting) => (
-              <SettingRow key={setting.name} name={setting.name} label={setting.label} hint={setting.hint} now={show(setting, current)}>
-                {(control) => (
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      maxLength={11}
-                      {...control}
-                      {...field(setting.name)}
-                    />
-                    {setting.unit !== undefined && (
-                      <select
-                        name={unitField(setting.name)}
-                        aria-label={`Unit of: ${setting.label}`}
-                        className={`${controlStyle} w-auto!`}
-                        {...field(unitField(setting.name))}
-                      >
-                        {Object.entries(unitNames).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
+        <div className="q-card__body gap-8 p-6">
+          {groups.map(({ title, about, settings: inGroup }) => (
+            <fieldset key={title} className="min-w-0">
+              <legend className="q-h3">{title}</legend>
+              <p className="q-subtle mt-1">{about}</p>
+              <div className={fieldGrid}>
+                {inGroup.map((setting) => (
+                  <SettingRow key={setting.name} name={setting.name} label={setting.label} hint={setting.hint} now={show(setting, current)} changed={setting.name in edits}>
+                    {(control) => (
+                      <>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          maxLength={11}
+                          {...control}
+                          className="q-input q-grow min-w-20"
+                          {...field(setting.name)}
+                        />
+                        {setting.unit !== undefined && (
+                          <select
+                            name={unitField(setting.name)}
+                            aria-label={`Unit of: ${setting.label}`}
+                            className="q-select w-auto shrink-0"
+                            {...field(unitField(setting.name))}
+                          >
+                            {Object.entries(unitNames).map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </>
                     )}
-                  </div>
+                  </SettingRow>
+                ))}
+              </div>
+              {title === "Agreement" && <PairsNote />}
+            </fieldset>
+          ))}
+          <fieldset className="min-w-0">
+            <legend className="q-h3">Approvals</legend>
+            <div className={fieldGrid}>
+              <SettingRow name={fourEyesName} label="Who approves a proposal" hint={`With another person, nobody approves a proposal of their own. ${noProposals}`} now={fourEyesWords(current.policy.fourEyes)} changed={fourEyesName in edits}>
+                {(control) => (
+                  <select {...control} className="q-select q-grow min-w-[min(10rem,100%)]" {...field(fourEyesName)}>
+                    <option value="true">{fourEyesWords(true)}</option>
+                    <option value="false">{fourEyesWords(false)}</option>
+                  </select>
                 )}
               </SettingRow>
-            ))}
-          </fieldset>
-        ))}
-        <fieldset className="min-w-0">
-          <legend className="text-section font-bold">Approvals</legend>
-          <SettingRow name={fourEyesName} label="Who approves a proposal" hint={`With another person, nobody approves a proposal of their own. ${noProposals}`} now={fourEyesWords(current.policy.fourEyes)}>
-            {(control) => (
-              <select {...control} {...field(fourEyesName)}>
-                <option value="true">{fourEyesWords(true)}</option>
-                <option value="false">{fourEyesWords(false)}</option>
-              </select>
-            )}
-          </SettingRow>
-        </fieldset>
-        <div>
-          {nothing && (
-            <div className="mb-3">
-              <Notice tone="info">Nothing is different from the policy in force, so there is nothing to record.</Notice>
             </div>
-          )}
-          <Actions>
-            <Button type="submit" variant="primary">
-              Review the change
-            </Button>
-            <ButtonLink to="/policy">Cancel</ButtonLink>
-          </Actions>
+          </fieldset>
+          <div className="q-stack gap-3">
+            {nothing && <Notice tone="info">Nothing is different from the policy in force, so there is nothing to record.</Notice>}
+            <Actions>
+              <Button type="submit" variant="primary">
+                Review the change
+              </Button>
+              <ButtonLink to="/policy">Cancel</ButtonLink>
+            </Actions>
+          </div>
         </div>
       </Form>
       {reviewed !== undefined && (
@@ -216,38 +221,61 @@ interface SettingRowProps {
   label: string;
   hint: string;
   now: string;
-  children: (control: { id: string; name: string; className: string; "aria-invalid": boolean; "aria-describedby": string }) => ReactNode;
+  /** What is written is not what is in force. */
+  changed: boolean;
+  children: (control: { id: string; name: string; "aria-invalid": boolean; "aria-describedby": string }) => ReactNode;
 }
 
-/** A setting with what is in force and the field for the new value, on one line where there is room. */
-function SettingRow({ name, label, hint, now, children }: SettingRowProps) {
+/** The field for the new value, with what is in force beside it. */
+function SettingRow({ name, label, hint, now, changed, children }: SettingRowProps) {
   const { id, message, "aria-invalid": invalid, "aria-describedby": described } = useFieldState(name, hint !== "");
   const inForce = useId();
   return (
-    <div className={`${row} border-b border-line py-2.5`}>
-      <div className="min-w-0">
-        <label htmlFor={id} className="font-medium">
+    <div className="q-field">
+      <div className="q-row min-h-5 justify-between">
+        <label htmlFor={id} className="q-label">
           {label}
         </label>
-        {hint !== "" && (
-          <p id={`${id}-hint`} className="text-small text-ink-2">
-            {hint}
-          </p>
+        {changed && (
+          <span id={`${id}-changed`} className="q-lozenge q-tone-brand">
+            Changed
+          </span>
         )}
       </div>
-      <p id={inForce} className="text-ink-2 md:pt-1.5">
-        <span className="md:sr-only">Now: </span>
-        {now}
-      </p>
-      <div className="min-w-0">
+      <div className="q-row flex-wrap">
         {children({
           id,
           name,
-          className: controlStyle,
           "aria-invalid": invalid,
-          "aria-describedby": [inForce, described].filter((part) => part !== undefined).join(" "),
+          "aria-describedby": [inForce, changed ? `${id}-changed` : undefined, described].filter((part) => part !== undefined).join(" "),
         })}
-        {message !== undefined && <FieldError field={id}>{message}</FieldError>}
+        <span id={inForce} className="q-text-s q-subtle shrink-0">
+          Now <span>{now}</span>
+        </span>
+      </div>
+      {hint !== "" && (
+        <p id={`${id}-hint`} className="q-hint">
+          {hint}
+        </p>
+      )}
+      {message !== undefined && <FieldError field={id}>{message}</FieldError>}
+    </div>
+  );
+}
+
+/** Said before anybody writes such a pair. The field says it again about the numbers that are in it. */
+function PairsNote() {
+  return (
+    <div className="q-message q-tone-warning mt-4">
+      <WarningIcon />
+      <div className="q-message__body">
+        <h2 className="q-message__title">Some pairs cannot be recorded</h2>
+        <p>With 1 of 3, one vantage point could see the exposure while another does not, and both would be right. Write at least 2.</p>
+        <p>With 4 of 3, only 3 take part in a run, so 4 can never agree.</p>
+        <p>
+          With 1 of 1, a single vantage point decides alone. That is allowed, but every result will be marked Single vantage point, also in
+          evidence packs.
+        </p>
       </div>
     </div>
   );
@@ -309,68 +337,70 @@ function ReviewDialog({ base, next, outdated, onLate, onUnknown, onRecorded, onR
   });
   return (
     <Dialog title={`Change the policy of ${activeOrganization?.name ?? "this organisation"}?`} persistent={save.isPending} onClose={onClose}>
-      <ChangeTable changes={changes} />
-      {alone && (
-        <div className="mt-4 grid gap-1 rounded-control bg-ground px-3 py-2">
-          <p>
-            <b>Every result will be marked Single vantage point.</b> One vantage point then decides alone, and nothing confirms or contradicts
-            what it sees. The mark stands beside every verdict and closure, also in evidence packs, and cannot be hidden.
-          </p>
-          <Checkbox
-            checked={understood}
-            onChange={(event) => {
-              setUnderstood(event.currentTarget.checked);
-            }}
-          >
-            I want one vantage point to decide alone
-          </Checkbox>
-        </div>
-      )}
-      <section className="mt-4 border-t border-line pt-3">
-        <h3 className="mb-1.5">What the change applies to</h3>
-        <ul className="list-disc pl-4.5 *:py-0.5">
-          {base.runningWork.map((sentence) => (
-            <li key={sentence}>{sentence}</li>
-          ))}
-        </ul>
-      </section>
-      <section className="mt-4 border-t border-line pt-3">
-        <h3 className="mb-1.5">What will be recorded</h3>
-        <Facts>
-          <Fact label="By">{user.displayName}</Fact>
-          {rules && <Fact label="Ledger">An entry with the whole new policy, not only what is different</Fact>}
-          {quotas && <Fact label="Quotas">In the audit log. They are no part of the evidence.</Fact>}
-        </Facts>
-      </section>
-      <div className="mt-4">
-        {save.isError && (
-          <div className="mb-3">
+      <div className="q-stack gap-5">
+        <ChangeTable changes={changes} />
+        {alone && (
+          <div className="q-message q-tone-warning">
+            <div className="q-message__body">
+              <p>
+                <b>Every result will be marked Single vantage point.</b> One vantage point then decides alone, and nothing confirms or contradicts
+                what it sees. The mark stands beside every verdict and closure, also in evidence packs, and cannot be hidden.
+              </p>
+              <Checkbox
+                checked={understood}
+                onChange={(event) => {
+                  setUnderstood(event.currentTarget.checked);
+                }}
+              >
+                I want one vantage point to decide alone
+              </Checkbox>
+            </div>
+          </div>
+        )}
+        <section className="q-stack">
+          <h3 className="q-h4">What the change applies to</h3>
+          <ul className="q-stack gap-1 list-disc pl-4.5">
+            {base.runningWork.map((sentence) => (
+              <li key={sentence}>{sentence}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="q-stack">
+          <h3 className="q-h4">What will be recorded</h3>
+          <Facts>
+            <Fact label="By">{user.displayName}</Fact>
+            {rules && <Fact label="Ledger">An entry with the whole new policy, not only what is different</Fact>}
+            {quotas && <Fact label="Quotas">In the audit log. They are no part of the evidence.</Fact>}
+          </Facts>
+        </section>
+        <div className="q-stack gap-3">
+          {save.isError && (
             <Notice tone="error">
               <b>{isOutcomeUnknown(save.error) ? "It is not known whether the policy was changed." : "The policy was not changed."}</b>{" "}
               {describeError(save.error)}
             </Notice>
-          </div>
-        )}
-        <Actions>
-          <Button
-            variant="primary"
-            pending={save.isPending}
-            pendingLabel="Changing…"
-            unavailable={
-              outdated && !save.isPending
-                ? "The policy in force has changed meanwhile, so this comparison is out of date. Go back to the form and review the change again."
-                : alone && !understood
-                  ? "Confirm above that one vantage point shall decide alone."
-                  : undefined
-            }
-            onClick={() => {
-              save.mutate();
-            }}
-          >
-            Change the policy
-          </Button>
-          <CancelButton unavailable={save.isPending ? "Wait for the answer. It says whether the policy was changed." : undefined}>Back to the form</CancelButton>
-        </Actions>
+          )}
+          <Actions>
+            <Button
+              variant="primary"
+              pending={save.isPending}
+              pendingLabel="Changing…"
+              unavailable={
+                outdated && !save.isPending
+                  ? "The policy in force has changed meanwhile, so this comparison is out of date. Go back to the form and review the change again."
+                  : alone && !understood
+                    ? "Confirm above that one vantage point shall decide alone."
+                    : undefined
+              }
+              onClick={() => {
+                save.mutate();
+              }}
+            >
+              Change the policy
+            </Button>
+            <CancelButton unavailable={save.isPending ? "Wait for the answer. It says whether the policy was changed." : undefined}>Back to the form</CancelButton>
+          </Actions>
+        </div>
       </div>
     </Dialog>
   );
@@ -378,29 +408,32 @@ function ReviewDialog({ base, next, outdated, onLate, onUnknown, onRecorded, onR
 
 function ChangeTable({ changes }: { changes: readonly Change[] }) {
   return (
-    <table className="w-full border-collapse text-left">
-      <caption className="sr-only">Old and new values</caption>
-      <thead>
-        <tr className="text-small text-ink-2">
-          {["Setting", "Now", "New"].map((name) => (
-            <th key={name} scope="col" className="pr-3 pb-1 font-medium">
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {changes.map(({ name, label, before, after }) => (
-          <tr key={name} className="border-t border-line align-top">
-            <th scope="row" className="py-1.5 pr-3 font-normal wrap-anywhere">
-              {label}
-            </th>
-            <td className="py-1.5 pr-3 text-ink-2 wrap-anywhere">{before}</td>
-            <td className="py-1.5 font-medium wrap-anywhere">{after}</td>
+    <div className="q-tablewrap">
+      <table className="q-table">
+        <caption className="sr-only">Old and new values</caption>
+        <thead>
+          <tr>
+            {["Setting", "Now", "New"].map((name) => (
+              <th key={name} scope="col">
+                {name}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {changes.map(({ name, label, before, after }) => (
+            <tr key={name}>
+              <th scope="row">{label}</th>
+              <td>
+                <span className="q-subtle">{before}</span>
+              </td>
+              <td>
+                <span className="q-strong">{after}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
-

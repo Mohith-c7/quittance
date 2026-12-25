@@ -1,21 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState, type DragEvent } from "react";
+import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { uploadNuclei, type NucleiUpload, type RejectionReason } from "../api/cases";
 import { describeError, hasCode, isOutcomeUnknown } from "../api/errors";
+import { ImportIcon } from "../app/navigationIcons";
 import { useCasesKey } from "../cases/data";
 import { rejections } from "../cases/words";
 import { usePermission } from "../session/session";
 import { isolated } from "../ui/bidi";
+import { Breadcrumb } from "../ui/Breadcrumb";
 import { Button, ButtonLink } from "../ui/Button";
+import { Card } from "../ui/Card";
 import { formatCount } from "../ui/clock";
 import { Digest } from "../ui/Copy";
 import { formatBytes, saveFile } from "../ui/download";
-import { Fact, Facts, Section } from "../ui/Facts";
 import { FieldError } from "../ui/Form";
-import { RecordIcon } from "../ui/icons";
-import { Notice } from "../ui/Notice";
+import { Note, Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Table } from "../ui/Table";
 
@@ -60,55 +61,46 @@ export function ImportPage() {
   }
   return (
     <Frame>
-      <div className="max-w-form">
+      <Note>
         <p>
-          Upload the results of a nuclei scan as a JSONL file. Each line is accepted or rejected on its own. Every accepted line opens a case or
-          joins one that reports the same.
+          <b>Requests, responses and extracted results are dropped and never stored.</b>
         </p>
-        <FileField
-          file={file}
-          onChoose={(chosen) => {
-            setFile(chosen);
-            upload.reset();
-          }}
-          busy={upload.isPending}
-        />
-        <ul className="mt-4 list-disc pl-4.5 text-small text-ink-2 *:py-0.5">
-          <li>Requests, responses and extracted results are dropped and never stored.</li>
-          <li>
-            At most 10 MiB and 20,000 lines, 64 KiB in each. Run nuclei with <code>-omit-raw</code> to keep the lines short.
-          </li>
-          <li>
-            <p>
-              Only targets under{" "}
-              {canReadDomains ? (
-                <Link to="/domains" className="link">
-                  the domains of this organisation
-                </Link>
-              ) : (
-                "the domains of this organisation"
-              )}{" "}
-              are accepted, and none that are IP addresses.
-            </p>
-          </li>
-        </ul>
-        {upload.isError && (
-          <div className="mt-4">
-            <Notice tone="error">
-              {upload.error instanceof UnreadableFileError ? (
-                <>
-                  <b>The file could not be read.</b> Choose it again. Nothing was sent.
-                </>
-              ) : (
-                <>
-                  <b>{isOutcomeUnknown(upload.error) ? "It is not known whether the file was stored." : "Nothing of the file was stored."}</b>{" "}
-                  {explain(upload.error)}
-                </>
-              )}
-            </Notice>
-          </div>
-        )}
-        <div className="mt-5 flex flex-wrap gap-2">
+        <p>
+          Only targets under{" "}
+          {canReadDomains ? (
+            <Link to="/domains" className="q-link">
+              the domains of this organisation
+            </Link>
+          ) : (
+            "the domains of this organisation"
+          )}{" "}
+          are accepted, and none that are IP addresses.
+        </p>
+      </Note>
+      <FileField
+        file={file}
+        onChoose={(chosen) => {
+          setFile(chosen);
+          upload.reset();
+        }}
+        busy={upload.isPending}
+      />
+      {upload.isError && (
+        <Notice tone="error">
+          {upload.error instanceof UnreadableFileError ? (
+            <>
+              <b>The file could not be read.</b> Choose it again. Nothing was sent.
+            </>
+          ) : (
+            <>
+              <b>{isOutcomeUnknown(upload.error) ? "It is not known whether the file was stored." : "Nothing of the file was stored."}</b>{" "}
+              {explain(upload.error)}
+            </>
+          )}
+        </Notice>
+      )}
+      <div className="q-stack">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="primary"
             unavailable={file === undefined ? "Choose a file first." : file.size > largestFile ? "Choose a smaller file." : undefined}
@@ -120,9 +112,11 @@ export function ImportPage() {
           >
             Upload the file
           </Button>
-          <ButtonLink to="/cases">Back to the cases</ButtonLink>
+          <ButtonLink variant="quiet" to="/cases">
+            Back to the cases
+          </ButtonLink>
         </div>
-        <p role="status" className="mt-2 text-small text-ink-2">
+        <p role="status" className="q-text-s q-subtle">
           {upload.isPending && "A large file can take 15 seconds, and longer while others work. Stay on this page until the answer is here."}
         </p>
       </div>
@@ -130,17 +124,16 @@ export function ImportPage() {
   );
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({ children }: { children: ReactNode }) {
   return (
-    <>
-      <nav aria-label="Breadcrumb" className="mb-1 text-small">
-        <Link to="/cases" className="link max-md:inline-flex max-md:min-h-11 max-md:items-center">
-          Cases
-        </Link>
-      </nav>
-      <PageHeader title="Import findings" />
+    <div className="q-page">
+      <Breadcrumb to="/cases" label="Cases" here="Import findings" />
+      <PageHeader
+        title="Import findings"
+        description="Upload the results of a nuclei scan as a JSONL file. Each line is accepted or rejected on its own. Every accepted line opens a case or joins one that reports the same."
+      />
       {children}
-    </>
+    </div>
   );
 }
 
@@ -173,7 +166,7 @@ function FileField({ file, onChoose, busy }: FileFieldProps) {
     setOver(inside);
   };
   return (
-    <div className="mt-4">
+    <div>
       <div
         onDragOver={drag(true)}
         onDragLeave={drag(false)}
@@ -181,26 +174,26 @@ function FileField({ file, onChoose, busy }: FileFieldProps) {
           drag(false)(event);
           choose(event.dataTransfer.files);
         }}
-        className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-frame border border-dashed px-4 py-5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
-          over ? "border-accent bg-accent-soft" : tooLarge ? "border-exposed" : "border-line-strong"
+        className={`q-dropzone relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-border-focus ${
+          over ? "border-brand bg-surface-selected" : tooLarge ? "border-danger-bold" : ""
         }`}
       >
-        <RecordIcon className="size-6 text-ink-2" />
-        <div className="min-w-0 flex-1 basis-60">
-          <label htmlFor={id} className="block font-medium">
-            Results of nuclei
-          </label>
-          <p id={`${id}-file`} className="text-small text-ink-2 wrap-anywhere">
-            {file === undefined ? "Choose a JSONL file, or drop it here." : `${isolated(file.name)}, ${formatBytes(file.size)}`}
-          </p>
-        </div>
+        <span className="q-empty__icon">
+          <ImportIcon />
+        </span>
+        <label htmlFor={id} className="q-h3">
+          Results of nuclei
+        </label>
+        <p id={`${id}-file`} className="q-subtle max-w-full wrap-anywhere">
+          {file === undefined ? "Choose a JSONL file, or drop it here." : `${isolated(file.name)}, ${formatBytes(file.size)}`}
+        </p>
         <input
           ref={input}
           id={id}
           type="file"
           accept=".jsonl,.ndjson,.json,.txt,application/x-ndjson"
           aria-invalid={tooLarge}
-          aria-describedby={`${id}-file${tooLarge ? ` ${id}-error` : ""}`}
+          aria-describedby={`${id}-file ${id}-limits${tooLarge ? ` ${id}-error` : ""}`}
           onChange={(event) => {
             choose(event.currentTarget.files);
             // Choosing the same file again, after it was changed, is a choice too.
@@ -220,6 +213,9 @@ function FileField({ file, onChoose, busy }: FileFieldProps) {
             {file === undefined ? "Choose a file" : "Choose another file"}
           </Button>
         </span>
+        <p id={`${id}-limits`} className="q-hint">
+          At most 10 MiB and 20,000 lines, 64 KiB in each. Run nuclei with <code>-omit-raw</code> to keep the lines short.
+        </p>
       </div>
       {tooLarge && (
         <FieldError field={id}>The file has {formatBytes(file.size)}, and at most 10 MiB are accepted. Split it and upload the parts.</FieldError>
@@ -239,45 +235,48 @@ function Outcome({ file, answer, onAnother }: { file: string; answer: NucleiUplo
   const byReason = new Map<RejectionReason, number>();
   for (const { reason } of answer.rejections) byReason.set(reason, (byReason.get(reason) ?? 0) + 1);
   return (
-    <div className="grid max-w-form gap-7">
-      <section aria-label="Result">
-        <h2 role="status" className="mb-2">
-          {accepted === 0
-            ? "No line was accepted"
-            : `${formatCount(accepted)} of ${formatCount(lines)} ${lines === 1 ? "line was" : "lines were"} accepted`}
-        </h2>
-        <div className="border-t border-line pt-3">
-          <Facts>
-            <Fact label="New cases">{none(openedCases)}</Fact>
-            <Fact label="Joined to cases">{joined === 0 ? "None" : `${formatCount(joined)}, because a case reports the same already`}</Fact>
-            <Fact label="Rejected">{none(rejected)}</Fact>
-            <Fact label="File">
-              {file}
-              <span className="block text-small text-ink-2">
-                Digest <Digest label="digest of the file" value={answer.sha256} />
-                {accepted > 0 && ", recorded with every finding"}
-              </span>
-            </Fact>
-          </Facts>
+    <>
+      <section aria-label="Result" className="q-stack gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="q-stack gap-1">
+            <h2 role="status" className="q-h2">
+              {accepted === 0
+                ? "No line was accepted"
+                : `${formatCount(accepted)} of ${formatCount(lines)} ${lines === 1 ? "line was" : "lines were"} accepted`}
+            </h2>
+            <p className="q-subtle wrap-anywhere">
+              <span className="q-mono">{isolated(file)}</span>, digest <Digest label="digest of the file" value={answer.sha256} />
+              {accepted > 0 && ", recorded with every finding"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant={accepted === 0 ? "primary" : "secondary"} onClick={onAnother}>
+              Import another file
+            </Button>
+            {accepted > 0 && (
+              <ButtonLink variant="primary" to="/cases">
+                Show the open cases
+              </ButtonLink>
+            )}
+          </div>
         </div>
-        {openedCases > 0 && (
-          <p className="mt-3 text-ink-2">New cases are checked by themselves, as soon as their domain is proven and the quota of runs allows it.</p>
-        )}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {accepted > 0 && (
-            <ButtonLink variant="primary" to="/cases">
-              Show the open cases
-            </ButtonLink>
-          )}
-          <Button variant={accepted === 0 ? "primary" : "secondary"} onClick={onAnother}>
-            Import another file
-          </Button>
-        </div>
+        <dl className="q-tiles">
+          <Tile label="New cases" value={openedCases} tone="q-tone-brand">
+            Checked by themselves, as soon as their domain is proven and the quota of runs allows it
+          </Tile>
+          <Tile label="Joined to cases" value={joined}>
+            A case reports the same already
+          </Tile>
+          <Tile label="Rejected" value={rejected} tone="q-tone-warning">
+            Nothing of these lines was stored
+          </Tile>
+        </dl>
       </section>
       {rejected > 0 && (
-        <Section
+        <Card
           title="Rejected lines"
-          note="Nothing of a line is shown or kept."
+          note="Nothing of a line is shown or kept. The number is the line in your file."
+          flush
           actions={
             <Button
               onClick={() => {
@@ -287,9 +286,25 @@ function Outcome({ file, answer, onAnother }: { file: string; answer: NucleiUplo
               Download the list
             </Button>
           }
+          {...(answer.rejections.length > shown && {
+            foot: (
+              <>
+                The first {formatCount(shown)} of {formatCount(answer.rejections.length)} lines.
+                <div className="q-push">
+                  <Button
+                    onClick={() => {
+                      setShown(shown + step);
+                    }}
+                  >
+                    Show {Math.min(step, answer.rejections.length - shown)} more
+                  </Button>
+                </div>
+              </>
+            ),
+          })}
         >
           {byReason.size > 1 && rejected > step && (
-            <ul className="mb-3 text-small text-ink-2">
+            <ul className="q-text-s q-subtle border-b border-border px-4 py-3">
               {[...byReason].map(([reason, count]) => (
                 <li key={reason}>
                   {formatCount(count)} {count === 1 ? "line" : "lines"}: {rejections[reason]}
@@ -302,29 +317,26 @@ function Outcome({ file, answer, onAnother }: { file: string; answer: NucleiUplo
             rows={answer.rejections.slice(0, shown)}
             rowKey={({ line }) => String(line)}
             columns={[
-              { header: "Line", record: "title", cell: ({ line }) => <span className="data">{line}</span> },
+              { header: "Line", record: "title", cell: ({ line }) => <span className="q-mono">{line}</span> },
               { header: "Reason", record: "line", wide: true, cell: ({ reason }) => rejections[reason] },
             ]}
           />
-          {answer.rejections.length > shown && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
-              <Button
-                onClick={() => {
-                  setShown(shown + step);
-                }}
-              >
-                Show {Math.min(step, answer.rejections.length - shown)} more
-              </Button>
-              The first {formatCount(shown)} of {formatCount(answer.rejections.length)} lines.
-            </div>
-          )}
-        </Section>
+        </Card>
       )}
-    </div>
+    </>
   );
 }
 
-const none = (count: number) => (count === 0 ? "None" : formatCount(count));
+/** One number of the result. It has a colour only if it is about something. */
+function Tile({ label, value, tone = "", children }: { label: string; value: number; tone?: string; children: string }) {
+  return (
+    <div className={`q-card q-stat ${value > 0 ? tone : ""}`}>
+      <dt className="q-stat__label">{label}</dt>
+      <dd className="q-stat__value">{formatCount(value)}</dd>
+      <dd className="q-stat__meta">{children}</dd>
+    </div>
+  );
+}
 
 /** Line and reason. The words have no quotes and no line breaks, and none begins like a formula. */
 const asCsv = (lines: readonly Rejection[]) =>

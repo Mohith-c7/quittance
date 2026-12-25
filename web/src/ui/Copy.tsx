@@ -59,7 +59,7 @@ export function CopyButton({ what, label = "Copy", value, onFailure }: CopyButto
         {result === "copied" && "Copied to the clipboard."}
       </span>
       {result === "failed" && (
-        <p role="status" className="basis-full text-small text-ink-2">
+        <p role="status" className="basis-full q-text-s q-subtle">
           The browser did not allow copying. Select the text and copy it with the keyboard.
         </p>
       )}
@@ -83,14 +83,14 @@ export function Digest({ label, value }: DigestProps) {
         type="button"
         title={value}
         onClick={copy}
-        className="hover-motion -mx-1.5 max-md:-my-3 data inline-flex items-center gap-1.5 rounded-control px-1.5 text-left text-ink-2 max-[16rem]:wrap-anywhere max-md:py-3.25 hover:bg-sunken hover:text-ink md:min-h-6"
+        className="q-digest hover-motion max-[16rem]:wrap-anywhere max-md:-my-3 max-md:py-3.25 md:min-h-6"
       >
         {shorten(value)}
-        {result === "copied" ? <span className="font-sans">Copied</span> : <CopyIcon className="size-3.5" />}
+        {result === "copied" ? <span className="font-sans">Copied</span> : <CopyIcon />}
         {" "}
         <span className="sr-only">Copy {label}</span>
       </button>
-      <span role="status" className={result === "failed" ? "text-small text-ink-2" : "sr-only"}>
+      <span role="status" className={result === "failed" ? "q-text-s q-subtle" : "sr-only"}>
         {result === "copied" && "Copied to the clipboard."}
         {result === "failed" && "The browser did not allow copying."}
       </span>

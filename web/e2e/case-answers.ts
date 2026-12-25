@@ -148,12 +148,14 @@ export class CaseAnswers {
     const severities = query.getAll("severity");
     const actor = query.get("nextActor");
     const text = query.get("q")?.toLowerCase();
+    const blocked = query.get("blocked");
     return this.inOrder(sort).filter(
       (c) =>
         view(c) &&
         (states.length === 0 || states.includes(c.state)) &&
         (severities.length === 0 || severities.includes(c.severity)) &&
         (actor === null || c.nextStep.actor === actor) &&
+        (blocked === null || (c.block !== undefined) === (blocked === "true")) &&
         (text === undefined || `${c.title} ${c.hostname}`.toLowerCase().includes(text)),
     );
   }

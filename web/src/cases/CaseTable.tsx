@@ -2,14 +2,16 @@ import { Component, Fragment, memo, useDeferredValue, type MouseEvent, type Reac
 import { Link } from "react-router";
 
 import type { Case, CaseCounts, NextActor } from "../api/cases";
-import { caseStates, type CaseState } from "../ui/CaseState";
+import { CaseStateMark } from "../ui/CaseState";
 import { formatCount } from "../ui/clock";
 import { Due } from "../ui/Due";
 import { DownIcon, UpIcon } from "../ui/icons";
-import { outcomes, RelaxedNetworkRules, SingleVantagePoint } from "../ui/Outcome";
+import { RelaxedNetworkRules, SingleVantagePoint } from "../ui/Outcome";
 import { SeverityMark } from "../ui/Severity";
 import { Skeleton } from "../ui/States";
+import { Time } from "../ui/Time";
 import { CaseChain } from "./chain";
+import { SeenDot } from "./SeenDot";
 import { params, toAddress, withChange } from "./view";
 import { claimLabel, groupNames, otherName, placeOf, runSummary, titleOf, waitText } from "./words";
 
@@ -30,8 +32,8 @@ export function rowAction({ nextStep }: Case): RowAction | undefined {
 /** The columns that can be sorted, with the direction that comes first: the most urgent on top. */
 const sortable = {
   Severity: ["severity", "-severity"],
-  Exposure: ["title", "title"],
-  State: ["state", "state"],
+  Case: ["title", "title"],
+  "State and proof": ["state", "state"],
   "Last run": ["last_run", "-last_run"],
   Due: ["due", "due"],
 } as const;
@@ -40,17 +42,13 @@ const sortable = {
 const isSingle = ({ lastRun, verification }: Case) => lastRun?.policy.n === 1 || verification?.rule.n === 1;
 const isRelaxed = ({ lastRun }: Case) => lastRun?.netguard === "relaxed";
 
-/** The states with the longest labels. Only a list that has one of them gives them their room. */
-const longStates: ReadonlySet<CaseState> = new Set(["closed_verified", "closed_attested", "not_reproduced", "risk_accepted"]);
-
 const columns = [
   { name: "Severity", className: "severity" },
-  { name: "Exposure", className: "exposure" },
-  { name: "State", className: "state" },
-  { name: "Proof so far", className: "proof" },
+  { name: "Case", className: "exposure" },
+  { name: "State and proof", className: "state" },
   { name: "Last run", className: "seen" },
   { name: "Due", className: "due" },
-  { name: "Next", className: "next" },
+  { name: "Next step", className: "next" },
 ];
 
 /** What the table tells its page. */
@@ -198,24 +196,22 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
     return (
       <tr key={actor} role="row" className="group">
         <th role="rowheader" scope="rowgroup" colSpan={span}>
-          <div>
-            <b>{groupNames[actor]}</b>
-            <span className="font-normal text-ink-2">
-              {total === undefined ? "" : here === total ? formatCount(total) : `${formatCount(here)} of ${formatCount(total)}`}
-            </span>
-            {onlyGroup !== undefined ? (
-              <Link to={groupAddress()} state={{ text }} className="link font-normal">
-                Show every group
+          <b>{groupNames[actor]}</b>
+          {total !== undefined && (
+            <span className="q-subtle">{here === total ? formatCount(total) : `${formatCount(here)} of ${formatCount(total)}`}</span>
+          )}
+          {onlyGroup !== undefined ? (
+            <Link to={groupAddress()} state={{ text }} className="q-link q-link--alone q-push md:whitespace-nowrap">
+              Show every group
+            </Link>
+          ) : (
+            total !== undefined && (
+              <Link to={groupAddress(actor)} state={{ text }} className="q-link q-link--alone q-push md:whitespace-nowrap">
+                {here === total ? "Show only these" : `Show all ${formatCount(total)}`}
+                <span className="sr-only">: {groupNames[actor]}</span>
               </Link>
-            ) : (
-              total !== undefined && (
-                <Link to={groupAddress(actor)} state={{ text }} className="link font-normal">
-                  {here === total ? "Show only these" : `Show all ${formatCount(total)}`}
-                  <span className="sr-only">: {groupNames[actor]}</span>
-                </Link>
-              )
-            )}
-          </div>
+            )
+          )}
         </th>
       </tr>
     );
@@ -255,12 +251,9 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
       role="table"
       aria-label="Cases"
       aria-busy={busy || undefined}
-      className="cases"
+      className={`cases q-table ${compact ? "q-table--compact" : ""}`}
       data-marks={marked === undefined ? undefined : ""}
       data-compact={compact ? "" : undefined}
-      data-panel={selected !== undefined ? "" : undefined}
-      data-short-states={rows.some(({ state }) => longStates.has(state)) ? undefined : ""}
-      data-single={rows.some((row) => isSingle(row) || isRelaxed(row)) ? "" : undefined}
       data-text={rows.some(({ lastRun }) => lastRun !== undefined && lastRun.results.length > mostMarks) ? "" : undefined}
     >
       <thead role="rowgroup">
@@ -288,7 +281,7 @@ export const CaseTable = memo(function CaseTable(props: CaseTableProps) {
       <RowInUseStays question={address} waiting={busy} />
       <tbody role="rowgroup" onClick={onClick}>
         {instead !== undefined ? (
-          <tr role="row" className="instead">
+          <tr role="row" className="instead q-table__instead">
             <td role="cell" colSpan={span}>
               {instead}
             </td>
@@ -355,7 +348,6 @@ interface CaseRowProps {
 }
 
 const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowProps) {
-  const { label, Icon, color } = caseStates[c.state];
   const action = rowAction(c);
   const title = titleOf(c);
   const { lastRun } = c;
@@ -363,7 +355,7 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
   const name = c.nextStep.actor === "other" && c.nextStep.who === "person" ? otherName(c.nextStep) : undefined;
   const place = placeOf(c);
   return (
-    <tr role="row" className="case" data-case={c.id} data-selected={selected ? "" : undefined}>
+    <tr role="row" className="case" data-case={c.id} data-selected={selected ? "" : undefined} data-marked={marked === true ? "" : undefined}>
       {marked !== undefined && (
         <td role="cell" className="pick">
           <input type="checkbox" aria-label={`Select ${title}, ${c.hostname}`} checked={marked} onChange={ignore} />
@@ -375,10 +367,10 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
       <td role="cell" className="exposure">
         <div>
           {/* Not a Link: each of them would be drawn again at every change of the address, so at every step with j. */}
-          <a href={`/cases/${c.id}`} title={title} className="title">
+          <a href={`/cases/${c.id}`} title={title} className="title q-link--strong">
             {title}
           </a>
-          <span className="host" title={c.hostname}>
+          <span className="host q-mono q-subtlest" title={c.hostname}>
             <BreakAfterDots>{c.hostname}</BreakAfterDots>
           </span>
           {isSingle(c) && <SingleVantagePoint />}
@@ -386,44 +378,44 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
         </div>
       </td>
       <td role="cell" className="state">
-        <span className="inline-flex items-center gap-1.5 font-medium">
-          <Icon className={`size-4 ${color}`} />
-          {label}
-        </span>
-      </td>
-      <td role="cell" className="proof">
-        <CaseChain of={c} />
+        <div className="q-cell q-cell--stack gap-1">
+          <CaseStateMark state={c.state} />
+          <CaseChain of={c} />
+        </div>
       </td>
       <td role="cell" className="seen">
         {lastRun === undefined ? (
-          <span className="text-small text-ink-2">{c.mapping.verifiable ? "Not run" : "No recipe"}</span>
+          <span className="q-text-s q-subtlest">{c.mapping.verifiable ? "Not run" : "No recipe"}</span>
         ) : (
-          <div>
+          <div className="q-cell q-cell--stack gap-1">
             {lastRun.results.length <= mostMarks && (
               <span className="marks" aria-hidden="true">
-                {lastRun.results.map((result) => {
-                  if (result.state !== "observed") return <span key={result.vantage.id} title={result.vantage.name} className="grid size-4 place-items-center text-ink-2">–</span>;
-                  const { Icon: Mark, color: tone } = outcomes[result.outcome];
-                  return (
-                    <span key={result.vantage.id} title={result.vantage.name}>
-                      <Mark className={`size-4 ${tone}`} />
-                    </span>
-                  );
-                })}
+                {lastRun.results.map((result) => (
+                  <SeenDot key={result.vantage.id} result={result} title={result.vantage.name} />
+                ))}
               </span>
             )}
-            <span className={lastRun.results.length <= mostMarks ? "seen-text" : "seen-alone"} title={runSummary(lastRun)}>
+            <span className={`q-text-s q-subtle ${lastRun.results.length <= mostMarks ? "seen-text" : "seen-alone"}`} title={runSummary(lastRun)}>
               <KeepTogether>{runSummary(lastRun)}</KeepTogether>
             </span>
           </div>
         )}
       </td>
       <td role="cell" className="due">
-        <Due value={c.dueAt} now={now} />
+        <div className="q-cell q-cell--stack">
+          {c.dueAt !== undefined && (
+            <span className="when">
+              <Time value={c.dueAt} />
+            </span>
+          )}
+          <span className="q-text-s q-subtle">
+            <Due value={c.dueAt} now={now} />
+          </span>
+        </div>
       </td>
       <td role="cell" className="next">
         {place !== undefined ? (
-          <a href={place} title={wait} className="act">
+          <a href={place} title={wait} className="act q-link q-link--alone">
             <span className="step">
               <BreakAfterDots>{wait}</BreakAfterDots>
               <span className="sr-only">
@@ -432,12 +424,12 @@ const CaseRow = memo(function CaseRow({ of: c, selected, marked, now }: CaseRowP
             </span>
           </a>
         ) : action === undefined ? (
-          <span className="wait" title={wait}>
+          <span className="wait q-text-s q-subtle" title={wait}>
             {name !== undefined && <span className="who">{name}</span>}
             <KeepTogether>{wait.slice(name?.length ?? 0)}</KeepTogether>
           </span>
         ) : (
-          <button type="button" className="act" data-action={action}>
+          <button type="button" className="act q-link q-link--alone" data-action={action}>
             {action === "claim_fix" ? claimLabel(c) : "Check again"}
             <span className="sr-only">
               : {title}, {c.hostname}

@@ -193,7 +193,7 @@ test("what belongs to a verdict is never cut off by a long title", async ({ page
   }
 });
 
-test("in every font the case list has state and due on one line, below their heads, and breaks no word", async ({ page }) => {
+test("in every font the case list has the state on one line and the due date over the time left where there is room, below their heads, and breaks no word", async ({ page }) => {
   await serve(page, { replies: { "GET /cases": ok({ items: everyStep() }) } });
   const rows = page.locator("tr.case");
   const cell = (name: string) => page.locator(`td.${name}`);
@@ -209,7 +209,12 @@ test("in every font the case list has state and due on one line, below their hea
         if (width >= 1024) {
           const hosts = await page.locator("tr.case .host").evaluateAll((all) => all.map((host) => host.getBoundingClientRect().width));
           expect.soft(Math.min(...hosts), `room for a host name on ${where}`).toBeGreaterThan(25);
-          for (const name of ["state", "due"]) expect.soft(await lines(cell(name)), `lines of ${name} on ${where}`).toEqual(Array(18).fill(1));
+          for (const [name, count] of [["state", 1], ["due", width >= 1440 ? 2 : 1]] as const) {
+            const shown = await lines(cell(name));
+            // Beside the panel the list leaves out the due date, because the panel has it.
+            if (name === "due" && width >= 1440 && path.includes("case=")) expect.soft(shown, `due on ${where}`).toEqual([]);
+            else expect.soft(shown, `lines of ${name} on ${where}`).toEqual(Array(18).fill(count));
+          }
         }
         if (width >= 768) {
           const lefts = (selector: string) => page.locator(selector).first().evaluate((row) => [...row.children].filter((c) => c.checkVisibility()).map((c) => Math.round(c.getBoundingClientRect().left)));
@@ -311,6 +316,10 @@ for (const { view, panel, rows, most, mostWide } of [
       for (const [width, limit] of Object.entries(most)) {
         await page.setViewportSize({ width: Number(width), height: 900 });
         expect.soft((await cut("title")).length, `titles cut at ${width} px`).toBeLessThanOrEqual(limit);
+        // The panel stands beside the list from 1440 px on, and has the last run and the due date.
+        if (panel && Number(width) >= 1440) {
+          expect.soft((await page.locator("tr.case .exposure").first().boundingBox())?.width, `the column of the titles at ${width} px`).toBeGreaterThanOrEqual(280);
+        }
       }
     }
     await setWideFont(page, true);

@@ -13,11 +13,11 @@ export function SecretValue({ label, value, lines = false }: { label: string; va
     if (text.current !== null) window.getSelection()?.selectAllChildren(text.current);
   };
   return (
-    <div>
-      <p id={id} className="mb-1 font-medium">
+    <div className="q-field">
+      <p id={id} className="q-label">
         {label}
       </p>
-      <div className="flex flex-wrap items-center gap-2.5 rounded-control border border-line-strong bg-sunken px-3 py-2">
+      <div className="q-codeblock flex flex-wrap items-center gap-2.5">
         {/* Focusable, so that the keyboard can select it where the browser offers no clipboard. */}
         <code
           ref={text}
@@ -26,7 +26,7 @@ export function SecretValue({ label, value, lines = false }: { label: string; va
           aria-labelledby={id}
           tabIndex={0}
           onFocus={select}
-          className={`min-w-0 flex-1 basis-40 text-body ${lines ? "break-all whitespace-pre-line" : "wrap-anywhere"}`}
+          className={`min-w-0 flex-1 basis-40 ${lines ? "break-all whitespace-pre-line" : "wrap-anywhere"}`}
         >
           {value}
         </code>
@@ -60,7 +60,7 @@ export function OneTimeSecret(props: OneTimeSecretProps) {
   const [confirmed, setConfirmed] = useState(false);
   return (
     <Dialog persistent title={title} description={description} onClose={onDone}>
-      <div className="grid gap-3">
+      <div className="grid gap-4">
         <SecretValue label={label} value={value} />
         {children}
         <Checkbox

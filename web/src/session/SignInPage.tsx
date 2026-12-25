@@ -25,7 +25,7 @@ export function SignInPage() {
 
   return (
     <GuestLayout title="Sign in">
-      <div className="grid gap-4">
+      <div className="q-stack gap-5">
         {email !== undefined && <Notice tone="info">Quittance is set up. Sign in to continue.</Notice>}
         {expired && attempt.isIdle && (
           <Notice tone="info">
@@ -41,10 +41,10 @@ export function SignInPage() {
             attempt.mutate(values);
           }}
         >
-          <TextField name="email" label="Email" type="email" autoComplete="username" defaultValue={email} required />
-          <TextField name="password" label="Password" type="password" autoComplete="current-password" required />
+          <TextField name="email" className="q-input--lg" label="Email" type="email" autoComplete="username" defaultValue={email} required />
+          <TextField name="password" className="q-input--lg" label="Password" type="password" autoComplete="current-password" required />
           <Actions>
-            <Button type="submit" variant="primary" pending={attempt.isPending} pendingLabel="Signing in…">
+            <Button type="submit" variant="primary" size="large" className="q-btn--block" pending={attempt.isPending} pendingLabel="Signing in…">
               Sign in
             </Button>
           </Actions>

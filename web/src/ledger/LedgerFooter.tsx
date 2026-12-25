@@ -4,16 +4,17 @@ import { Time } from "../ui/Time";
 import { EntryLink } from "./EntryLink";
 import { useCurrentKey, useLedgerHead } from "./head";
 
-/** At the end of every page: how far the ledger reaches, and the key that signs it. */
+/** At the foot of the side menu, on every page: how far the ledger reaches, and the key that signs it. */
 export function LedgerFooter() {
   const canRead = usePermission("ledger.read");
   const head = useLedgerHead(canRead).data;
   const key = useCurrentKey(canRead).data;
   return (
-    <footer className="flex shrink-0 flex-wrap items-center gap-x-5.5 gap-y-0.5 border-t border-line bg-ground px-gutter py-1 text-small text-ink-2 max-md:py-2">
+    // It stays the landmark for what concerns the whole application, although it no longer lies below the page.
+    <footer className="q-sidenav__foot">
       {head !== undefined && head !== null && (
-        <span className="inline-flex flex-wrap gap-x-2">
-          <span>
+        <span className="grid gap-1">
+          <span className="q-strong">
             Ledger head <EntryLink entry={head.seq} />
           </span>{" "}
           <Time value={head.recordedAt} />
@@ -21,10 +22,11 @@ export function LedgerFooter() {
       )}
       {key !== undefined && key !== null && (
         <span>
-          Ledger key <Digest label="fingerprint of the ledger key" value={key.fingerprint} />
+          <span className="sr-only">Ledger key </span>
+          <Digest label="fingerprint of the ledger key" value={key.fingerprint} />
         </span>
       )}
-      <span className="md:ml-auto">All times are UTC.</span>
+      <span>All times are UTC.</span>
     </footer>
   );
 }

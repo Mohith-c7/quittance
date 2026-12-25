@@ -41,25 +41,25 @@ export function FirstSteps({ canAdd }: { canAdd: boolean }) {
     <EmptyState Icon={NewIcon} title="No cases yet">
       {about}
       {items !== undefined && (
-        <ol aria-label="First steps" className="mt-5 grid gap-px border-y border-line text-left text-ink">
+        <ol aria-label="First steps" className="mt-4 overflow-hidden rounded-lg border border-border text-left text-text">
           <Step n={1} title="Prove a domain">
             {proven !== undefined ? (
               <p className="flex flex-wrap items-center gap-x-3">
-                <Link to={`/domains/${proven.id}`} className="link">
+                <Link to={`/domains/${proven.id}`} className="q-link q-link--alone">
                   {proven.name}
                 </Link>
                 <ProofMark state={proven.proof.state} />
               </p>
             ) : waiting !== undefined ? (
               <>
-                <p className="mb-2.5 text-ink-2">The DNS record of {waiting.name} has not been seen yet.</p>
+                <p className="mb-2.5 text-text-subtle">The DNS record of {waiting.name} has not been seen yet.</p>
                 <ButtonLink variant="primary" to={`/domains/${waiting.id}`}>
                   Prove {waiting.name}
                 </ButtonLink>
               </>
             ) : (
               <>
-                <p className="mb-2.5 text-ink-2">Show with one DNS record that you control it. Quittance checks nothing without that.</p>
+                <p className="mb-2.5 text-text-subtle">Show with one DNS record that you control it. Quittance checks nothing without that.</p>
                 <ButtonLink variant="primary" to="/domains" state={openForm}>
                   Add a domain
                 </ButtonLink>
@@ -69,7 +69,7 @@ export function FirstSteps({ canAdd }: { canAdd: boolean }) {
           {quorum !== undefined && <VantageStep quorum={quorum} main={proven !== undefined} />}
           <Step n={quorum === undefined ? 2 : 3} title="Add or import a finding">
             {waiting === undefined ? (
-              <p className="text-ink-2">Findings are accepted only for host names under your domains, so the domain comes first.</p>
+              <p className="text-text-subtle">Findings are accepted only for host names under your domains, so the domain comes first.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 <AddFindings main={proven !== undefined && (quorum === undefined || quorum.available >= quorum.m)} />
@@ -91,7 +91,7 @@ function VantageStep({ quorum, main }: { quorum: VantageList["quorum"]; main: bo
   const { enough, what, effect } = quorumEffect(quorum);
   return (
     <Step n={2} title="Have enough vantage points">
-      <p className="text-ink-2">
+      <p className="text-text-subtle">
         {what} {!enough && effect} {!enough && !canManage && "Operators of this installation can add one."}
       </p>
       {!enough && canManage && (
@@ -107,12 +107,12 @@ function VantageStep({ quorum, main }: { quorum: VantageList["quorum"]; main: bo
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
-    <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] border-line py-3 not-first:border-t">
-      <span aria-hidden="true" className="font-bold">
+    <li className="flex items-start gap-3 border-border p-4 not-first:border-t">
+      <span aria-hidden="true" className="q-badge">
         {n}
       </span>
-      <div className="min-w-0">
-        <h2 className="mb-0.5 text-body">{title}</h2>
+      <div className="q-grow">
+        <h2 className="q-h4 mb-1">{title}</h2>
         {children}
       </div>
     </li>

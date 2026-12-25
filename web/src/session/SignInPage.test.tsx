@@ -16,7 +16,7 @@ async function signIn() {
 test("signs in", async () => {
   const { sent } = start(json(adminSession));
   await signIn();
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   expect(sent.find((r) => r.route === "POST /api/v1/session")?.body).toEqual({
     email: "ada@example.com",
     password: "correct horse battery",

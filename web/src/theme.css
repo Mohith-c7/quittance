@@ -1,91 +1,231 @@
 /*
- * The tokens of docs/design/DESIGN.md, section 2. Nothing else defines a colour, a size of text, a radius or a
- * shadow: Tailwind's own theme is not imported, so its palette does not exist here.
- * src/theme.test.ts reads this file, compares it with the document and computes the contrast of the pairs.
+ * The tokens of docs/design/DESIGN.md, section 2, in three tiers.
+ *   1. The reference palette, --ref-*: raw values. Nothing outside this file uses them.
+ *   2. The tokens below, each with a job. They change with the theme, and they are all that a component may use.
+ *   3. The components, in ui/components.css.
+ * Nothing else defines a colour, a size of text, a radius or a shadow: Tailwind's own theme is not imported, so its
+ * palette does not exist here. src/theme.test.ts reads this file, compares it with the document and computes the
+ * contrast of the pairs.
  */
 
 @layer theme {
-  @theme static {
-    --color-surface: #ffffff;
-    --color-sunken: #f5f8f6;
-    --color-ground: #eef2f0;
-    --color-line: #d5ddd9;
-    --color-line-strong: #7a8882;
-    --color-ink: #12201b;
-    --color-ink-2: #43534d;
-    --color-ink-3: #5a6963;
-    --color-inverse: #ffffff;
-    --color-accent: #1f4db3;
-    --color-accent-strong: #173c8f;
-    --color-accent-soft: #e6edfb;
-    --color-on-accent: #ffffff;
-    --color-exposed: #b02a12;
-    --color-exposed-soft: #fbeae5;
-    --color-clear: #0a5f6d;
-    --color-clear-soft: #e0f0f3;
-    --color-unsure: #7d4f00;
-    --color-unsure-soft: #faf0da;
-    --color-proven: #0e6b45;
-    --color-proven-soft: #e2f3ea;
+  :root {
+    --ref-neutral-0: #ffffff;
+    --ref-neutral-50: #f7f8fa;
+    --ref-neutral-100: #f0f2f5;
+    --ref-neutral-150: #e6e9ef;
+    --ref-neutral-200: #e3e6eb;
+    --ref-neutral-300: #cdd2da;
+    --ref-neutral-350: #b3bcc9;
+    --ref-neutral-400: #a6aebb;
+    --ref-neutral-450: #8f9aab;
+    --ref-neutral-500: #7a8494;
+    --ref-neutral-550: #6b7687;
+    --ref-neutral-600: #626d7e;
+    --ref-neutral-700: #46505f;
+    --ref-neutral-750: #3a4454;
+    --ref-neutral-800: #2a3240;
+    --ref-neutral-850: #1d2430;
+    --ref-neutral-900: #161c26;
+    --ref-neutral-950: #0f141c;
 
-    --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --ref-blue-50: #eef4ff;
+    --ref-blue-100: #dce8ff;
+    --ref-blue-200: #c4d8ff;
+    --ref-blue-250: #a9c6ff;
+    --ref-blue-300: #8fb4ff;
+    --ref-blue-500: #2f6beb;
+    --ref-blue-600: #1d56d0;
+    --ref-blue-700: #1846ab;
+    --ref-blue-800: #163a87;
+    --ref-blue-900: #15294f;
+    --ref-blue-950: #0b1b3d;
+
+    --ref-red-50: #fff0ee;
+    --ref-red-100: #ffdad5;
+    --ref-red-300: #ff9a92;
+    --ref-red-600: #c8322b;
+    --ref-red-700: #a6261f;
+    --ref-red-900: #3d1917;
+
+    --ref-orange-50: #fff3e8;
+    --ref-orange-100: #ffe0c2;
+    --ref-orange-300: #ffa866;
+    --ref-orange-600: #c25100;
+    --ref-orange-700: #9e4200;
+    --ref-orange-900: #3d230c;
+
+    --ref-amber-50: #fff7d6;
+    --ref-amber-100: #fcebaa;
+    --ref-amber-300: #f2c14e;
+    --ref-amber-600: #946f00;
+    --ref-amber-700: #7a5a00;
+    --ref-amber-900: #3a2d08;
+
+    --ref-green-50: #e9f7ef;
+    --ref-green-100: #cdebd9;
+    --ref-green-300: #62d6a2;
+    --ref-green-600: #1b7f4b;
+    --ref-green-700: #166a3e;
+    --ref-green-900: #12301f;
+
+    --ref-teal-50: #e6f6f8;
+    --ref-teal-100: #c5eaef;
+    --ref-teal-300: #62ccdb;
+    --ref-teal-600: #0b7285;
+    --ref-teal-700: #095c6c;
+    --ref-teal-900: #0d3037;
+
+    --ref-purple-50: #f3eeff;
+    --ref-purple-100: #e4d9ff;
+    --ref-purple-300: #bda4ff;
+    --ref-purple-600: #6941c6;
+    --ref-purple-700: #5531a8;
+    --ref-purple-900: #2a1f4d;
+  }
+
+  @theme static {
+    --color-bg: var(--ref-neutral-50);
+    --color-surface: var(--ref-neutral-0);
+    --color-surface-sunken: var(--ref-neutral-100);
+    --color-surface-overlay: var(--ref-neutral-0);
+    --color-surface-hover: var(--ref-neutral-100);
+    --color-surface-pressed: var(--ref-neutral-200);
+    --color-surface-selected: var(--ref-blue-50);
+    --color-surface-inverse: var(--ref-neutral-900);
+    --color-text: var(--ref-neutral-900);
+    --color-text-subtle: var(--ref-neutral-700);
+    --color-text-subtlest: var(--ref-neutral-600);
+    --color-text-disabled: var(--ref-neutral-400);
+    --color-text-inverse: var(--ref-neutral-0);
+    --color-link: var(--ref-blue-600);
+    --color-border: var(--ref-neutral-200);
+    --color-border-bold: var(--ref-neutral-300);
+    --color-border-input: var(--ref-neutral-500);
+    --color-border-focus: var(--ref-blue-500);
+    --color-brand: var(--ref-blue-600);
+    --color-brand-hover: var(--ref-blue-700);
+    --color-brand-pressed: var(--ref-blue-800);
+    --color-on-brand: var(--ref-neutral-0);
+    --color-on-bold: var(--ref-neutral-0);
+    --color-neutral-bg: var(--ref-neutral-200);
+    --color-neutral-bg-subtle: var(--ref-neutral-100);
+    --color-neutral-text: var(--ref-neutral-700);
+    --color-neutral-bold: var(--ref-neutral-600);
+    --color-brand-bg: var(--ref-blue-100);
+    --color-brand-bg-subtle: var(--ref-blue-50);
+    --color-brand-text: var(--ref-blue-700);
+    --color-brand-bold: var(--ref-blue-600);
+    --color-info-bg: var(--ref-teal-100);
+    --color-info-bg-subtle: var(--ref-teal-50);
+    --color-info-text: var(--ref-teal-700);
+    --color-info-bold: var(--ref-teal-600);
+    --color-success-bg: var(--ref-green-100);
+    --color-success-bg-subtle: var(--ref-green-50);
+    --color-success-text: var(--ref-green-700);
+    --color-success-bold: var(--ref-green-600);
+    --color-warning-bg: var(--ref-amber-100);
+    --color-warning-bg-subtle: var(--ref-amber-50);
+    --color-warning-text: var(--ref-amber-700);
+    --color-warning-bold: var(--ref-amber-600);
+    --color-high-bg: var(--ref-orange-100);
+    --color-high-bg-subtle: var(--ref-orange-50);
+    --color-high-text: var(--ref-orange-700);
+    --color-high-bold: var(--ref-orange-600);
+    --color-danger-bg: var(--ref-red-100);
+    --color-danger-bg-subtle: var(--ref-red-50);
+    --color-danger-text: var(--ref-red-700);
+    --color-danger-bold: var(--ref-red-600);
+    --color-discovery-bg: var(--ref-purple-100);
+    --color-discovery-bg-subtle: var(--ref-purple-50);
+    --color-discovery-text: var(--ref-purple-700);
+    --color-discovery-bold: var(--ref-purple-600);
+    --color-scrim: rgb(15 20 28 / 0.5);
+    /* A button on the inverse surface, in either theme. */
+    --color-inverse-control: rgb(127 127 127 / 0.28);
+    /* The place of the scroll bar beside the backdrop of a dialog, which does not reach it. */
+    --color-bg-behind: color-mix(in srgb, var(--color-bg), var(--ref-neutral-950));
+
+    --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --font-weight-normal: 400;
-    --font-weight-medium: 550;
-    --font-weight-bold: 650;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    /* The weight of a heading. The type has no heavier one. */
+    --font-weight-bold: 600;
 
     /* Sizes are in rem, so that they follow the size of text that a person has set in the browser. */
-    --text-title: 1.375rem;
-    --text-title--line-height: 1.75rem;
-    --text-count: 1.625rem;
-    --text-count--line-height: 1.875rem;
-    --text-section: 1rem;
-    --text-section--line-height: 1.5rem;
+    --text-display: 1.75rem;
+    --text-display--line-height: 2rem;
+    --text-display--font-weight: 600;
+    --text-heading-xl: 1.5rem;
+    --text-heading-xl--line-height: 1.75rem;
+    --text-heading-xl--font-weight: 600;
+    --text-heading-l: 1.25rem;
+    --text-heading-l--line-height: 1.5rem;
+    --text-heading-l--font-weight: 600;
+    --text-heading-m: 1rem;
+    --text-heading-m--line-height: 1.25rem;
+    --text-heading-m--font-weight: 600;
+    --text-heading-s: 0.875rem;
+    --text-heading-s--line-height: 1.25rem;
+    --text-heading-s--font-weight: 600;
+    --text-heading-xs: 0.75rem;
+    --text-heading-xs--line-height: 1rem;
+    --text-heading-xs--font-weight: 600;
     --text-body: 0.875rem;
     --text-body--line-height: 1.25rem;
-    --text-small: 0.8125rem;
-    --text-small--line-height: 1.125rem;
-    --text-data: 0.78125rem;
-    --text-data--line-height: 1.125rem;
-    --text-key: 0.75rem;
-    --text-key--line-height: 1rem;
-    /* Only for the time under a run in the witness table of a phone. */
-    --text-tiny: 0.71875rem;
-    --text-tiny--line-height: 1rem;
+    --text-body-s: 0.75rem;
+    --text-body-s--line-height: 1rem;
+    --text-code: 0.78125rem;
+    --text-code--line-height: 1.125rem;
+    /* Only for initials in an avatar and the name of a key: neither is text to read. */
+    --text-mark: 0.6875rem;
+    --text-mark--line-height: 1rem;
 
-    /* One step is 4 px. The steps in use are 1, 2, 3, 4, 5, 6, 8 and 10. */
+    /* One step is 4 px. */
     --spacing: 0.25rem;
-    /* The heights and the gutter of a phone. From 768 px they get their other values below. */
-    --spacing-gutter: 1rem;
+    --spacing-gutter: clamp(1rem, 3vw, 2rem);
+    /* The heights of controls on a phone, where a finger has to hit them. From 768 px they are smaller, below. */
+    --spacing-control-sm: 2.75rem;
     --spacing-control: 2.75rem;
-    --spacing-bar: 3.5rem;
-    --spacing-row: 2.375rem;
+    --spacing-control-lg: 2.75rem;
+    --spacing-row: 2.75rem;
+    --spacing-topbar: 3.5rem;
+    --spacing-sidenav: 15.5rem;
+    --spacing-drawer: 26.25rem;
 
-    --radius-label: 3px;
-    --radius-control: 5px;
-    --radius-frame: 6px;
-    --radius-dialog: 8px;
+    --radius-sm: 0.25rem;
+    --radius-md: 0.375rem;
+    --radius-lg: 0.5rem;
+    --radius-xl: 0.75rem;
+    --radius-full: 999px;
 
-    --shadow-float: 0 8px 24px rgb(0 0 0 / 0.16);
-    --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.28);
-    --shadow-panel: -10px 0 30px rgb(0 0 0 / 0.16);
+    --shadow-raised: 0 1px 2px rgb(15 20 28 / 0.08), 0 0 1px rgb(15 20 28 / 0.2);
+    --shadow-overlay: 0 8px 16px -2px rgb(15 20 28 / 0.14), 0 0 1px rgb(15 20 28 / 0.24);
+    --shadow-modal: 0 24px 40px -8px rgb(15 20 28 / 0.24), 0 0 1px rgb(15 20 28 / 0.3);
 
-    --container-prose: 76ch;
+    --container-prose: 72ch;
     --container-form: 40rem;
+    --container-narrow: 47.5rem;
     --container-guest: 25rem;
     /* The same column with the gutters of the page at its sides. */
     --container-guest-page: calc(var(--container-guest) + 2 * var(--spacing-gutter));
-    --container-dialog: 37.5rem;
+    --container-dialog: 35rem;
 
     --breakpoint-md: 48rem;
     --breakpoint-lg: 64rem;
     --breakpoint-xl: 75rem;
-    --breakpoint-2xl: 87.5rem;
+    /* From here on a panel has room beside its list. */
+    --breakpoint-2xl: 90rem;
 
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
     --default-font-family: var(--font-sans);
     --default-mono-font-family: var(--font-mono);
-    --default-transition-duration: 120ms;
+    /* Of a hover. A drawer takes --duration-base. */
+    --default-transition-duration: 100ms;
     --default-transition-timing-function: linear;
+    --duration-base: 200ms;
   }
 
   :root {
@@ -95,34 +235,72 @@
   /* public/theme.js always sets the attribute, from the choice of the person or of the system. */
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --color-surface: #141b19;
-    --color-sunken: #1a2321;
-    --color-ground: #0d1211;
-    --color-line: #2b3734;
-    --color-line-strong: #71817b;
-    --color-ink: #e8eeeb;
-    --color-ink-2: #b3c0bb;
-    --color-ink-3: #96a59f;
-    --color-inverse: #0d1211;
-    --color-accent: #92b4ff;
-    --color-accent-strong: #b3caff;
-    --color-accent-soft: #1b2947;
-    --color-on-accent: #0b1733;
-    --color-exposed: #ff9a83;
-    --color-exposed-soft: #361c16;
-    --color-clear: #70cddb;
-    --color-clear-soft: #10302f;
-    --color-unsure: #e6b45c;
-    --color-unsure-soft: #30260f;
-    --color-proven: #6ccf9f;
-    --color-proven-soft: #132e23;
+    --color-bg: var(--ref-neutral-950);
+    --color-surface: var(--ref-neutral-900);
+    --color-surface-sunken: var(--ref-neutral-950);
+    --color-surface-overlay: var(--ref-neutral-850);
+    --color-surface-hover: var(--ref-neutral-850);
+    --color-surface-pressed: var(--ref-neutral-800);
+    --color-surface-selected: var(--ref-blue-900);
+    --color-surface-inverse: var(--ref-neutral-100);
+    --color-text: var(--ref-neutral-150);
+    --color-text-subtle: var(--ref-neutral-350);
+    --color-text-subtlest: var(--ref-neutral-450);
+    --color-text-disabled: var(--ref-neutral-600);
+    --color-text-inverse: var(--ref-neutral-950);
+    --color-link: var(--ref-blue-300);
+    --color-border: var(--ref-neutral-800);
+    --color-border-bold: var(--ref-neutral-750);
+    --color-border-input: var(--ref-neutral-550);
+    --color-border-focus: var(--ref-blue-300);
+    --color-brand: var(--ref-blue-300);
+    --color-brand-hover: var(--ref-blue-250);
+    --color-brand-pressed: var(--ref-blue-200);
+    --color-on-brand: var(--ref-blue-950);
+    --color-on-bold: var(--ref-neutral-950);
+    --color-neutral-bg: var(--ref-neutral-800);
+    --color-neutral-bg-subtle: var(--ref-neutral-850);
+    --color-neutral-text: var(--ref-neutral-350);
+    --color-neutral-bold: var(--ref-neutral-450);
+    --color-brand-bg: var(--ref-blue-900);
+    --color-brand-bg-subtle: var(--ref-blue-900);
+    --color-brand-text: var(--ref-blue-250);
+    --color-brand-bold: var(--ref-blue-300);
+    --color-info-bg: var(--ref-teal-900);
+    --color-info-bg-subtle: var(--ref-teal-900);
+    --color-info-text: var(--ref-teal-300);
+    --color-info-bold: var(--ref-teal-300);
+    --color-success-bg: var(--ref-green-900);
+    --color-success-bg-subtle: var(--ref-green-900);
+    --color-success-text: var(--ref-green-300);
+    --color-success-bold: var(--ref-green-300);
+    --color-warning-bg: var(--ref-amber-900);
+    --color-warning-bg-subtle: var(--ref-amber-900);
+    --color-warning-text: var(--ref-amber-300);
+    --color-warning-bold: var(--ref-amber-300);
+    --color-high-bg: var(--ref-orange-900);
+    --color-high-bg-subtle: var(--ref-orange-900);
+    --color-high-text: var(--ref-orange-300);
+    --color-high-bold: var(--ref-orange-300);
+    --color-danger-bg: var(--ref-red-900);
+    --color-danger-bg-subtle: var(--ref-red-900);
+    --color-danger-text: var(--ref-red-300);
+    --color-danger-bold: var(--ref-red-300);
+    --color-discovery-bg: var(--ref-purple-900);
+    --color-discovery-bg-subtle: var(--ref-purple-900);
+    --color-discovery-text: var(--ref-purple-300);
+    --color-discovery-bold: var(--ref-purple-300);
+    --color-scrim: rgb(0 0 0 / 0.6);
+    --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 1px rgb(0 0 0 / 0.6);
+    --shadow-overlay: 0 8px 16px -2px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+    --shadow-modal: 0 24px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
   }
 
   @media (width >= 48rem) {
     :root {
-      --spacing-gutter: 1.25rem;
+      --spacing-control-sm: 1.5rem;
       --spacing-control: 2rem;
-      --spacing-bar: 3rem;
+      --spacing-control-lg: 2.5rem;
     }
   }
 
@@ -133,27 +311,61 @@
   @media (forced-colors: active) {
     :root,
     :root[data-theme="dark"] {
+      --color-bg: Canvas;
       --color-surface: Canvas;
-      --color-sunken: Canvas;
-      --color-ground: Canvas;
-      --color-line: CanvasText;
-      --color-line-strong: CanvasText;
-      --color-ink: CanvasText;
-      --color-ink-2: CanvasText;
-      --color-ink-3: CanvasText;
-      --color-inverse: Canvas;
-      --color-accent: LinkText;
-      --color-accent-strong: LinkText;
-      --color-accent-soft: Canvas;
-      --color-on-accent: Canvas;
-      --color-exposed: CanvasText;
-      --color-exposed-soft: Canvas;
-      --color-clear: CanvasText;
-      --color-clear-soft: Canvas;
-      --color-unsure: CanvasText;
-      --color-unsure-soft: Canvas;
-      --color-proven: CanvasText;
-      --color-proven-soft: Canvas;
+      --color-surface-sunken: Canvas;
+      --color-surface-overlay: Canvas;
+      --color-surface-hover: Canvas;
+      --color-surface-pressed: Canvas;
+      --color-surface-selected: Canvas;
+      --color-surface-inverse: CanvasText;
+      --color-text: CanvasText;
+      --color-text-subtle: CanvasText;
+      --color-text-subtlest: CanvasText;
+      --color-text-disabled: GrayText;
+      --color-text-inverse: Canvas;
+      --color-link: LinkText;
+      --color-border: CanvasText;
+      --color-border-bold: CanvasText;
+      --color-border-input: CanvasText;
+      --color-border-focus: Highlight;
+      --color-brand: LinkText;
+      --color-brand-hover: LinkText;
+      --color-brand-pressed: LinkText;
+      --color-on-brand: Canvas;
+      --color-on-bold: Canvas;
+      --color-neutral-bg: Canvas;
+      --color-neutral-bg-subtle: Canvas;
+      --color-neutral-text: CanvasText;
+      --color-neutral-bold: CanvasText;
+      --color-brand-bg: Canvas;
+      --color-brand-bg-subtle: Canvas;
+      --color-brand-text: CanvasText;
+      --color-brand-bold: CanvasText;
+      --color-info-bg: Canvas;
+      --color-info-bg-subtle: Canvas;
+      --color-info-text: CanvasText;
+      --color-info-bold: CanvasText;
+      --color-success-bg: Canvas;
+      --color-success-bg-subtle: Canvas;
+      --color-success-text: CanvasText;
+      --color-success-bold: CanvasText;
+      --color-warning-bg: Canvas;
+      --color-warning-bg-subtle: Canvas;
+      --color-warning-text: CanvasText;
+      --color-warning-bold: CanvasText;
+      --color-high-bg: Canvas;
+      --color-high-bg-subtle: Canvas;
+      --color-high-text: CanvasText;
+      --color-high-bold: CanvasText;
+      --color-danger-bg: Canvas;
+      --color-danger-bg-subtle: Canvas;
+      --color-danger-text: CanvasText;
+      --color-danger-bold: CanvasText;
+      --color-discovery-bg: Canvas;
+      --color-discovery-bg-subtle: Canvas;
+      --color-discovery-text: CanvasText;
+      --color-discovery-bold: CanvasText;
     }
   }
 }

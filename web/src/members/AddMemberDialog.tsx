@@ -116,7 +116,7 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
         description="They keep their password."
         onClose={requestClose}
       >
-        <div className="grid gap-3">
+        <div className="q-stack gap-4">
           <UncertainPasswords passwords={uncertain} />
           {question ?? (
             <Actions>
@@ -230,7 +230,7 @@ export function AddMemberDialog({ onAdded, onClose }: AddMemberDialogProps) {
 
 function UncertainPasswords({ passwords }: { passwords: readonly (readonly [email: string, password: string])[] }) {
   return passwords.map(([email, password]) => (
-    <div key={email} className="grid gap-2">
+    <div key={email} className="q-stack">
       <p>
         It is not known whether {email} was added. If the address is in the list of people, or has an account now, this is
         the temporary password. It is shown only here.

@@ -12,7 +12,7 @@ const tasks = () =>
     .getAllByRole("listitem")
     .map((item) => within(item).getAllByRole("link")[0]?.textContent);
 
-/** Whoever is in an organisation starts with its cases. JSON has no undefined, so the member is absent. */
+/** Whoever is in an organisation starts with the overview of its cases. JSON has no undefined, so the member is absent. */
 const nowhere = (isOperator: boolean): Session => {
   const { user, csrfToken, expiresAt } = adminSession;
   return { user: { ...user, isOperator }, organizations: [], permissions: permissionsOf(undefined, isOperator), csrfToken, expiresAt };
@@ -32,9 +32,9 @@ test("shows who is signed in, what an operator can do, and the server", async ()
   await region("Version").findByText("v1.2.3");
 });
 
-test.each(["admin", "approver", "analyst", "viewer"] as const)("%s starts with the cases and not here", async (role) => {
+test.each(["admin", "approver", "analyst", "viewer"] as const)("%s starts with the overview of the cases and not here", async (role) => {
   renderApp("/", { "GET /api/v1/session": json({ ...viewerSession, activeOrganization: { ...orgB, role }, permissions: permissionsOf(role) }) });
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
 });
 
 test("a task opens its form on its page", async () => {

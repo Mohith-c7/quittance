@@ -2,9 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 
+import noCases from "../../../docs/api/examples/cases-counts-empty.json";
 import type { Session } from "../api/client";
 import { setMedia } from "../test/browser";
-import { adminSession, chooseInAccountMenu, json, never, orgA, orgB, renderApp, viewerSession } from "../test/server";
+import { adminSession, chooseInAccountMenu, internalError, json, never, orgA, orgB, renderApp, viewerSession } from "../test/server";
 
 const paletteField = () => screen.getByRole("combobox", { name: "Type a page, a case or an action" });
 const listed = () => within(screen.getByRole("listbox", { name: "Pages and actions" }));
@@ -16,13 +17,13 @@ async function openPalette() {
   return screen.findByRole("dialog", { name: "Go to a page or a case, or start an action" });
 }
 
-test("the bar comes first, with a link that skips it, and the page has one heading and named landmarks", async () => {
+test("the side menu comes first, with a link that skips it, and the page has one heading and named landmarks", async () => {
   renderApp("/members");
   await screen.findByRole("heading", { level: 1, name: "People" });
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   const skip = screen.getByRole("link", { name: "Skip to content" });
-  const header = screen.getByRole("banner");
   const main = screen.getByRole("main");
+  const header = screen.getByRole("banner");
   expect(skip.getAttribute("href")).toBe(`#${main.id}`);
   expect(skip.compareDocumentPosition(header)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(header.compareDocumentPosition(main)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -35,6 +36,7 @@ test("the palette lists exactly the pages and actions of this person", async () 
   await openPalette();
   expect(document.activeElement).toBe(paletteField());
   expect(options()).toEqual([
+    "OverviewPage",
     "CasesPage",
     "DomainsPage",
     "LedgerPage",
@@ -74,6 +76,7 @@ test("the palette offers a viewer nothing that the viewer may not do", async () 
   await screen.findByRole("heading", { name: "Your account" });
   await userEvent.click(screen.getByRole("button", { name: /^Go to or do…/ }));
   expect(options()).toEqual([
+    "OverviewPage",
     "CasesPage",
     "DomainsPage",
     "LedgerPage",
@@ -103,7 +106,7 @@ test("the palette is used with the keyboard alone, and gives the focus back at E
   expect(paletteField().getAttribute("aria-activedescendant")).toBe(selected().id);
   await userEvent.clear(paletteField());
   await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
-  expect(selected().textContent).toBe("DomainsPage");
+  expect(selected().textContent).toBe("CasesPage");
   await userEvent.keyboard("{ArrowUp}{ArrowUp}");
   expect(selected().textContent).toBe("Sign outAction");
   await userEvent.keyboard("nowhere");
@@ -205,29 +208,59 @@ test("the navigation of a phone opens, closes with Escape, and closes when a pag
   expect(navigation?.className).toContain("max-lg:hidden");
   await userEvent.click(menu);
   expect(menu.getAttribute("aria-expanded")).toBe("true");
+  // The menu comes before its button, so the focus goes to it.
+  expect(navigation?.contains(document.activeElement)).toBe(true);
   expect(navigation?.className).not.toContain("max-lg:hidden");
   await userEvent.click(screen.getByLabelText("Current password"));
   await userEvent.keyboard("{Escape}");
   expect(menu.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(menu);
   await userEvent.click(menu);
-  await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Settings" }));
+  await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "People" }));
   await screen.findByRole("heading", { name: "People" });
   expect(menu.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("narrow screens choose the page of the settings from a select", async () => {
+test("a page chosen in the settings gets the focus at its beginning, on a phone too", async () => {
   renderApp("/members", { "GET /api/v1/audit-events": json({ items: [] }) });
-  const select = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Settings page" });
-  expect(select.value).toBe("/members");
-  await userEvent.selectOptions(select, "Audit log");
-  await screen.findByRole("heading", { name: "Audit log" });
-  // The arrow keys choose at once, so the next one must find the select again (WCAG 3.2.2).
-  expect(document.activeElement).toBe(select);
-  // Anything else that leads to a page puts the focus at its beginning.
-  await userEvent.click(within(screen.getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "People" }));
-  await screen.findByRole("heading", { name: "People" });
+  await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
+  const link = (name: string) => within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name });
+  await userEvent.click(link("Audit log"));
+  await screen.findByRole("heading", { level: 1, name: "Audit log" });
   expect(document.activeElement).toBe(screen.getByRole("main"));
+  // The page that is open already closes the menu as well.
+  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+  await userEvent.click(link("Audit log"));
+  expect(screen.getByRole("button", { name: "Menu" }).getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(screen.getByRole("main"));
+});
+
+test("the cases carry the number of those that wait for the person, once it is known", async () => {
+  const counts = { ...noCases.body, views: { ...noCases.body.views, open: 40, yours: 1031 } };
+  const { sent } = renderApp("/cases", { "GET /api/v1/cases/counts": json(counts) });
+  const menu = within(await screen.findByRole("navigation", { name: "Main" }));
+  expect(await menu.findByText("1,031")).toBeTruthy();
+  // The name of the link stays the name of the page, and the number is described in words.
+  const link = menu.getByRole("link", { name: "Cases" });
+  expect(document.getElementById(link.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Your move: 1,031");
+  // The page and the menu share one question.
+  expect(sent.filter(({ route }) => route === "GET /api/v1/cases/counts")).toHaveLength(1);
+});
+
+test("without the number of cases there is no badge", async () => {
+  renderApp("/profile", { "GET /api/v1/cases/counts": internalError });
+  await screen.findByRole("heading", { level: 1, name: "Your account" });
+  const link = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Cases" });
+  expect(link.textContent).toBe("Cases");
+  expect(link.getAttribute("aria-describedby")).toBeNull();
+});
+
+test("the bar leads to a new finding and to the list of keys", async () => {
+  renderApp("/profile");
+  const bar = within(await screen.findByRole("region", { name: "Tools" }));
+  expect(bar.getByRole("link", { name: "Add a finding" }).getAttribute("href")).toBe("/cases/new");
+  await userEvent.click(bar.getByRole("button", { name: "Keyboard shortcuts" }));
+  expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
 });
 
 test("a sign-out that is on its way is not sent twice", async () => {

@@ -32,8 +32,8 @@ export function AuditFilters({ chosen, onChange, onClear }: AuditFiltersProps) {
   useShortcut("/", "Filter this list", focusFirst);
   const filtered = filterNames.some((name) => chosen[name] !== "");
   return (
-    <div ref={bar} role="search" aria-label="Filter the audit log" className="mb-1 grid gap-2 max-md:mb-3">
-      <div className="flex flex-wrap items-start gap-2">
+    <div ref={bar} role="search" aria-label="Filter the audit log" className="q-stack">
+      <div className="q-toolbar items-start">
         <Choice
           label="Event"
           value={chosen.action}

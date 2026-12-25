@@ -1,12 +1,13 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 
 import { usePreference } from "../preference";
 import { roleLabels } from "../session/roles";
 import { useSession } from "../session/session";
 import { themeOptions, themePreference } from "../theme";
+import { Avatar } from "../ui/Avatar";
+import { Card } from "../ui/Card";
 import { Email } from "../ui/Email";
 import { Fact, Facts } from "../ui/Facts";
-import { Checkbox } from "../ui/Form";
 import { singleKeysPreference } from "../ui/keyboard";
 import { useMessages } from "../ui/Messages";
 import { PageHeader } from "../ui/PageHeader";
@@ -19,14 +20,19 @@ export function AccountPage() {
   // Counts the changes, to begin each with an empty form.
   const [changes, setChanges] = useState(0);
   return (
-    <>
+    <div className="q-page">
       <PageHeader title="Your account" />
-      <Part title="Account" about="An admin gives you your role. Nobody can change your name or your email here.">
+      <Card className="w-full max-w-190" title="Account" note="An admin gives you your role. Nobody can change your name or your email here.">
+        <div className="q-row gap-3">
+          <Avatar name={user.displayName} large />
+          <div className="q-stack gap-0.5">
+            <span className="q-h4">{user.displayName}</span>
+            <span className="q-subtle wrap-anywhere">
+              <Email>{user.email}</Email>
+            </span>
+          </div>
+        </div>
         <Facts>
-          <Fact label="Name">{user.displayName}</Fact>
-          <Fact label="Email">
-            <Email>{user.email}</Email>
-          </Fact>
           <Fact label="Operator">{user.isOperator ? "Yes, of this installation" : "No"}</Fact>
           {organizations.map((o) => (
             <Fact key={o.id} label={`Role in ${o.name}`}>
@@ -37,40 +43,26 @@ export function AccountPage() {
             <Time value={expiresAt} /> UTC, or earlier if it is not used
           </Fact>
         </Facts>
-      </Part>
-      <Part
+      </Card>
+      <Card className="w-full max-w-190"
         title="Change password"
-        about="Every session of yours ends when you change it, on every device. You stay signed in here, with a new session."
+        note="Every session of yours ends when you change it, on every device. You stay signed in here, with a new session."
       >
-        <PasswordForm
-          key={changes}
-          currentLabel="Current password"
-          onChanged={() => {
-            setChanges((n) => n + 1);
-            messages.success({ title: "Your password has been changed", detail: "Your other sessions have ended." });
-          }}
-        />
-      </Part>
-      <Part title="This browser" about="Kept in this browser and not on the server, so each device can differ.">
+        <div className="max-w-100">
+          <PasswordForm
+            key={changes}
+            currentLabel="Current password"
+            onChanged={() => {
+              setChanges((n) => n + 1);
+              messages.success({ title: "Your password has been changed", detail: "Your other sessions have ended." });
+            }}
+          />
+        </div>
+      </Card>
+      <Card className="w-full max-w-190" title="This browser" note="Kept in this browser and not on the server, so each device can differ.">
         <BrowserSettings />
-      </Part>
-    </>
-  );
-}
-
-/** What it is about at the left, and the controls at the right; below each other where there is no room. */
-function Part({ title, about, children }: { title: string; about: string; children: ReactNode }) {
-  return (
-    <section
-      aria-label={title}
-      className="grid max-w-225 gap-x-10 gap-y-4 border-t border-line py-6 lg:grid-cols-[minmax(0,1fr)_25rem]"
-    >
-      <div>
-        <h2>{title}</h2>
-        <p className="mt-1 max-w-[52ch] text-ink-2">{about}</p>
-      </div>
-      <div className="max-w-guest min-w-0">{children}</div>
-    </section>
+      </Card>
+    </div>
   );
 }
 
@@ -79,16 +71,16 @@ function BrowserSettings() {
   const [theme, setTheme] = usePreference(themePreference);
   const [singleKeys, setSingleKeys] = usePreference(singleKeysPreference);
   return (
-    <div className="grid gap-4">
+    <>
       <fieldset>
-        <legend className="mb-1 font-medium">Theme</legend>
-        <div className="flex flex-wrap gap-x-5">
+        <legend className="q-label mb-2">Theme</legend>
+        <div className="q-segmented">
           {themeOptions.map(({ value, label }) => (
-            <label key={value} className="flex min-h-8 items-center gap-2 max-md:min-h-11">
+            <label key={value} className="q-btn">
               <input
                 type="radio"
                 name="theme"
-                className="size-4"
+                className="q-sr"
                 checked={theme === value}
                 onChange={() => {
                   setTheme(value);
@@ -99,22 +91,28 @@ function BrowserSettings() {
           ))}
         </div>
       </fieldset>
-      <div>
-        <Checkbox
+      <div className="q-row items-start justify-between gap-4">
+        <div className="q-stack gap-1">
+          <label className="q-h4" htmlFor={`${id}-keys`}>
+            Single-key shortcuts
+          </label>
+          <p id={`${id}-about`} className="q-hint">
+            A key on its own does something, such as ? for the list of shortcuts. Switch this off if you use speech input.
+            Esc, and keys pressed together with Ctrl or Cmd, always work.
+          </p>
+        </div>
+        <input
+          type="checkbox"
           role="switch"
-          aria-describedby={id}
+          id={`${id}-keys`}
+          aria-describedby={`${id}-about`}
+          className="q-toggle"
           checked={singleKeys === "on"}
           onChange={(event) => {
             setSingleKeys(event.currentTarget.checked ? "on" : "off");
           }}
-        >
-          Single-key shortcuts
-        </Checkbox>
-        <p id={id} className="pl-6 text-small text-ink-2">
-          A key on its own does something, such as ? for the list of shortcuts. Switch this off if you use speech input.
-          Esc, and keys pressed together with Ctrl or Cmd, always work.
-        </p>
+        />
       </div>
-    </div>
+    </>
   );
 }

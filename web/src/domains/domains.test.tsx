@@ -36,7 +36,12 @@ const heading = (name: string | RegExp, level = 1) => screen.findByRole("heading
 const steps = async () =>
   within(await screen.findByRole("list", { name: "Steps to prove control" }))
     .getAllByRole("listitem")
-    .map((item) => item.textContent);
+    .map((item) => {
+      // The drawing is hidden from screen readers, and its number or sign says nothing that the words do not.
+      const read = item.cloneNode(true) as HTMLElement;
+      for (const drawing of read.querySelectorAll("[aria-hidden=true]")) drawing.remove();
+      return read.textContent;
+    });
 
 describe("the list of domains", () => {
   test("says what each proof is worth, until when, and how many cases it stops", async () => {
@@ -52,8 +57,17 @@ describe("the list of domains", () => {
     expect(within(table).getByRole("link", { name: "1 case of example.org" }).getAttribute("href")).toBe(
       "/cases?view=all&domain=019b4363-b673-7951-8f61-e5b1fa1c2c52&blocked=true",
     );
-    // The proof is no observation of an exposure, so neither it nor its last check has a colour of one.
-    expect(table.innerHTML).not.toMatch(/text-(exposed|clear|proven)\b/);
+    // The state of the proof has the colour of its meaning. The last check is no observation of an exposure, so it has none.
+    const tone = (word: string) => within(table).getByText(word).className;
+    expect(tone("Failing")).toContain("q-tone-danger");
+    expect(tone("Not proven")).toContain("q-tone-neutral");
+    expect(tone("Proven")).toContain("q-tone-success");
+    for (const word of [/^Not published/, /^Could not tell/, /^Published/]) {
+      expect(within(table).getByText(word).closest("td")?.innerHTML).not.toMatch(/q-tone-|text-(danger|success|info)/);
+    }
+    // Those that stop cases are told above the list, with the way to what helps.
+    expect(screen.getByText("1 domain has a proof that does not hold, and 1 case is stopped.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Prove example.org" }).getAttribute("href")).toBe("/domains/019b4363-b673-7951-8f61-e5b1fa1c2c52");
   });
 
   test("the text of the filter is not in the address, and the proof is", async () => {
@@ -125,22 +139,23 @@ describe("the proof of a domain", () => {
     open("domain-undecided");
     await heading("Prove that you control example.org");
     expect(await steps()).toEqual([
-      "Domain added#2104recorded. By Daniel Okafor24 Dec, 06:52",
-      "Record publishedrecorded. Seen on 1 of 2 name serversChecked 24 Dec, 07:36",
-      "Quorum agreescould not tell. 1 of 3 vantage points, 2 must agreeNot settled yet",
-      "Control provennot yet. Not yetLasts for a limited time, re-checked daily",
+      "Domain addedrecorded. By Daniel Okafor#2104 24 Dec, 06:52",
+      "Record publishedrecorded. Seen on 1 of 2 name servers Checked 24 Dec, 07:36",
+      "Quorum agreescould not tell. 1 of 3 vantage points, 2 must agree Not settled yet",
+      "Control provennot yet. Not yet Lasts for a limited time, re-checked daily",
     ]);
     expect(screen.getByText("_quittance-challenge.example.org")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy record type" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy record name" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy record value" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy instructions for a DNS team" })).toBeTruthy();
     const table = screen.getByRole("table", { name: "What each name server answered" });
-    expect(within(table).getAllByRole("columnheader").map((head) => head.textContent)).toEqual(["Vantage point", "ns1.example.org", "ns2.example.org", "Result"]);
+    expect(within(table).getAllByRole("columnheader").map((head) => head.textContent)).toEqual(["Name server", "coreBuilt in", "vp-frankfurtOperator", "vp-mumbaiOperator"]);
     const row = (name: RegExp) => within(within(table).getByRole("row", { name })).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(row(/^core/)).toEqual(["ns1.example.orgRecord found", "ns2.example.orgRecord found", "ResultPublishedBoth servers agree"]);
-    expect(row(/^vp-frankfurt/)).toEqual(["ns1.example.orgRecord found", "ns2.example.orgAnswered without it", "ResultCould not tellThe name servers disagree"]);
-    expect(row(/^vp-mumbai/)).toEqual(["ns1.example.orgNo answer", "ns2.example.orgNo answer", "ResultCould not tellNo name server answered"]);
-    expect(row(/^Verdict/)).toEqual(["1 of 3 saw the record. Two must agree."]);
+    expect(row(/^ns1\.example\.org/)).toEqual(["Record found", "Record found", "No answer"]);
+    expect(row(/^ns2\.example\.org/)).toEqual(["Record found", "Answered without it", "No answer"]);
+    expect(row(/^Result/)).toEqual(["PublishedBoth servers agree", "Could not tellThe name servers disagree", "Could not tellNo name server answered"]);
+    expect(screen.getByText("1 of 3 saw the record. Two must agree.")).toBeTruthy();
     expect(within(table).getByRole("link", { name: "vp-mumbai" }).getAttribute("href")).toBe("/vantage-points?vantage=019b49dc-f9ee-78a1-8c49-2845df077b7b");
     expect(screen.getByRole("link", { name: "1 case" }).getAttribute("href")).toContain("blocked=true");
     expect(screen.getByText(/The next automatic check is at 07:51\./)).toBeTruthy();
@@ -162,7 +177,7 @@ describe("the proof of a domain", () => {
     now = { ...proven, domain: { ...proven.domain, id: undecided.domain.id, name: "example.org", hostnames: 0 } };
     expect(await screen.findByRole("heading", { level: 1, name: "example.org is proven until 24 Mar 2027" }, { timeout: 8000 })).toBeTruthy();
     // A proof is of use only for findings, so they are the next step.
-    expect(screen.getByRole("link", { name: "Add a finding" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Next: bring in what was found" })).getByRole("link", { name: "Add a finding" })).toBeTruthy();
   });
 
   test("too soon after the last check it says when it is possible", async () => {
@@ -178,7 +193,7 @@ describe("the proof of a domain", () => {
     await heading("example.com is proven until 24 Mar 2027");
     const summary = screen.getByRole("heading", { level: 2, name: "Keep this record in place" }).closest("details");
     expect(summary?.open).toBe(false);
-    expect(await steps()).toContain("Control proven#2109recorded. Valid until 24 Mar 2027Re-checked daily");
+    expect(await steps()).toContain("Control provenrecorded. Valid until 24 Mar 2027#2109 Re-checked daily");
     // Domains with host names have had their first finding.
     expect(screen.queryByRole("heading", { name: "Next: bring in what was found" })).toBeNull();
   });
@@ -189,7 +204,7 @@ describe("the proof of a domain", () => {
     expect(screen.getByText(/missing in the last 3 checks\. Nothing under this domain is checked until the record is back\./)).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Put this DNS record back" })).toBeTruthy();
     expect(screen.getByText("No name server has the record.")).toBeTruthy();
-    expect(await steps()).toContain("Control proven#2111blocked. Ended, the record is missing");
+    expect(await steps()).toContain("Control provenblocked. Ended, the record is missing#2111 ");
     expect(screen.getByText("3 of 3 found no record. Two must agree.")).toBeTruthy();
   });
 

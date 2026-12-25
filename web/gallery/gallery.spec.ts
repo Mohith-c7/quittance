@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 
 import { expectFits, expectFitsInWideFont, lines, setWideFont } from "../e2e/fit";
+import { withoutTargetsUnderStickyBars } from "../e2e/targets";
 
 /*
  * The components in a real browser: what jsdom cannot tell, such as where the focus goes when the browser closes a
@@ -161,9 +162,9 @@ test("the check for a wide font does not depend on the generic ones, and looks a
   await expect(setWideFont(page, true)).rejects.toThrow(/for data/);
 });
 
-test("the drawings of the chain and of the slots grow with the text and stay in their rings", async ({ page }) => {
+test("the drawings of the chain grow with the text and stay in their rings", async ({ page }) => {
   await page.goto("/");
-  const rings = page.locator(".link-drawing > span");
+  const rings = page.locator(".q-step__ring");
   await expect(rings.first()).toBeVisible();
   const sizes = () => rings.evaluateAll((all) => all.map((ring) => [ring.getBoundingClientRect().height, ring.firstElementChild?.getBoundingClientRect().height ?? 0] as const));
   const before = await sizes();
@@ -192,7 +193,7 @@ test("words stay whole at 768 px, and a digest of two lines clear of its neighbo
   await page.goto("/");
   await setWideFont(page, true);
   await page.setViewportSize({ width: 768, height: 900 });
-  expect(await lines(page.getByRole("heading", { name: /^Reproduction/ }).first()), "the title and its entry").toEqual([2]);
+  expect(await lines(page.getByRole("heading", { name: /^Reproduction/ }).first()), "a title").toEqual([1]);
   const unreachable = page.getByRole("cell", { name: "Could not tell: Unreachable" });
   await expect(unreachable).toHaveCount(3);
   expect(await lines(unreachable), "a reason").toEqual([1, 1, 1]);
@@ -223,7 +224,7 @@ test("the theme is set before anything else runs, and follows the system or the 
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   await expect(html).toHaveAttribute("data-theme", "dark");
-  expect(await style(page.locator("body"), "background-color")).toBe("rgb(20, 27, 25)");
+  expect(await style(page.locator("body"), "background-color")).toBe("rgb(15, 20, 28)");
   await page.evaluate(() => {
     localStorage.setItem("quittance-theme", "light");
   });
@@ -503,9 +504,17 @@ test("the panel takes the focus only where it lies over the list", async ({ page
   await page.goto("/");
   const row = button(page, "Environment file readable");
   const panel = page.getByRole("complementary", { name: "Selected case" });
+  const inertList = page.locator("[inert]").filter({ hasText: "Environment file readable" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await row.click();
   await expect(row).toBeFocused();
+  // The window becomes narrow, and wide again, while the panel is open.
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(inertList).toHaveCount(1);
+  await expect(panel).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(inertList).toHaveCount(0);
+  await expect(panel).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 
@@ -513,6 +522,7 @@ test("the panel takes the focus only where it lies over the list", async ({ page
     await page.setViewportSize({ width, height: 900 });
     await row.click();
     await expect(panel).toBeFocused();
+    await expect(inertList).toHaveCount(width === 375 ? 1 : 0);
     // Once it has slid in.
     if (width === 375) await expect.poll(() => panel.boundingBox()).toMatchObject({ x: 0, y: 0, width: 375, height: 900 });
     await panel.getByRole("button", { name: "Next case" }).click();
@@ -520,6 +530,7 @@ test("the panel takes the focus only where it lies over the list", async ({ page
     await expect(panel.getByRole("button", { name: "Next case" })).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
+    await expect(inertList).toHaveCount(0);
     // The row that the panel had moved to, and not the one that opened it.
     await expect(button(page, "Git configuration readable")).toBeFocused();
   }
@@ -539,7 +550,7 @@ test("the panel moves only for people who have not asked for less motion", async
       element.scrollIntoView({ block: "center" });
     });
     await act.hover({ force: true });
-    expect(await style(act, "transition-duration")).toBe(reducedMotion === "reduce" ? "0s" : "0.12s");
+    expect(await style(act, "transition-duration")).toBe(reducedMotion === "reduce" ? "0s" : "0.1s");
     await button(page, "Close panel").click();
   }
 });
@@ -553,16 +564,16 @@ test("forced colours keep the rings, the bars, the overdue label and the focus",
   const rings = page.getByRole("list", { name: "From claim to verified closure" }).locator(".link-drawing");
   await expect(rings).toHaveCount(6);
   for (const ring of await rings.all()) {
-    expect(await style(ring.locator("> span"), "border-top-color")).toBe(text);
-    expect(parseFloat(await style(ring.locator("> span"), "border-top-width"))).toBeGreaterThanOrEqual(2);
+    expect(await style(ring.locator(".q-step__ring"), "border-top-color")).toBe(text);
+    expect(parseFloat(await style(ring.locator(".q-step__ring"), "border-top-width"))).toBeGreaterThanOrEqual(2);
   }
-  expect(await style(rings.first(), "background-color", "::after")).toBe(text);
+  expect(await style(rings.first().locator(".q-step__line"), "background-color")).toBe(text);
   const overdue = page.getByText("2 d overdue");
   expect(await style(overdue, "border-top-width")).toBe("1px");
   expect(await style(overdue, "border-top-style")).toBe("solid");
-  // The hole in a solid icon has the colour of the background, whatever that is.
-  const hole = page.getByText("Exposed, 2 of 3 vantage points").locator("xpath=preceding-sibling::*").locator("circle").nth(1);
-  expect(await style(hole, "fill")).toBe(surface);
+  // Solid and ring still differ, although the browser takes every other background away.
+  expect(await style(page.locator(".q-outcome--exposed").first(), "background-color")).toBe(text);
+  expect(await style(page.locator(".q-outcome.q-tone-info").first(), "background-color")).not.toBe(text);
   await page.keyboard.press("Tab");
   const focused = page.locator(":focus");
   expect(await style(focused, "outline-style")).toBe("solid");
@@ -600,3 +611,69 @@ test("targets are large enough for a finger on a phone", async ({ page }) => {
   );
   expect(small).toEqual([]);
 });
+
+for (const font of ["the font of this system", "a wide font"] as const) {
+  test(`a target is not too small because a sticky bar lies over it, but it is if the cover does not move, in ${font}`, async ({ page }) => {
+    // Wide enough for all buttons of the bar in one row, so that they lie over the whole width of the target.
+    await page.setViewportSize({ width: 540, height: 812 });
+    await page.goto("/");
+    if (font === "a wide font") await setWideFont(page, true);
+    await page.getByRole("checkbox", { name: "Select PostgreSQL port 5432 open" }).check();
+    const target = button(page, "Git configuration readable");
+    const cover = button(page, "Clear selection");
+    // The target ends 12 px below the buttons, which is 4 px below the bar. With 8 px or more, axe finds enough distance.
+    const by = (await bottom(target)) - (await bottom(cover)) - 12;
+    await page.evaluate((top) => { window.scrollBy({ top, behavior: "instant" }); }, by);
+    expect((await bottom(target)) - (await bottom(cover))).toBeCloseTo(12, 0);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    const isTarget = [expect.stringContaining("Git configuration readable")];
+
+    const sticky = await smallTargets(page);
+    expect(sticky.byAxe).toEqual(isTarget);
+    expect(sticky.kept).toEqual([]);
+    expect(await page.evaluate(() => window.scrollY), "the page is scrolled as before").toBe(scrolled);
+
+    // The same bar at the same place, but fixed to the page: no scrolling clears the target.
+    await page.getByRole("region", { name: "Bulk actions", exact: true }).evaluate((bar: HTMLElement) => {
+      const { top } = bar.getBoundingClientRect();
+      bar.style.position = "relative";
+      bar.style.bottom = "auto";
+      bar.style.top = `${String(top - bar.getBoundingClientRect().top)}px`;
+    });
+    expect((await bottom(target)) - (await bottom(cover))).toBeCloseTo(12, 0);
+    const still = await smallTargets(page);
+    expect(still.byAxe).toEqual(isTarget);
+    expect(still.kept).toEqual(isTarget);
+  });
+}
+
+test("a target that is too small stays reported after it was scrolled to the middle", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Component gallery" })).toBeVisible();
+  // Not a part of the gallery, because the gallery itself must pass.
+  await page.getByRole("main").evaluate((main) => {
+    const row = document.createElement("div");
+    row.className = "flex";
+    for (const name of ["#1", "#2"]) {
+      const link = document.createElement("a");
+      link.href = `/${name.slice(1)}`;
+      link.className = "q-link q-mono inline-flex";
+      link.textContent = name;
+      row.append(link);
+    }
+    main.append(row);
+  });
+  const { byAxe, kept } = await smallTargets(page);
+  expect(byAxe).toEqual([expect.stringContaining("#1"), expect.stringContaining("#2")]);
+  expect(kept).toEqual(byAxe);
+});
+
+const bottom = (locator: Locator) => locator.evaluate((element) => element.getBoundingClientRect().bottom);
+
+/** The targets that axe reports as too small, and those that are left after the second look. */
+async function smallTargets(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withRules(["target-size"]).analyze();
+  const html = (of: typeof violations) => of.flatMap(({ nodes }) => nodes.map((node) => node.html));
+  return { byAxe: html(violations), kept: html(await withoutTargetsUnderStickyBars(page, violations)) };
+}

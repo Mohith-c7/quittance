@@ -1,304 +1,231 @@
 /*
- * The list of cases (DESIGN.md, 6.2) and the parts of the page of a case that are drawings: the frame of the evidence and
- * the knots of the signed record. Values from the mockups. The rows of the list are many, so their layout is here once
- * and not in the classes of every cell.
+ * What is particular to the screens of cases: the rows of the list, the order of the parts of a case, and the place in the
+ * signed record that a link leads to. Everything else comes from ui/components.css.
  *
- * Each row is a grid with the same columns, and not a table row, because only then the browser can leave out the rows
- * that are not in view: with 1,000 rows the panel would otherwise take half a second to open. Find-in-page, Tab and
- * screen readers still reach all of them, and the roles are explicit in the markup. On a tablet a row has two lines, and
- * on a phone it is a record.
+ * Each row of the list is a grid with the same columns, and not a table row, because only then the browser can leave out the
+ * rows that are not in view: with 1,000 rows the panel would otherwise take half a second to open. Find-in-page, Tab and
+ * screen readers still reach all of them, and the roles are explicit in the markup. On a phone a row is a record.
  *
- * The columns with words follow the font, because those of other systems are wider than Segoe UI: their widths in `ch` hold
- * the longest label of a state ("Closed, attested") and the longest time ("23 h 59 m overdue") on one line. What is in rem
- * and px beside it is the icon and the space around.
- *
- * From 1024 px on a row is as high as two lines of small text. The title has the first for itself, and the host the second.
- * What the last run saw and the next step take the second where one is too short, so all rows keep one height.
+ * The columns follow the room that the list has, and not the window: the side menu takes its part of that.
  */
 
 /* Set on every row, and not inherited: a change of it touches no cell. */
-@property --case-state {
+@property --case-columns {
   syntax: "*";
   inherits: false;
 }
 
-.cases {
-  --cases-row: var(--spacing-row);
+.case-list {
+  container: case-list / inline-size;
+}
+
+.cases.q-table {
+  --cases-row: 3.125rem;
+  /* Above and below what is in a row. */
+  --cases-space: 0.25rem;
   display: block;
+  overflow: visible;
 
   &[data-compact] {
-    --cases-row: 2rem;
+    --cases-row: 2.25rem;
+    --cases-space: 0.09375rem;
   }
 
   & :is(thead, tbody) {
     display: block;
   }
   & :is(thead tr, .case) {
-    --case-state: calc(14.55ch + 1.375rem + 12px);
+    --case-columns: 7.25rem minmax(0, 1fr) 9.25rem 9.25rem 11rem 10rem;
     display: grid;
-    /* Not a variable of the table: a change of it would touch every element in it when the panel opens. */
-    grid-template-columns: 6.5rem minmax(0, 1fr) var(--case-state) 8.625rem min(10.4ch + 3rem + 30px + 0.55 * (100vw - 75rem), 13.25rem) calc(16.6ch + 0.75rem + 12px) calc(11.75rem + min(2.25rem, 0.2 * (100vw - 75rem)));
-    align-items: center;
+    grid-template-columns: var(--case-columns);
   }
   &[data-marks] :is(thead tr, .case) {
-    grid-template-columns: 3rem 5.75rem minmax(0, 1fr) var(--case-state) 8.625rem min(10.4ch + 3rem + 30px + 0.55 * (100vw - 75rem), 13.25rem) calc(16.6ch + 0.75rem + 12px) calc(11.75rem + min(2.25rem, 0.2 * (100vw - 75rem)));
+    --case-columns: 2.75rem 7rem minmax(0, 1fr) 9.25rem 9.25rem 11rem 10rem;
   }
-  /* No row has one of the long labels, so the titles get the room. */
-  &[data-short-states] :is(thead tr, .case) {
-    --case-state: calc(11.3ch + 1.375rem + 12px);
-  }
-  & :is(th, td) {
-    display: block;
+  & :is(thead th, .case > td) {
+    display: grid;
+    align-content: center;
+    justify-items: start;
     min-width: 0;
-    padding: 0 8px;
-    text-align: left;
-    font-weight: inherit;
+    height: auto;
   }
-  & :is(th, td):first-child {
-    padding-left: var(--spacing-gutter);
-  }
-  & :is(th, td):last-child {
-    padding-right: var(--spacing-gutter);
+  & .case > td {
+    padding-block: var(--cases-space);
   }
 
   & thead {
     position: sticky;
-    top: var(--spacing-bar);
+    top: var(--spacing-topbar);
     z-index: 5;
-    border-bottom: 1px solid var(--color-line);
-    background: var(--color-surface);
-    color: var(--color-ink-2);
-    white-space: nowrap;
 
-    & tr {
-      height: 2rem;
-    }
-    /* Not on the row: its columns have the widths of those below only if both have the same text. */
     & th {
-      font-size: var(--text-small);
-      line-height: var(--text-small--line-height);
-      font-weight: var(--font-weight-medium);
+      min-height: 2.25rem;
     }
   }
-
   & .sort {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 0.25rem;
     min-height: 1.5rem;
-    margin-inline: -4px;
-    padding-inline: 4px;
-    border-radius: var(--radius-control);
+    margin-inline: -0.25rem;
+    padding-inline: 0.25rem;
+    border-radius: var(--radius-sm);
 
     &:hover {
-      background: var(--color-sunken);
-      color: var(--color-ink);
+      background: var(--color-surface-hover);
+      color: var(--color-text);
     }
   }
   & :is([aria-sort="ascending"], [aria-sort="descending"]) .sort {
-    color: var(--color-ink);
-    font-weight: var(--font-weight-bold);
+    color: var(--color-text);
   }
 
-  & .group {
+  & :is(.group, .instead) {
     display: block;
-    background: var(--color-ground);
-    font-size: var(--text-small);
-    line-height: var(--text-small--line-height);
+  }
+  & .group > th {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: auto;
+    min-height: 2rem;
+    padding-block: 0.25rem;
+    background: var(--color-surface-sunken);
+    font-size: var(--text-body-s);
+    line-height: var(--text-body-s--line-height);
 
-    & > th {
-      padding-right: var(--spacing-gutter);
-    }
-    & > th > div {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 30px;
-    }
     & a {
-      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      min-height: 1.5rem;
     }
   }
-
-  & .instead {
+  & .instead > td {
     display: block;
+    height: auto;
   }
 
   & .case {
     min-height: var(--cases-row);
-    border-bottom: 1px solid var(--color-line);
     cursor: pointer;
     content-visibility: auto;
     contain-intrinsic-height: auto var(--cases-row);
-
-    &:hover {
-      background: var(--color-sunken);
-    }
-    &[data-selected] {
-      position: relative;
-      background: var(--color-accent-soft);
-
-      &::before {
-        content: "";
-        position: absolute;
-        inset: 0 auto 0 0;
-        width: 3px;
-        background: var(--color-accent);
-      }
-    }
   }
-
-  & :is(.state, .severity) > span {
-    vertical-align: middle;
+  & .case:is([data-marked], [data-selected]) > td {
+    background: var(--color-surface-selected);
   }
-  & :is(.state, .seen, .due) {
-    white-space: nowrap;
+  & .case[data-selected] {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 3px;
+      background: var(--color-brand);
+    }
   }
 
   & .pick input {
     display: block;
-    width: 16px;
-    height: 16px;
+    width: 1rem;
+    height: 1rem;
   }
 
+  /* The title has the first line for itself. A mark that belongs to a verdict stands beside the host, which gives way to it. */
   & .exposure > div {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
-    overflow: hidden;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
   }
   & .title {
-    flex: 0 1 auto;
+    flex: 0 1 100%;
     min-width: 0;
-    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    line-height: 24px;
-    font-weight: var(--font-weight-medium);
 
-    &:hover {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
     /* The cell cuts what sticks out, so the outline lies inside. */
     &:focus-visible {
       outline-offset: -2px;
     }
   }
-  /* It gives way before the title does, and both before a mark that belongs to a verdict. */
   & .host {
-    flex: 0 9999 auto;
+    flex: 1 1 10ch;
     min-width: 0;
+    max-width: max-content;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-small);
-    color: var(--color-ink-2);
+
+    /* The browser breaks there even in text that does not wrap. */
+    @media (width >= 48rem) {
+      & wbr {
+        display: none;
+      }
+    }
   }
-  @media (width >= 48rem) {
-    & .host wbr {
+  & .exposure .verdict-mark {
+    min-width: 0;
+    max-width: 100%;
+    padding-block: 0;
+  }
+  &[data-compact] {
+    & .exposure > div {
+      flex-wrap: nowrap;
+    }
+    & .title {
+      flex: 0 1 auto;
+    }
+    /* It gives way before the title does, and both before a mark. */
+    & .host {
+      flex: 0 9999 auto;
+    }
+    & .exposure .verdict-mark {
+      flex: none;
+    }
+    & .group > th {
+      min-height: 1.5rem;
+      padding-block: 0;
+    }
+    /* Two lines of it are as high as the marks of a run with their words. */
+    & .act {
+      font-size: var(--text-body-s);
+      line-height: var(--text-body-s--line-height);
+    }
+    /* The time that is left says more than the date, and its tooltip has that. */
+    & .due .when {
       display: none;
     }
   }
 
-  & .exposure .verdict-mark {
-    flex: none;
+  & .due {
     white-space: nowrap;
-  }
-  /*
-   * The title has the first line for itself, and the host stands before the mark and gives way to it. On a tablet the mark
-   * takes a third line where the host would have only a few letters. From 1024 px on only a second mark, in an
-   * installation for development, makes a row grow.
-   */
-  @media (width >= 48rem) {
-    &[data-single] {
-      & .exposure > div {
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 1px 8px;
 
-        @media (width < 64rem) {
-          padding-block: 2px;
-        }
-      }
-      & .title {
-        flex-basis: 100%;
-      }
-      & .host {
-        flex: 1 1 10ch;
-        min-width: 0;
-        max-width: max-content;
-        line-height: 1.125rem;
-      }
-      & .exposure .verdict-mark {
-        --text-small--line-height: 1rem;
-        /* Its words take two lines only where a whole line of the cell is too short for them. */
-        flex-shrink: 1;
-        white-space: normal;
-      }
+    & .q-lozenge {
+      padding-inline: 0.25rem;
+      white-space: nowrap;
     }
   }
-  /* Every row has the height of two lines, so the title has one for itself in every list. Only a compact one has a single line. */
-  @media (width >= 64rem) {
-    &:is([data-single], :not([data-compact])) {
-      & .exposure > div {
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 1px 8px;
-      }
-      & .title {
-        flex-basis: 100%;
-        line-height: 1.0625rem;
-      }
-      & .host {
-        flex: 1 1 0;
-        min-width: 0;
-        max-width: max-content;
-        line-height: 1.125rem;
-      }
-    }
-  }
-
-  & .seen > div {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-  }
-  /* Three on a line. The column has no room for more beside the text, or without it in its narrow form. */
   & .marks {
     display: flex;
-    flex: none;
     flex-wrap: wrap;
-    max-width: calc(3rem + 6px);
-    gap: 1px 3px;
-  }
-  &[data-compact] .marks {
-    margin-block: -1px;
+    align-items: center;
+    gap: 0.25rem;
   }
   & :is(.seen-text, .seen-alone, .wait, .step) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     overflow-wrap: anywhere;
     white-space: normal;
     text-wrap: balance;
-  }
-  & :is(.seen-text, .seen-alone) {
-    line-height: 1.0625rem;
-  }
-  & :is(.wait, .step) {
-    line-height: 1rem;
-  }
-  &[data-compact] :is(.seen-text, .seen-alone, .wait, .step) {
-    line-height: 0.9375rem;
-  }
-  & .wait {
-    font-size: var(--text-small);
-    color: var(--color-ink-2);
   }
   /* A long name is cut, and never what the person does. */
   & .who {
@@ -309,50 +236,31 @@
     white-space: nowrap;
     vertical-align: bottom;
   }
-  /* A word and not a box, until the row is hovered, focused or selected. */
   & .act {
-    display: inline-flex;
-    align-items: center;
-    /* Its frame lies outside of the cell, so that the words are in line with the others. */
-    max-width: calc(100% + 20px);
-    min-height: 26px;
-    margin: -1px -10px;
-    padding: 0 9px;
-    vertical-align: middle;
+    max-width: 100%;
+    min-height: 1.5rem;
     text-align: left;
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    font-size: var(--text-small);
-    line-height: var(--text-small--line-height);
-    font-weight: var(--font-weight-medium);
-    color: var(--color-accent);
-    white-space: nowrap;
-  }
-  & .case:is(:hover, [data-selected]) .act,
-  & .act:focus-visible {
-    border-color: var(--color-line-strong);
-    background: var(--color-surface);
-    color: var(--color-ink);
-  }
-  & .act:hover {
-    border-color: var(--color-ink-2);
+    white-space: normal;
   }
 }
 
-/* The panel beside the list has the text of the last run. A list with runs that have no icons needs room for theirs. */
-@media (width >= 87.5rem) {
-  .cases[data-panel] {
+/* Without the words of the last run its marks stay. Runs with more vantage points than marks have only the words. */
+@container case-list (56rem <= width < 69rem) {
+  .cases.q-table {
     & :is(thead tr, .case) {
-      grid-template-columns: 6.5rem minmax(0, 1fr) var(--case-state) 8.375rem 4.75rem calc(16.6ch + 0.75rem + 12px) calc(min(9.25rem, 17.4ch) + clamp(0rem, 0.5 * (100vw - 90rem), 4.75rem));
+      --case-columns: 6.25rem minmax(0, 1fr) 8.5rem 4.5rem 10.5rem 8.5rem;
+    }
+    &[data-marks] :is(thead tr, .case) {
+      --case-columns: 2.25rem 6.25rem minmax(0, 1fr) 8.5rem 4.5rem 10.5rem 8.5rem;
     }
     &[data-text] :is(thead tr, .case) {
-      grid-template-columns: 6.5rem minmax(0, 1fr) var(--case-state) 8.375rem 9.75rem calc(16.6ch + 0.75rem + 12px) calc(min(9.25rem, 17.4ch) + clamp(0rem, 0.5 * (100vw - 90rem), 4.75rem));
-    }
-    &[data-marks] :is(thead tr, .case) {
-      grid-template-columns: 2.75rem 5.5rem minmax(0, 1fr) var(--case-state) 8.375rem 4.75rem calc(16.6ch + 0.75rem + 12px) calc(min(9.25rem, 17.4ch) + clamp(0rem, 0.5 * (100vw - 90rem), 4.75rem));
+      --case-columns: 6.25rem minmax(0, 1fr) 8.5rem 8rem 10.5rem 8.5rem;
     }
     &[data-marks][data-text] :is(thead tr, .case) {
-      grid-template-columns: 2.75rem 5.5rem minmax(0, 1fr) var(--case-state) 8.375rem 9.75rem calc(16.6ch + 0.75rem + 12px) calc(min(9.25rem, 17.4ch) + clamp(0rem, 0.5 * (100vw - 90rem), 4.75rem));
+      --case-columns: 2.25rem 6.25rem minmax(0, 1fr) 8.5rem 8rem 10.5rem 8.5rem;
+    }
+    & :is(thead th, .case > td) {
+      padding-inline: 0.5rem;
     }
     & .seen-text {
       position: absolute;
@@ -364,98 +272,100 @@
   }
 }
 
-@media (width < 75rem) {
-  .cases {
+/* The time that is left and the next step share a column, one above the other, so that the titles keep their room. */
+@container case-list (width < 56rem) {
+  .cases.q-table {
+    --cases-row: 4.375rem;
+
+    &[data-compact] {
+      --cases-row: 4.125rem;
+    }
     & :is(thead tr, .case) {
-      grid-template-columns: 6.5rem minmax(0, 1fr) var(--case-state) 5.125rem calc(16.6ch + 0.75rem + 12px) max(17.85ch + 28px, 10.75rem);
+      --case-columns: 6rem minmax(0, 1fr) 8.25rem 9.75rem;
+      grid-template-rows: auto auto;
     }
     &[data-marks] :is(thead tr, .case) {
-      grid-template-columns: 3rem 5.75rem minmax(0, 1fr) var(--case-state) 5.125rem calc(16.6ch + 0.75rem + 12px) max(17.85ch + 28px, 10.75rem);
+      --case-columns: 2rem 6rem minmax(0, 1fr) 8.25rem 9.75rem;
     }
-    & .proof {
+    & :is(thead tr, .case) > :is(.pick, .severity, .exposure, .state) {
+      grid-row: 1 / span 2;
+    }
+    & :is(thead tr, .case) > .exposure {
+      padding-inline: 0.25rem;
+    }
+    & :is(thead tr, .case) > .due {
+      grid-area: 1 / -2 / auto / -1;
+      min-height: 0;
+      padding-bottom: 0;
+      border-bottom: 0;
+
+      & .when {
+        display: none;
+      }
+    }
+    & :is(thead tr, .case) > .next {
+      grid-area: 2 / -2 / auto / -1;
+      align-content: start;
+      min-height: 0;
+      padding-top: 0;
+    }
+    & :is(thead th, .case > td) {
+      padding-inline: 0.5rem;
+    }
+    & :is(thead tr, .case) > .seen {
       display: none;
     }
-    & .seen-text {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
   }
 }
 
-@media (64rem <= width < 75rem) {
-  .cases[data-text] {
-    & :is(thead tr, .case) {
-      grid-template-columns: 6.5rem minmax(0, 1fr) var(--case-state) 9.75rem calc(16.6ch + 0.75rem + 12px) max(17.85ch + 28px, 10.75rem);
-    }
-    &[data-marks] :is(thead tr, .case) {
-      grid-template-columns: 3rem 5.75rem minmax(0, 1fr) var(--case-state) 9.75rem calc(16.6ch + 0.75rem + 12px) max(17.85ch + 28px, 10.75rem);
-    }
-  }
-}
-
-@media (width < 64rem) {
-  .cases {
-    & :is(thead tr, .case) {
-      grid-template-columns: 6.5rem minmax(0, 1fr) 8.5rem 9.25rem 9.125rem;
-    }
-    &[data-marks] :is(thead tr, .case) {
-      grid-template-columns: 2.75rem 5.75rem minmax(0, 1fr) 8.5rem 9.25rem 9.125rem;
-    }
-    & .seen {
-      display: none;
-    }
-  }
-}
-
-@media (48rem <= width < 64rem) {
-  .cases {
-    /* Two lines, which grow with the text. */
+/* Beside the panel of a case the list leaves out what the panel says, so that the titles keep their room. */
+@media (width >= 90rem) {
+  .case-list:has(+ .q-drawer) .cases.q-table {
     --cases-row: 3.125rem;
 
     &[data-compact] {
-      --cases-row: 2.75rem;
+      --cases-row: 2.25rem;
     }
-    & .exposure > div {
-      flex-wrap: wrap;
-      column-gap: 8px;
-      row-gap: 0;
+    & :is(thead tr, .case) {
+      --case-columns: 6rem minmax(0, 1fr) 8.25rem 8rem;
+      grid-template-rows: auto;
+
+      & > :is(.seen, .due) {
+        display: none;
+      }
+      & > .next {
+        grid-area: auto;
+        align-content: center;
+      }
+      & > td.next {
+        padding-top: var(--cases-space);
+      }
     }
-    & .title {
-      flex-basis: 100%;
-      line-height: 1.25rem;
+    &[data-marks] :is(thead tr, .case) {
+      --case-columns: 2rem 6rem minmax(0, 1fr) 8.25rem 8rem;
     }
-    /* The other cells have two lines as well. In a wide font they need them, and the title keeps its room. */
-    & :is(.state, .due, .act) {
-      white-space: normal;
-      text-wrap: balance;
+    & :is(thead tr, .case) > :is(.pick, .severity, .exposure, .state) {
+      grid-row: auto;
     }
-    & .state {
-      padding-right: 4px;
-    }
-    & :is(.wait, .step) {
-      line-height: var(--text-small--line-height);
+    & :is(thead th, .case > td) {
+      padding-inline: 0.5rem;
     }
   }
 }
 
 @media (width < 48rem) {
-  .cases {
-    --cases-row: 6.25rem;
+  .cases.q-table {
+    --cases-row: 6.5rem;
 
     & thead {
       display: none;
     }
-    & .group {
-      & > th > div {
-        min-height: 44px;
-      }
+    & .group > th {
+      min-height: 2.75rem;
+      padding-inline: 1rem;
+
       & a {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
+        min-height: 2.75rem;
       }
     }
     /*
@@ -465,28 +375,70 @@
     & .case {
       display: flex;
       flex-wrap: wrap;
-      column-gap: 12px;
-      height: auto;
-      padding: 11px var(--spacing-gutter) 3px;
+      column-gap: 0.75rem;
+      padding: 0.75rem 1rem 0.25rem;
+      border-bottom: 1px solid var(--color-border);
 
+      &:last-child {
+        border-bottom: 0;
+      }
+      &:is([data-marked], [data-selected]) {
+        background: var(--color-surface-selected);
+      }
       &::after {
         content: "";
         order: 1;
         flex: 0 0 100%;
       }
-    }
-    & .case > td {
-      padding: 0;
-    }
-    & .case > .pick {
-      display: none;
-    }
-    /* Where the text is so large that long words of the title would break beside the due date, that goes below it. */
-    & .case > .exposure {
-      flex: 1 1 14ch;
-
-      & > div {
+      & > td {
         display: block;
+        padding: 0;
+        border: 0;
+      }
+      & > :is(.pick, .seen) {
+        display: none;
+      }
+      /* Where the text is so large that long words of the title would break beside the due date, that goes below it. */
+      & > .exposure {
+        flex: 1 1 14ch;
+        padding: 0;
+
+        & > div {
+          display: block;
+        }
+      }
+      & > .due {
+        flex: none;
+        align-self: flex-start;
+
+        & .when {
+          display: none;
+        }
+      }
+      & > .state {
+        order: 2;
+      }
+      & > .severity {
+        order: 3;
+      }
+      & > :is(.state, .severity) {
+        display: flex;
+        align-items: center;
+        min-height: 2.75rem;
+      }
+      & > .next {
+        order: 4;
+        flex: 0 1 auto;
+        display: flex;
+        align-items: center;
+        min-height: 2.75rem;
+        margin-left: auto;
+
+        /* A sentence takes two lines before it takes one of its own, and that one before it takes three. */
+        &:has(> .wait) {
+          flex: 1 1 14.5ch;
+          max-width: max-content;
+        }
       }
     }
     & :is(.title, .host) {
@@ -494,67 +446,30 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    & .title {
-      line-height: 1.25rem;
-    }
     & .host {
-      line-height: 1.125rem;
-      padding-block: 2px;
+      padding-block: 0.125rem;
     }
     & .exposure .verdict-mark {
       white-space: normal;
     }
-    & .case > .due {
-      flex: none;
-      align-self: flex-start;
-      text-align: right;
-    }
-    & .case > .state {
-      order: 2;
-    }
-    & .case > :is(.state, .severity) {
-      display: flex;
-      align-items: center;
-      min-height: 1.75rem;
-    }
-    & .case > .severity {
-      order: 3;
-    }
-    & .case > .next {
-      order: 4;
-      flex: 0 1 auto;
-      display: flex;
-      align-items: center;
-      min-height: 44px;
-      margin-left: auto;
-
-      /* A sentence takes two lines before it takes one of its own, and that one before it takes three. */
-      &:has(> .wait) {
-        flex: 1 1 14.5ch;
-        max-width: max-content;
-      }
-    }
     & :is(.wait, .step) {
       display: block;
-      line-height: var(--text-small--line-height);
       text-align: right;
     }
     & .wait {
       flex: 1;
-      padding-block: 4px;
     }
     & .act {
-      max-width: none;
-      min-height: 44px;
-      margin: 0 -8px 0 0;
-      padding: 0 8px;
-      white-space: normal;
+      display: inline-flex;
+      align-items: center;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
     }
   }
 }
 
 @media (forced-colors: active) {
-  .cases .case[data-selected] {
+  .cases .case:is([data-marked], [data-selected]) {
     outline: 2px solid;
     outline-offset: -2px;
   }
@@ -563,303 +478,51 @@
 /* ---------- the page of a case ---------- */
 
 /*
- * The order in the document is that of a phone: next step, chain, progress, evidence, facts. A larger page puts the
- * chain on top and the short parts into the second column.
+ * The order in the document is that of a phone: next step, chain, evidence, facts. Where there is room for two columns, the
+ * chain goes on top and the short parts to the right. By the room and not the window, because the side menu takes a part.
  */
+.case-frame {
+  container: case-page / inline-size;
+}
 .case-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  margin-inline: calc(-1 * var(--spacing-gutter));
+  gap: calc(var(--spacing) * 6);
 
-  & > section,
-  & > div.rest > section,
-  & > .evidence {
-    padding: 18px var(--spacing-gutter);
-  }
   & > * {
     min-width: 0;
   }
-  & > .next {
-    border-top: 1px solid var(--color-line);
-  }
-  & > .evidence {
-    border-top: 1px solid var(--color-line);
-  }
-  & > .rest {
-    border-top: 1px solid var(--color-line);
-
-    & > section + section {
-      border-top: 1px solid var(--color-line);
-    }
-  }
 }
 
-@media (48rem <= width < 64rem) {
+@container case-page (width >= 56rem) {
   .case-page {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    /* The last row takes what the first column is longer than the second. */
+    grid-template-rows: auto auto 1fr;
 
     & > .band {
       grid-row: 1;
       grid-column: 1 / -1;
     }
-    & > .next {
-      grid-row: 2;
-      border-top: 0;
-
-      &:only-of-type,
-      &[data-alone] {
-        grid-column: 1 / -1;
-      }
-    }
-    & > .progress {
-      grid-row: 2;
-    }
-    & > .evidence {
-      grid-column: 1 / -1;
-    }
-    & > .rest {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-
-      & > section + section {
-        border-top: 0;
-      }
-    }
-  }
-}
-
-@media (width >= 64rem) {
-  .case-page {
-    /* The last row takes what the evidence is longer than the side column. */
-    grid-template-rows: auto auto auto 1fr;
-    grid-template-columns: minmax(0, 1fr) 316px;
-
-    & > .band {
-      grid-row: 1;
-      grid-column: 1 / -1;
-    }
-    & > .evidence {
+    & > .main {
       grid-row: 2 / -1;
       grid-column: 1;
-      border-top: 0;
-      padding-bottom: 40px;
-    }
-    & > .next,
-    & > .progress,
-    & > .rest {
-      grid-column: 2;
-      border-top: 0;
-      border-left: 1px solid var(--color-line);
     }
     & > .next {
       grid-row: 2;
-    }
-    & > .progress {
-      grid-row: 3;
+      grid-column: 2;
     }
     & > .rest {
-      grid-row: 4;
-      padding-bottom: 40px;
-    }
-    /* The rules of the side column begin with its text. */
-    & > .progress,
-    & > .rest > section {
-      position: relative;
-      border-top: 0;
-
-      &::before {
-        content: "";
-        position: absolute;
-        top: 0;
-        inset-inline: var(--spacing-gutter);
-        border-top: 1px solid var(--color-line);
-      }
-    }
-    & > .rest > section + section {
-      border-top: 0;
+      grid-row: 3;
+      grid-column: 2;
     }
   }
 }
 
-@media (width >= 75rem) {
-  .case-page {
-    grid-template-columns: minmax(0, 1fr) 348px;
-  }
-}
-
-/* The evidence of the chosen run: a receipt with a heavy upper edge, below the column that it belongs to. */
-.receipt {
-  border: 1px solid var(--color-line-strong);
-  border-top: 3px solid var(--color-ink);
-  border-radius: 0 0 var(--radius-frame) var(--radius-frame);
-}
-
-/* ---------- the signed record ---------- */
-
-.record {
-  /* The column of the numbers, and the middle of the line that runs beside it. In rem, as the icons in the knots are. */
-  --number: 3.125rem;
-  --line: calc(var(--number) + 1.0625rem);
-
-  & > li {
-    position: relative;
-  }
-}
-.record > .day {
-  padding: 10px 0 4px calc(var(--line) + 1.5625rem);
-  font-size: var(--text-small);
-  line-height: var(--text-small--line-height);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-ink-2);
-
-  &::before {
-    content: "";
-    position: absolute;
-    left: calc(var(--line) - 1.5px);
-    top: -4px;
-    bottom: -8px;
-    width: 3px;
-    background: var(--color-ink-2);
-  }
-  &[data-planned]::before {
-    left: calc(var(--line) - 1px);
-    width: 0;
-    background: none;
-    border-left: 2px dashed var(--color-line-strong);
-  }
-  &:first-child::before {
-    display: none;
-  }
-}
-.record > .entry {
-  display: grid;
-  grid-template-columns: var(--number) 2.125rem minmax(0, 1fr) auto;
-  padding: 5px 0;
-
-  & > .number {
-    padding: 2px 8px 0 0;
-    text-align: right;
-  }
-  & > .knot {
-    position: relative;
-    display: flex;
-    justify-content: center;
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 1.1875rem;
-      bottom: -14px;
-      width: 3px;
-      background: var(--color-ink-2);
-    }
-  }
-  &[data-last] > .knot::after {
-    display: none;
-  }
-  &[data-planned] > .knot::after {
-    width: 0;
-    background: none;
-    border-left: 2px dashed var(--color-line-strong);
-  }
-  & > .what {
-    min-width: 0;
-    padding: 2px 16px 2px 8px;
-  }
-  & > .when {
-    padding-top: 2px;
-    text-align: right;
-    font-size: var(--text-small);
-    line-height: var(--text-small--line-height);
-    color: var(--color-ink-2);
-  }
-  /* Where a link to the entry has led. */
-  &:target,
-  &:focus {
-    outline: none;
-
-    & > .what {
-      border-radius: var(--radius-control);
-      background: var(--color-sunken);
-      outline: 1px solid var(--color-line-strong);
-    }
-  }
-}
-
-.knot > span {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 2px solid var(--color-ink-2);
-  border-radius: 0.75rem;
-  background: var(--color-surface);
-  color: var(--color-ink-2);
-
-  &[data-tone="exposed"] {
-    border-color: var(--color-exposed);
-    color: var(--color-exposed);
-  }
-  &[data-tone="clear"] {
-    border-color: var(--color-clear);
-    color: var(--color-clear);
-  }
-  &[data-tone="unsure"] {
-    border-style: dashed;
-    border-color: var(--color-unsure);
-    color: var(--color-unsure);
-  }
-  &[data-tone="proven"] {
-    border-color: var(--color-proven);
-    color: var(--color-proven);
-  }
-  &[data-tone="planned"] {
-    border: 1.5px dashed var(--color-line-strong);
-  }
-  &[data-tone="minor"] {
-    width: 0.75rem;
-    height: 1rem;
-    margin-top: 0.25rem;
-    border-radius: 0.375rem;
-  }
-}
-
-@media (width < 48rem) {
-  .record {
-    --number: 2.75rem;
-    --line: calc(var(--number) + 0.9375rem);
-  }
-  .record > .entry {
-    grid-template-columns: var(--number) 1.875rem minmax(0, 1fr);
-
-    & > .what {
-      padding-right: 0;
-    }
-    & > .when {
-      grid-column: 3;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0 12px;
-      padding: 0 0 0 8px;
-      text-align: left;
-    }
-  }
-}
-/* A phone with large text: beside the number and the knot no word would fit, so the text stands below, without the line. */
-@media (width < 16rem) {
-  .record > .day {
-    padding-left: 0;
-  }
-  .record > .day::before,
-  .record > .entry > .knot::after {
-    display: none;
-  }
-  .record > .entry > :is(.what, .when) {
-    grid-column: 1 / -1;
-    padding-left: 0;
-  }
+/* Where a link to an entry of the signed record has led. */
+.record > .q-timeline__item:is(:target, :focus) {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-selected);
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
 }

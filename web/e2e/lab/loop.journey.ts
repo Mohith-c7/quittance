@@ -124,7 +124,7 @@ test("from an empty installation to a verified closure, a regression and a pack"
     await typeInto(page, page.getByLabel("Password", { exact: true }), admin.password);
     await typeInto(page, page.getByLabel("Repeat the password"), admin.password);
     await page.keyboard.press("Enter");
-    await expect(heading("Cases")).toBeVisible();
+    await expect(heading("Overview")).toBeVisible();
   });
 
   await test.step("sign in with the keyboard", async () => {
@@ -134,7 +134,7 @@ test("from an empty installation to a verified closure, a regression and a pack"
     await typeInto(page, page.getByLabel("Email"), admin.email);
     await typeInto(page, page.getByLabel("Password"), admin.password);
     await page.keyboard.press("Enter");
-    await expect(heading("Cases")).toBeVisible();
+    await expect(heading("Overview")).toBeVisible();
   });
 
   const firstSteps = page.getByRole("list", { name: "First steps" }).getByRole("link");
@@ -285,7 +285,8 @@ test("from an empty installation to a verified closure, a regression and a pack"
     target?.pressEnter();
     await target?.is("OPEN");
     await importFindings();
-    await expect(page.getByText("1, because a case reports the same already")).toBeVisible();
+    const joined = page.locator("dl > div").filter({ has: page.getByText("Joined to cases", { exact: true }) });
+    await expect(joined.getByRole("definition")).toHaveText(["1", "A case reports the same already"]);
     await page.goto(address);
     await expect(nextStep).toContainText("Reopened.", aCheck);
     await look("case reopened");

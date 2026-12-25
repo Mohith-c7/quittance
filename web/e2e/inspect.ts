@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 import { expectFits, expectFitsInWideFont, fitWidths, setWideFont } from "./fit";
+import { withoutTargetsUnderStickyBars } from "./targets";
 
 /** Set to a directory to keep pictures of every view for a design review. */
 const pictures = process.env["QUITTANCE_E2E_PICTURES"];
@@ -58,7 +59,7 @@ export async function inspect(page: Page, view: string): Promise<void> {
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
-      const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`);
+      const found = (await withoutTargetsUnderStickyBars(page, violations)).map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`);
       expect(found, `accessibility of ${view} at ${String(size.width)} px, ${theme}`).toEqual([]);
     }
   }

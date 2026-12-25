@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { IconButton } from "./Button";
-import { AlertIcon, CloseIcon, RecordIcon } from "./icons";
+import { AlertIcon, CheckIcon, CloseIcon } from "./icons";
 
 interface Message {
   /** Repeats what the server recorded, or says what was not recorded. */
@@ -65,10 +65,10 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
   return (
     <CurrentMessages value={messages}>
       {children}
-      <div className="pointer-events-none fixed right-0 bottom-0 z-30 grid w-full gap-2.5 p-4 md:w-105">
+      <div className="pointer-events-none fixed right-0 bottom-0 z-30 grid w-full justify-items-end gap-2.5 p-4 md:w-105">
         {show(true)}
         {/* There before its content, because screen readers announce only what changes in it. */}
-        <div role="status" className="grid gap-2.5">
+        <div role="status" className="grid w-full justify-items-end gap-2.5">
           {show(false)}
         </div>
       </div>
@@ -104,17 +104,18 @@ function MessageBox({ message, onDismiss }: { message: Shown; onDismiss: (id: nu
       onBlur={() => {
         setHeld((h) => ({ ...h, focus: false }));
       }}
-      className="pointer-events-auto flex items-start gap-2.5 rounded-frame border border-line-strong bg-surface py-2.5 pr-2 pl-3.5 shadow-float"
+      className={`q-flag pointer-events-auto max-md:w-full ${failed ? "q-tone-danger" : "q-tone-success"}`}
     >
-      {failed ? <AlertIcon className="mt-0.5 size-4" /> : <RecordIcon className="mt-0.5 size-4" />}
-      <div className="min-w-0 flex-1 wrap-anywhere">
-        <p className="font-bold">{title}</p>
-        {detail !== undefined && <p className="text-small text-ink-2">{detail}</p>}
+      {failed ? <AlertIcon /> : <CheckIcon />}
+      <div className="q-message__body wrap-anywhere">
+        <p className="q-message__title">{title}</p>
+        {detail !== undefined && <p className="q-text-s q-subtle">{detail}</p>}
         {action}
       </div>
       <IconButton
         label="Dismiss"
-        className="-my-1.5"
+        size="small"
+        className="max-md:-my-3"
         onClick={() => {
           onDismiss(id);
         }}

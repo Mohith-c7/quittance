@@ -3,16 +3,16 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 
 import { createApiKey, listApiKeys, revokeApiKey, type ApiKey, type CreateApiKeyRequest, type Role } from "../api/client";
+import { AddIcon } from "../app/navigationIcons";
 import { useRequestedForm } from "../app/requestedForm";
 import { keyRights, roleLabels, roleOptions } from "../session/roles";
 import { useOrganizationKey, usePermission } from "../session/session";
-import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CancelButton, Dialog } from "../ui/Dialog";
 import { Email } from "../ui/Email";
 import { Actions, ChoiceField, Form, TextField } from "../ui/Form";
-import { KeyIcon } from "../ui/icons";
+import { KeyIcon, LockIcon } from "../ui/icons";
 import { List, useList } from "../ui/List";
 import { useMessages } from "../ui/Messages";
 import { returnFocus } from "../ui/modal";
@@ -42,23 +42,27 @@ export function ApiKeysPage() {
       record: "title",
       cell: (k) => (
         <>
-          <span className="font-medium">{k.name}</span>
-          <span className="hidden text-small text-ink-2 md:max-xl:block">
-            Begins with <span className="data whitespace-nowrap">{k.prefix}</span>
+          <span className="q-strong">{k.name}</span>
+          <span className="q-text-s q-subtlest hidden md:max-xl:block">
+            Begins with <span className="q-mono q-nowrap">{k.prefix}</span>
           </span>
-          <span className="hidden text-small text-ink-2 md:max-lg:block">
+          <span className="q-text-s q-subtlest hidden md:max-lg:block">
             by <Email>{k.createdBy.email}</Email>
           </span>
         </>
       ),
     },
     // Finds the entry of a key that turned up where it should not be. The server stores it in clear and nothing else.
-    { header: "Begins with", from: "xl", record: "labelled", cell: (k) => <span className="data whitespace-nowrap">{k.prefix}</span> },
+    { header: "Begins with", from: "xl", record: "labelled", cell: (k) => <span className="q-mono q-nowrap">{k.prefix}</span> },
     { header: "Role", record: "fact", cell: (k) => roleLabels[k.role] },
     {
       header: "State",
       record: "fact",
-      cell: (k) => (k.revokedAt === undefined ? "Active" : <Badge>Revoked</Badge>),
+      cell: (k) => (
+        <span className={`q-lozenge ${k.revokedAt === undefined ? "q-tone-success" : "q-tone-neutral"}`}>
+          {k.revokedAt === undefined ? "Active" : "Revoked"}
+        </span>
+      ),
     },
     {
       header: "Created by",
@@ -67,13 +71,13 @@ export function ApiKeysPage() {
       record: "line",
       cell: (k) => (
         <>
-          <span className="text-ink-2 md:hidden">by </span>
+          <span className="q-subtle md:hidden">by </span>
           <Email>{k.createdBy.email}</Email>
         </>
       ),
     },
     { header: "Created", record: "labelled", cell: (k) => <Time value={k.createdAt} /> },
-    { header: "Last used", record: "labelled", cell: (k) => (k.lastUsedAt === undefined ? "Never" : <Time value={k.lastUsedAt} />) },
+    { header: "Last used", record: "labelled", cell: (k) => (k.lastUsedAt === undefined ? <span className="q-subtlest">Never</span> : <Time value={k.lastUsedAt} />) },
   ];
   if (canManage) {
     columns.push({
@@ -82,9 +86,9 @@ export function ApiKeysPage() {
       record: "end",
       cell: (key) =>
         key.revokedAt === undefined && (
-          <div className="text-right max-md:-my-3 max-md:-mr-2">
+          <div className="q-cell q-cell--end">
             <Button
-              variant="quiet"
+              size="small"
               aria-label={`Revoke ${key.name}`}
               onClick={() => {
                 setRevoking(key);
@@ -98,19 +102,27 @@ export function ApiKeysPage() {
   }
 
   return (
-    <>
+    <div className="q-page">
       <PageHeader
         title="API keys"
-        description="A key lets a program use the API of this organisation. It can never approve an action, accept a risk or attest a closure: those need a signed-in person."
+        description="A key lets a program use the API of this organisation. Create one for each program, so that you can revoke it without stopping the others."
         actions={
           canManage && (
             <Button variant="primary" onClick={startCreating}>
+              <AddIcon />
               Create an API key
             </Button>
           )
         }
       />
-      <div>
+      <div className="q-message q-tone-info">
+        <LockIcon />
+        <div className="q-message__body">
+          <h2 className="q-message__title">A key can never approve an action, accept a risk or attest a closure</h2>
+          <p>Those need a signed-in person. A key also never manages people or other keys, whatever its role.</p>
+        </div>
+      </div>
+      <div className="q-card">
         <List
           nouns={["API key", "API keys"]}
           list={list}
@@ -145,7 +157,7 @@ export function ApiKeysPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

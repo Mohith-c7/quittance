@@ -8,13 +8,15 @@ import { useOrganizationKey, usePermission } from "../session/session";
 import { isolated } from "../ui/bidi";
 import { ButtonLink } from "../ui/Button";
 import { CaseStateMark } from "../ui/CaseState";
+import { Card } from "../ui/Card";
 import { ClosureProgress } from "../ui/ClosureProgress";
 import { CopyButton, Digest } from "../ui/Copy";
 import { Due } from "../ui/Due";
-import { Fact, Facts, Section } from "../ui/Facts";
+import { Fact, Facts } from "../ui/Facts";
 import { AlertIcon, KeyIcon } from "../ui/icons";
 import { Note, Notice } from "../ui/Notice";
 import { RelaxedNetworkRules, SingleVantagePoint } from "../ui/Outcome";
+import { PageHeader } from "../ui/PageHeader";
 import { SeverityMark } from "../ui/Severity";
 import { ErrorState, Loading } from "../ui/States";
 import { Time } from "../ui/Time";
@@ -38,21 +40,21 @@ export function CasePage() {
   const { caseId } = useParams();
   const query = useCaseDetail(caseId);
   const detail = query.data;
-  const title = detail === undefined ? "Case" : titleOf(detail.case);
-  useEffect(() => {
-    document.title = `${title} · Quittance`;
-  }, [title]);
   if (detail === undefined) {
     return (
-      <>
+      <div className="q-page">
         <Crumb />
-        <h1 className="mb-4">Case</h1>
-        {query.isError ? (
-          <ErrorState title="The case could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
-        ) : (
-          <Loading label="Loading the case…" rows={8} />
-        )}
-      </>
+        <PageHeader title="Case" />
+        <div className="q-card">
+          {query.isError ? (
+            <ErrorState title="The case could not be loaded" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
+          ) : (
+            <div className="px-4">
+              <Loading label="Loading the case…" rows={8} />
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
   // Another case is another page: nothing that was chosen for one of them holds for the next.
@@ -62,16 +64,15 @@ export function CasePage() {
 function Crumb({ host }: { host?: string }) {
   const back = backOf((useLocation() as { state: unknown }).state);
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-small text-ink-2">
-      <Link to={back?.list ?? "/cases"} state={{ text: back?.text ?? "" }} className="link max-md:inline-flex max-md:min-h-11 max-md:items-center">
-        Cases
-      </Link>
-      {host !== undefined && (
-        <>
-          <span aria-hidden="true">/</span>
-          <span className="wrap-anywhere">{host}</span>
-        </>
-      )}
+    <nav aria-label="Breadcrumb" className="q-crumbs">
+      <ol className="q-breadcrumbs">
+        <li>
+          <Link to={back?.list ?? "/cases"} state={{ text: back?.text ?? "" }}>
+            Cases
+          </Link>
+        </li>
+        {host !== undefined && <li aria-current="page" className="min-w-0 wrap-anywhere">{host}</li>}
+      </ol>
     </nav>
   );
 }
@@ -131,62 +132,58 @@ function CaseView({ detail, stale }: { detail: CaseDetail; stale: boolean }) {
   };
 
   return (
-    <>
+    <div className="q-page">
       <Crumb host={c.hostname} />
-      <div className="mt-1 flex flex-wrap items-start gap-x-6 gap-y-3 pb-4">
-        <div className="min-w-0 flex-1 basis-80">
-          <h1 className="wrap-anywhere">{titleOf(c)}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4.5 gap-y-1.5">
+      <PageHeader
+        title={titleOf(c)}
+        labels={
+          <>
             <CaseStateMark state={c.state} />
             {single && <SingleVantagePoint />}
             {relaxed && <RelaxedNetworkRules />}
+          </>
+        }
+        facts={
+          <>
             <SeverityMark severity={c.severity} />
-            <span className="data min-w-0 wrap-anywhere">{targetOfCase(c)}</span>
+            <span className="q-mono min-w-0 wrap-anywhere">{targetOfCase(c)}</span>
             {c.dueAt !== undefined && (
               <span>
-                <span className="text-ink-2">Due</span> <Time value={c.dueAt} dayOnly />, <Due value={c.dueAt} />
+                Due <Time value={c.dueAt} dayOnly />, <Due value={c.dueAt} />
               </span>
             )}
+          </>
+        }
+        actions={<CopyButton what="to this view" label="Copy link" value={window.location.href} />}
+      />
+      {c.block !== undefined && <Blocked detail={detail} />}
+      {forged.length > 0 && (
+        <div role="alert" className="q-message q-tone-danger">
+          <AlertIcon className="q-icon" />
+          <p className="q-message__body block wrap-anywhere">
+            <b>The signature of {forged.map((result) => isolated(result.vantage.name)).join(" and ")} is not valid.</b> What the server has stored is not
+            what the vantage point signed, so the run below proves nothing. Tell an operator of the installation.
+          </p>
+        </div>
+      )}
+      {stale && <Note>The case could not be read again just now. What you see may be out of date.</Note>}
+      <div className="case-frame">
+        <div className="case-page">
+          <Card title="Next step" label={null} className="next" flush>
+            <section aria-label="Next step" className="q-card__body">
+              <NextStep of={c} detail={detail} onAct={act} />
+            </section>
+          </Card>
+          <div className="band">
+            <CaseChainBand detail={detail} />
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <CopyButton what="to this view" label="Copy link" value={window.location.href} />
-        </div>
-      </div>
-      <div className="grid gap-2 pb-4 empty:hidden">
-        {c.block !== undefined && <Blocked detail={detail} />}
-        {forged.length > 0 && (
-          <div role="alert" className="flex items-start gap-2 rounded-control bg-exposed-soft px-3 py-2 text-small">
-            <AlertIcon className="mt-px size-4 text-exposed" />
-            <p className="min-w-0 wrap-anywhere">
-              <b>The signature of {forged.map((result) => isolated(result.vantage.name)).join(" and ")} is not valid.</b> What the server has stored is
-              not what the vantage point signed, so the run below proves nothing. Tell an operator of the installation.
-            </p>
-          </div>
-        )}
-        {stale && <Note>The case could not be read again just now. What you see may be out of date.</Note>}
-      </div>
-      <div className="case-page">
-        <section className="next" aria-label="Next step" data-alone={verification === undefined ? "" : undefined}>
-          <NextStep of={c} detail={detail} onAct={act} />
-        </section>
-        <div className="band">
-          <CaseChainBand detail={detail} />
-        </div>
-        {verification !== undefined && (
-          <section className="progress" aria-label="Progress to closure">
-            <h2 className="mb-2">Progress to closure</h2>
-            <Progress detail={detail} runs={runs} isHere={isHere} />
-          </section>
-        )}
-        <div className="evidence grid content-start gap-7.5">
-          <Section title="What each vantage point saw" note={runs.length > 0 ? "Choose a run to read its evidence." : undefined}>
-            {runs.length === 0 && planned === undefined ? (
-              <p className="border-t border-line pt-3 text-ink-2">
-                {c.mapping.verifiable ? "Not run. No vantage point has looked yet." : "No recipe. No vantage point can check this claim."}
-              </p>
-            ) : (
-              <>
+          <div className="main q-stack gap-6">
+            <Card title="What each vantage point saw" note={runs.length > 0 ? "Choose a run to read its evidence." : undefined} flush>
+              {runs.length === 0 && planned === undefined ? (
+                <p className="q-card__body q-subtle">
+                  {c.mapping.verifiable ? "Not run. No vantage point has looked yet." : "No recipe. No vantage point can check this claim."}
+                </p>
+              ) : (
                 <WitnessTable
                   runs={columnsOf(runs, detail, planned)}
                   notLoaded={all.data === undefined ? detail.earlierRuns : 0}
@@ -199,69 +196,74 @@ function CaseView({ detail, stale }: { detail: CaseDetail; stale: boolean }) {
                   chosen={chosen}
                   onChoose={choose}
                 />
-                {all.isError && (
-                  <ErrorState title="Earlier runs could not be loaded" error={all.error} retrying={all.isFetching} onRetry={() => void all.refetch()} />
-                )}
-                {chosen === plannedRun ? (
-                  <section id={evidenceAnchor} tabIndex={-1} aria-label="Evidence of the run" className="receipt mt-3.5 px-4 py-3 outline-none">
-                    <h3 className="mb-2">Planned check{planned !== undefined && <>, <Time value={planned} /></>}</h3>
-                    <Note>Nothing has been observed yet. The run uses the same recipe, version and parameters as those before it.</Note>
-                  </section>
-                ) : (
-                  chosen !== undefined && (
-                    <RunEvidence
-                      known={known}
-                      needed={group?.claim?.rule.k ?? (known?.purpose === "verify_fix" ? verification?.rule.k : undefined)}
-                      query={evidence}
-                      checkOfCase={c.mapping.verifiable ? c.mapping.check : undefined}
-                      isHere={isHere}
-                      {...(isOther && {
-                        instead: (
-                          <Notice tone="error">
-                            <b>The run in this address does not belong to this case.</b> Choose one of the runs above.
-                          </Notice>
-                        ),
-                      })}
-                    />
-                  )
-                )}
-              </>
+              )}
+              {all.isError && (
+                <ErrorState title="Earlier runs could not be loaded" error={all.error} retrying={all.isFetching} onRetry={() => void all.refetch()} />
+              )}
+            </Card>
+            {chosen === plannedRun ? (
+              <Card
+                title={<>Planned check{planned !== undefined && <>, <Time value={planned} /></>}</>}
+                label="Evidence of the run"
+                anchor={evidenceAnchor}
+              >
+                <Note>Nothing has been observed yet. The run uses the same recipe, version and parameters as those before it.</Note>
+              </Card>
+            ) : (
+              chosen !== undefined && (
+                <RunEvidence
+                  known={known}
+                  needed={group?.claim?.rule.k ?? (known?.purpose === "verify_fix" ? verification?.rule.k : undefined)}
+                  query={evidence}
+                  checkOfCase={c.mapping.verifiable ? c.mapping.check : undefined}
+                  isHere={isHere}
+                  {...(isOther && {
+                    instead: (
+                      <Notice tone="error">
+                        <b>The run in this address does not belong to this case.</b> Choose one of the runs above.
+                      </Notice>
+                    ),
+                  })}
+                />
+              )
             )}
-          </Section>
-          <SignedRecord detail={detail} />
-        </div>
-        <div className="rest">
-          <section aria-label="Facts">
-            <Facts>
-              <Fact label="Claimed by">
-                <ClaimedBy detail={detail} />
-              </Fact>
-              <Fact label="Ownership">
-                <DomainLink of={ownership} />,{" "}
-                {ownership.checksAllowed && ownership.validUntil !== undefined ? (
-                  <>
-                    valid to <Time value={ownership.validUntil} dayOnly />
-                  </>
-                ) : (
-                  proofText[ownership.state]
-                )}
-              </Fact>
-              <Fact label="Case ID">
-                <Digest label="case ID" value={c.id} />
-              </Fact>
-            </Facts>
-          </section>
-          <section>
-            <h2 className="mb-1">What this evidence cannot show</h2>
-            <ul className="text-small">
-              {detail.limits.map((limit) => (
-                <li key={limit} className="border-line py-2 not-first:border-t">
-                  {limits[limit]}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <CheckElsewhere since={c.createdAt} />
+            {verification !== undefined && (
+              <Card title="Progress to closure">
+                <Progress detail={detail} runs={runs} isHere={isHere} />
+              </Card>
+            )}
+            <SignedRecord detail={detail} />
+          </div>
+          <div className="rest q-stack gap-6">
+            <Card title="Details">
+              <Facts>
+                <Fact label="Claimed by">
+                  <ClaimedBy detail={detail} />
+                </Fact>
+                <Fact label="Ownership">
+                  <DomainLink of={ownership} />,{" "}
+                  {ownership.checksAllowed && ownership.validUntil !== undefined ? (
+                    <>
+                      valid to <Time value={ownership.validUntil} dayOnly />
+                    </>
+                  ) : (
+                    proofText[ownership.state]
+                  )}
+                </Fact>
+                <Fact label="Case ID">
+                  <Digest label="case ID" value={c.id} />
+                </Fact>
+              </Facts>
+            </Card>
+            <Card title="What this evidence cannot show">
+              <ul className="q-stack q-subtle gap-3">
+                {detail.limits.map((limit) => (
+                  <li key={limit}>{limits[limit]}</li>
+                ))}
+              </ul>
+            </Card>
+            <CheckElsewhere since={c.createdAt} />
+          </div>
         </div>
       </div>
       {acting !== undefined && (
@@ -272,7 +274,7 @@ function CaseView({ detail, stale }: { detail: CaseDetail; stale: boolean }) {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -288,7 +290,7 @@ const proofText = {
 function DomainLink({ of: { domainId, domain } }: { of: CaseOwnership }) {
   if (!usePermission("domain.read") || domainId === undefined) return domain;
   return (
-    <Link to={`/domains/${domainId}`} className="link max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
+    <Link to={`/domains/${domainId}`} className="q-link max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
       {domain}
     </Link>
   );
@@ -307,15 +309,15 @@ function Blocked({ detail: { case: c } }: { detail: CaseDetail }) {
     removed: `The domain ${ownership.domain} was removed from the organisation.`,
   }[ownership.state];
   return (
-    <div className="flex items-start gap-2 rounded-control bg-unsure-soft px-3 py-2 text-small">
-      <KeyIcon className="mt-px size-4" />
-      <p className="min-w-0 wrap-anywhere">
+    <div className="q-message q-tone-warning">
+      <KeyIcon className="q-icon" />
+      <p className="q-message__body block wrap-anywhere">
         <b>
           No check runs since <Time value={since} />.
         </b>{" "}
         {why} Without the proof no vantage point may look, and the case stays as it is.{" "}
         {canRead && (
-          <Link to={ownership.domainId === undefined ? "/domains" : `/domains/${ownership.domainId}`} className="link">
+          <Link to={ownership.domainId === undefined ? "/domains" : `/domains/${ownership.domainId}`} className="q-link">
             {ownership.domainId === undefined ? "Go to the domains" : `Go to the proof of ${ownership.domain}`}
           </Link>
         )}
@@ -356,22 +358,17 @@ function Progress({ detail, runs, isHere }: { detail: CaseDetail; runs: readonly
 function CheckElsewhere({ since }: { since: string }) {
   const canExport = usePermission("pack.export");
   return (
-    <section>
-      <h2>Check it without Quittance</h2>
-      <p className="text-ink-2">An evidence pack verifies offline. The recipient needs the ledger key fingerprint from a channel that both sides trust.</p>
-      <pre className="data mt-2.5 rounded-control border border-line bg-sunken px-3 py-2 whitespace-pre-wrap wrap-anywhere">
-        quittance verify pack.json --trusted-key ledger-key.txt
-      </pre>
-      <div className="mt-3">
-        {canExport ? (
-          <ButtonLink to="/evidence/packs" state={{ openForm: true, from: since.slice(0, 10) }}>
-            Export a pack from <Time value={since} dayOnly />
-          </ButtonLink>
-        ) : (
-          <p className="text-small text-ink-2">An approver or an admin can export one.</p>
-        )}
-      </div>
-    </section>
+    <Card title="Check it without Quittance">
+      <p className="q-subtle">An evidence pack verifies offline. The recipient needs the ledger key fingerprint from a channel that both sides trust.</p>
+      <pre className="q-codeblock">quittance verify pack.json --trusted-key ledger-key.txt</pre>
+      {canExport ? (
+        <ButtonLink to="/evidence/packs" state={{ openForm: true, from: since.slice(0, 10) }}>
+          Export a pack from <Time value={since} dayOnly />
+        </ButtonLink>
+      ) : (
+        <p className="q-text-s q-subtle">An approver or an admin can export one.</p>
+      )}
+    </Card>
   );
 }
 

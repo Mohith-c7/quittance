@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { Button, pressMainButton } from "./Button";
+import { WarningIcon } from "./icons";
 import { returnFocus, tabStops } from "./modal";
 
 /** Closes the dialog, after a question if something would be lost, or not at all while it is persistent. */
@@ -141,7 +142,7 @@ export function Dialog({ title, description, onClose, persistent = false, asksIt
           onClose();
         }
       }}
-      className={`m-auto w-[min(var(--container-dialog),100%-1.5rem)] max-w-none overflow-y-auto rounded-dialog border border-line-strong bg-surface text-ink shadow-dialog outline-none max-md:w-[calc(100%-1rem)] ${
+      className={`q-dialog m-auto w-[min(var(--container-dialog),100%-1.5rem)] max-w-none overflow-y-auto outline-none max-md:w-[calc(100%-1rem)] ${
         // Its height changes with what is typed, so its top has a fixed place.
         bare ? "mt-[12vh] max-h-[76dvh]" : "max-h-[calc(100dvh-2rem)]"
       }`}
@@ -155,18 +156,20 @@ export function Dialog({ title, description, onClose, persistent = false, asksIt
             {children}
           </>
         ) : (
-          <div className="p-5 max-md:p-4">
-            <h2 id={heading} className="wrap-anywhere">
-              {title}
-            </h2>
-            {description !== undefined && (
-              <p id={text} className="mt-1 text-ink-2 wrap-anywhere">
-                {description}
-              </p>
-            )}
-            <div className="mt-4">{children}</div>
-            {asking && (
-              <div className="mt-4">
+          <>
+            <div className="q-dialog__head max-md:px-4">
+              <h2 id={heading} className="q-h2 min-w-0 wrap-anywhere">
+                {title}
+              </h2>
+            </div>
+            <div className="q-dialog__body max-md:px-4">
+              {description !== undefined && (
+                <p id={text} className="q-subtle wrap-anywhere">
+                  {description}
+                </p>
+              )}
+              {children}
+              {asking && (
                 <ClosingQuestion
                   keep="Keep editing"
                   onKeep={() => {
@@ -177,9 +180,9 @@ export function Dialog({ title, description, onClose, persistent = false, asksIt
                 >
                   <b>Close without saving?</b> What you typed is lost.
                 </ClosingQuestion>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          </>
         )}
       </RequestClose>
     </dialog>
@@ -200,23 +203,26 @@ interface ClosingQuestionProps {
 /** Asks before a dialog closes and something is lost. */
 export function ClosingQuestion({ children, keep, onKeep, lose, onLose, takesFocus = false }: ClosingQuestionProps) {
   return (
-    <div role="alert" className="rounded-control bg-ground px-3 py-2">
-      <p className="wrap-anywhere">{children}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button
-          autoFocus={takesFocus}
-          onClick={(event) => {
-            // This button disappears. Without the focus the dialog would not hear Escape and Tab any more.
-            event.currentTarget.closest("dialog")?.focus();
-            onKeep();
-          }}
-        >
-          {keep}
-        </Button>
-        {/* The longest label, which has to fit on a phone in every font. */}
-        <Button className="max-md:text-balance max-md:whitespace-normal" onClick={onLose}>
-          {lose}
-        </Button>
+    <div role="alert" className="q-message q-tone-warning">
+      <WarningIcon />
+      <div className="q-stack min-w-0 flex-1">
+        <p className="wrap-anywhere">{children}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            autoFocus={takesFocus}
+            onClick={(event) => {
+              // This button disappears. Without the focus the dialog would not hear Escape and Tab any more.
+              event.currentTarget.closest("dialog")?.focus();
+              onKeep();
+            }}
+          >
+            {keep}
+          </Button>
+          {/* The longest label, which has to fit on a phone in every font. */}
+          <Button className="max-md:text-balance max-md:whitespace-normal" onClick={onLose}>
+            {lose}
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -226,7 +232,7 @@ export function ClosingQuestion({ children, keep, onKeep, lose, onLose, takesFoc
 export function CancelButton({ unavailable, children = "Cancel" }: { unavailable?: string | undefined; children?: string }) {
   const requestClose = useContext(RequestClose);
   return (
-    <Button unavailable={unavailable} onClick={requestClose}>
+    <Button variant="quiet" unavailable={unavailable} onClick={requestClose}>
       {children}
     </Button>
   );

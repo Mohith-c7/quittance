@@ -32,7 +32,12 @@ const detailOf = (name: string, more: Partial<Condition> = {}): Condition => {
 };
 
 const conditions: readonly Condition[] = [
-  { view: "cases", path: "/", shows: "16 cases." },
+  { view: "overview", path: "/", shows: "Needs you first" },
+  { view: "overview for a reader", path: "/", replies: { "GET /session": ok(reader), "GET /cases": ok(example("cases-for-viewer")) }, shows: "Closure pipeline" },
+  { view: "overview loading", path: "/", replies: { "GET /cases": "never", "GET /cases/counts": "never" }, act: (page) => page.waitForTimeout(500), shows: "Overview" },
+  { view: "overview failed", path: "/", replies: { "GET /cases": failed, "GET /cases/counts": failed }, shows: "The overview could not be loaded" },
+  { view: "overview without numbers", path: "/", replies: { "GET /cases/counts": failed }, shows: "The numbers of cases could not be loaded." },
+  { view: "cases", path: "/cases", shows: "16 cases." },
   { view: "cases compact", path: "/cases", act: (page) => button(page, "Compact").click(), shows: "16 cases." },
   { view: "cases panel", path: `/cases?case=${confirmed}`, shows: "Open full case" },
   { view: "cases panel verifying", path: `/cases?case=${verifying}`, shows: "Third clean run." },
@@ -52,7 +57,7 @@ const conditions: readonly Condition[] = [
     replies: { "GET /cases": ok({ items: [example<CaseDetail>("case-single-vantage-point").case] }) },
     shows: "Single vantage point",
   },
-  { view: "cases loading", path: "/cases", replies: { "GET /cases": "never" }, act: (page) => page.waitForTimeout(500), shows: "Proof so far" },
+  { view: "cases loading", path: "/cases", replies: { "GET /cases": "never" }, act: (page) => page.waitForTimeout(500), shows: "State and proof" },
   { view: "cases first use", path: "/cases", cases: [], shows: "No cases yet" },
   { view: "cases no match", path: "/cases?state=new&severity=info", shows: "No case matches these filters" },
   { view: "cases failed", path: "/cases", replies: { "GET /cases": failed }, shows: "The cases could not be loaded" },
@@ -181,14 +186,17 @@ for (const { view, path, cases, replies, act, shows } of conditions) {
   });
 }
 
-test("at least 14 rows are visible at 1440 by 900 px, also with the panel", async ({ page }) => {
+test("at least 10 rows are visible at 1440 by 900 px, and 14 with Compact, also with the panel", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await serve(page, { cases: manyCases(300) });
   for (const path of ["/cases", `/cases?case=${manyCases(1)[0]?.id ?? ""}`]) {
     await page.goto(path);
     await expect(page.locator("tr.case").first()).toBeVisible();
-    const visible = await page.locator("tr.case").evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length);
-    expect(visible, path).toBeGreaterThanOrEqual(14);
+    const visible = () => page.locator("tr.case").evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length);
+    expect.soft(await visible(), path).toBeGreaterThanOrEqual(10);
+    await button(page, "Compact").click();
+    expect.soft(await visible(), `${path}, compact`).toBeGreaterThanOrEqual(14);
+    await button(page, "Compact").click();
   }
 });
 
@@ -203,8 +211,12 @@ test("with one vantage point as many rows are visible, all of one height, in eve
         await setWideFont(page, wide);
         const rows = await page.locator("tr.case").evaluateAll((all) => all.map((row) => row.getBoundingClientRect()).map(({ bottom, height }) => ({ bottom, height: Math.round(height) })));
         const where = `${path} with ${String(cases.length)} cases${wide ? " in a wide font" : ""}`;
-        expect.soft(rows.filter(({ bottom }) => bottom <= 900).length, `full rows of ${where}`).toBeGreaterThanOrEqual(14);
-        expect.soft([...new Set(rows.map(({ height }) => height))], `heights of the rows of ${where}`).toEqual([38]);
+        expect.soft(rows.filter(({ bottom }) => bottom <= 900).length, `full rows of ${where}`).toBeGreaterThanOrEqual(10);
+        expect.soft([...new Set(rows.map(({ height }) => height))], `heights of the rows of ${where}`).toEqual([50]);
+        await button(page, "Compact").click();
+        const small = await page.locator("tr.case").evaluateAll((all) => all.filter((row) => row.getBoundingClientRect().bottom <= 900).length);
+        expect.soft(small, `full rows of ${where}, compact`).toBeGreaterThanOrEqual(14);
+        await button(page, "Compact").click();
       }
     }
   }
@@ -289,7 +301,7 @@ test("the table of the evidence stays in its frame, and breaks a reason code onl
         const range = document.createRange();
         const table = section.querySelector("table")?.getBoundingClientRect();
         // A code is more than one text, divided where it may break.
-        const code = [...section.querySelectorAll("td .data")].find((element) => element.textContent === "connection_accepted");
+        const code = [...section.querySelectorAll("td .q-mono")].find((element) => element.textContent === "connection_accepted");
         const lineOf = [...(code?.childNodes ?? [])].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => {
           range.selectNodeContents(node);
           return range.getClientRects().length;

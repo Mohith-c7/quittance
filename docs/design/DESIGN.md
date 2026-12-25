@@ -1,23 +1,21 @@
 # Quittance design specification
 
-Status: binding for every screen in `web/`. Date: 2026-12-24.
-Evidence behind it: `docs/design/research.md`. Reference: `docs/design/mockups/final/` (open the HTML files
-from disk; add `?theme=light` or `?theme=dark`).
+Status: binding for every screen in `web/`. Version 2 of 2026-12-25 (ADR 0019). Version 1 was of 2026-12-24 (ADR 0007).
+Evidence behind it: `docs/design/research.md`. Reference: the design canvas "Quittance UI redesign", which the owner
+approved on 2026-12-25: https://claude.ai/artifact/2DqWrfRJv9ZwwDR9oEQ9Ff (private to the owner's account). The mockups in
+`docs/design/mockups/final/` show version 1 and are no longer the reference.
 
 Order of authority when two sources differ: `ARCHITECTURE.md` and the documents in `docs/architecture/`,
-then this file, then the mockups. The server decides what is allowed; the interface only shows it.
+then this file, then the canvas. The server decides what is allowed; the interface only shows it.
 
 "Must" is a requirement. A screen that breaks one is not finished. All names, numbers, digests and policy
-values in the mockups are invented samples and are not proposed defaults.
+values on the canvas are invented samples and are not proposed defaults. Where a board shows something the server
+does not give yet, the screen leaves it out until it does.
 
-| Mockup | Shows |
+| Page of the canvas | Boards |
 |---|---|
-| `case-queue.html` | Cases list. `#case=env` opens the panel with an approval; `#case=pg` a case to act on, `p` opens its form |
-| `case-detail.html` | A case being verified, after one failed fix. `#run=2` shows a vantage point that disagreed |
-| `overview.html` | Overview |
-| `domain-proof.html` | Proving control of a domain, last check undecided |
-| `components.html` | All nine states, outcomes, decision forms, one-time secret, messages, bulk bar, list conditions |
-| `quittance.css`, `mockup.js` | Values to copy; mockup behaviour, not product code |
+| Product screens | Overview, Cases (with the panel of a case), Case, the decision dialog, Add a finding, Import findings, Sign in, Set up, Domains, Domain, Vantage points, Ledger, Evidence packs, Keys and checkpoints, People, API keys, Audit log, Policy, Change the policy, Organisations, Your account |
+| Design system | Foundations (tokens), Components, Conditions of a list, the side menu, the top bar |
 
 ---
 
@@ -26,113 +24,165 @@ values in the mockups are invented samples and are not proposed defaults.
 **A case is a chain of six links, from a claim to a verified closure. The interface always shows how far the
 chain holds, who saw what, and what happens next.**
 
-1. **Colour is an observation.** Red, teal and amber say what vantage points saw. Claims, decisions, severity
-   and deadlines are drawn in ink. Green belongs to `closed_verified` and to nothing else.
-2. **Solid is proven.** Only `confirmed` and `closed_verified` have a solid icon. Half filled means confirmed and
-   being worked on. Everything else is an outline.
+1. **One colour, one meaning.** A tone is chosen once (section 2.1) and means the same on every screen: danger is an
+   observed exposure or something invalid, info is a clean observation, warning is "could not tell" or stopped, success
+   is proven. Colour never stands alone: the word is always beside it.
+2. **Solid is proven.** Only `closed_verified` has a solid label, and only an exposure seen at quorum and a verified
+   closure have a solid ring in the chain. Everything else is a tint or an outline.
 3. **Whose move is it?** Every row and every case names one next step, or what it waits for and when.
 4. **Say what is missing.** Disagreement, too few answers and "could not tell" are stated in a sentence, with
    their effect. Nothing is rounded up.
 5. **Evidence in one step.** From any verdict, one click shows method, target, times, signatures and digests.
 6. **Nothing is written by accident.** A key or a row button opens a form. The form shows what the ledger will
    hold. Only its named button writes, and the interface waits for the server.
-7. **Rows, not charts.** No score, no grade, no decorative chart, no row of statistic cards.
-8. **Rules, not boxes.** Sections are separated by space and hairlines. A frame marks one thing: the evidence of
-   the chosen run, a record to copy, a form, or an item that floats.
+7. **Numbers that lead somewhere.** A count is shown only if it opens the list with the same total. No score, no
+   grade, no decorative chart.
+8. **One set of parts.** Every screen is built from the tokens of section 2 and the components of section 6. A screen
+   never styles a button, a table, a field or a label by hand. A card groups one subject; there is no card inside a card.
 
 ## 2. Tokens
 
-Define these in the Tailwind theme (`@theme`) as `--color-*`, `--font-*` and so on, and use only them. A raw
-colour, font size or shadow in a component is a defect. Remove Tailwind's default palette from the theme.
+Three tiers. The reference palette (`--ref-*`) holds the raw values and is used by nothing but the semantic tokens.
+The semantic tokens are what components use; they change with the theme. Components (section 6) are built from
+semantic tokens alone. All of it is in `web/src/theme.css`, in the Tailwind theme (`@theme`), so a token and its utility
+have one name: `--color-surface` and `bg-surface`. A raw colour, font size or shadow anywhere else is a defect. Tailwind's
+default palette is not part of the theme.
 
 ### 2.1 Colour
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `surface` | `#ffffff` | `#141b19` | page, panels, controls |
-| `sunken` | `#f5f8f6` | `#1a2321` | chain band, hover, facts above a table |
-| `ground` | `#eef2f0` | `#0d1211` | group rows, neutral notes, footer |
-| `line` | `#d5ddd9` | `#2b3734` | dividers; decorative only |
-| `line-strong` | `#7a8882` | `#71817b` | borders of controls and frames |
-| `ink` | `#12201b` | `#e8eeeb` | text |
-| `ink-2` | `#43534d` | `#b3c0bb` | secondary text, neutral icons |
-| `ink-3` | `#5a6963` | `#96a59f` | placeholder and "none"; never on a tint |
-| `inverse` | `#ffffff` | `#0d1211` | text on an `ink` fill |
-| `accent` | `#1f4db3` | `#92b4ff` | links, primary button, focus, selection |
-| `accent-strong` | `#173c8f` | `#b3caff` | hover of `accent` |
-| `accent-soft` | `#e6edfb` | `#1b2947` | selected row |
-| `on-accent` | `#ffffff` | `#0b1733` | text on `accent` |
-| `exposed`, `exposed-soft` | `#b02a12`, `#fbeae5` | `#ff9a83`, `#361c16` | the exposure was observed; an invalid field |
-| `clear`, `clear-soft` | `#0a5f6d`, `#e0f0f3` | `#70cddb`, `#10302f` | observed not exposed; a clean run |
-| `unsure`, `unsure-soft` | `#7d4f00`, `#faf0da` | `#e6b45c`, `#30260f` | could not tell |
-| `proven`, `proven-soft` | `#0e6b45`, `#e2f3ea` | `#6ccf9f`, `#132e23` | `closed_verified` only |
+| `bg` | `#f7f8fa` | `#0f141c` | the page behind the cards |
+| `surface` | `#ffffff` | `#161c26` | cards, bars, controls |
+| `surface-sunken` | `#f0f2f5` | `#0f141c` | wells, code, quiet notes |
+| `surface-overlay` | `#ffffff` | `#1d2430` | menus, dialogs, messages that float |
+| `surface-hover` | `#f0f2f5` | `#1d2430` | a hovered row or control |
+| `surface-pressed` | `#e3e6eb` | `#2a3240` | a pressed control |
+| `surface-selected` | `#eef4ff` | `#15294f` | a selected row |
+| `surface-inverse` | `#161c26` | `#f0f2f5` | the bar for selected rows |
+| `text` | `#161c26` | `#e6e9ef` | text |
+| `text-subtle` | `#46505f` | `#b3bcc9` | secondary text, neutral icons |
+| `text-subtlest` | `#626d7e` | `#8f9aab` | hints, placeholders, "None" |
+| `text-disabled` | `#a6aebb` | `#626d7e` | a control that is not available |
+| `text-inverse` | `#ffffff` | `#0f141c` | text on `surface-inverse` |
+| `link` | `#1d56d0` | `#8fb4ff` | links |
+| `border` | `#e3e6eb` | `#2a3240` | dividers, the edge of a card; decorative |
+| `border-bold` | `#cdd2da` | `#3a4454` | the edge of a button, the line under a table head |
+| `border-input` | `#7a8494` | `#6b7687` | the outline of a field |
+| `border-focus` | `#2f6beb` | `#8fb4ff` | the focus ring |
+| `brand` | `#1d56d0` | `#8fb4ff` | the primary button |
+| `brand-hover` | `#1846ab` | `#a9c6ff` | its hover |
+| `brand-pressed` | `#163a87` | `#c4d8ff` | its pressed state |
+| `on-brand` | `#ffffff` | `#0b1b3d` | text on `brand` |
+| `on-bold` | `#ffffff` | `#0f141c` | text on the bold fill of a tone |
+| `neutral-bg`, `neutral-bg-subtle`, `neutral-text`, `neutral-bold` | `#e3e6eb`, `#f0f2f5`, `#46505f`, `#626d7e` | `#2a3240`, `#1d2430`, `#b3bcc9`, `#8f9aab` | Not reproduced, Unverifiable, revoked, nothing to say |
+| `brand-bg`, `brand-bg-subtle`, `brand-text`, `brand-bold` | `#dce8ff`, `#eef4ff`, `#1846ab`, `#1d56d0` | `#15294f`, `#15294f`, `#a9c6ff`, `#8fb4ff` | New, your move, a selection, Low severity |
+| `info-bg`, `info-bg-subtle`, `info-text`, `info-bold` | `#c5eaef`, `#e6f6f8`, `#095c6c`, `#0b7285` | `#0d3037`, `#0d3037`, `#62ccdb`, `#62ccdb` | Not exposed, a clean run, Verifying |
+| `success-bg`, `success-bg-subtle`, `success-text`, `success-bold` | `#cdebd9`, `#e9f7ef`, `#166a3e`, `#1b7f4b` | `#12301f`, `#12301f`, `#62d6a2`, `#62d6a2` | Closed, verified; a proof that holds; a valid signature; reporting |
+| `warning-bg`, `warning-bg-subtle`, `warning-text`, `warning-bold` | `#fcebaa`, `#fff7d6`, `#7a5a00`, `#946f00` | `#3a2d08`, `#3a2d08`, `#f2c14e`, `#f2c14e` | Could not tell, stopped, Risk accepted, Medium severity, not reporting |
+| `high-bg`, `high-bg-subtle`, `high-text`, `high-bold` | `#ffe0c2`, `#fff3e8`, `#9e4200`, `#c25100` | `#3d230c`, `#3d230c`, `#ffa866`, `#ffa866` | Remediating, High severity |
+| `danger-bg`, `danger-bg-subtle`, `danger-text`, `danger-bold` | `#ffdad5`, `#fff0ee`, `#a6261f`, `#c8322b` | `#3d1917`, `#3d1917`, `#ff9a92`, `#ff9a92` | Exposed, Confirmed, overdue, Critical severity, an invalid field or signature |
+| `discovery-bg`, `discovery-bg-subtle`, `discovery-text`, `discovery-bold` | `#e4d9ff`, `#f3eeff`, `#5531a8`, `#6941c6` | `#2a1f4d`, `#2a1f4d`, `#bda4ff`, `#bda4ff` | Closed, attested |
+
+A tone has four values: a tint for a label (`-bg`), a lighter tint for a message (`-bg-subtle`), a text colour (`-text`) and
+a bold fill for a solid label, an icon or a mark (`-bold`). A component takes its tone from one class, `q-tone-danger` and
+so on, and reads those four values.
+
+Reference palette, for the record:
+
+| Hue | Steps |
+|---|---|
+| neutral | 0 `#ffffff`, 50 `#f7f8fa`, 100 `#f0f2f5`, 150 `#e6e9ef`, 200 `#e3e6eb`, 300 `#cdd2da`, 350 `#b3bcc9`, 400 `#a6aebb`, 450 `#8f9aab`, 500 `#7a8494`, 550 `#6b7687`, 600 `#626d7e`, 700 `#46505f`, 750 `#3a4454`, 800 `#2a3240`, 850 `#1d2430`, 900 `#161c26`, 950 `#0f141c` |
+| blue | 50 `#eef4ff`, 100 `#dce8ff`, 200 `#c4d8ff`, 250 `#a9c6ff`, 300 `#8fb4ff`, 500 `#2f6beb`, 600 `#1d56d0`, 700 `#1846ab`, 800 `#163a87`, 900 `#15294f`, 950 `#0b1b3d` |
+| teal | 50 `#e6f6f8`, 100 `#c5eaef`, 300 `#62ccdb`, 600 `#0b7285`, 700 `#095c6c`, 900 `#0d3037` |
+| green | 50 `#e9f7ef`, 100 `#cdebd9`, 300 `#62d6a2`, 600 `#1b7f4b`, 700 `#166a3e`, 900 `#12301f` |
+| amber | 50 `#fff7d6`, 100 `#fcebaa`, 300 `#f2c14e`, 600 `#946f00`, 700 `#7a5a00`, 900 `#3a2d08` |
+| orange | 50 `#fff3e8`, 100 `#ffe0c2`, 300 `#ffa866`, 600 `#c25100`, 700 `#9e4200`, 900 `#3d230c` |
+| red | 50 `#fff0ee`, 100 `#ffdad5`, 300 `#ff9a92`, 600 `#c8322b`, 700 `#a6261f`, 900 `#3d1917` |
+| purple | 50 `#f3eeff`, 100 `#e4d9ff`, 300 `#bda4ff`, 600 `#6941c6`, 700 `#5531a8`, 900 `#2a1f4d` |
 
 Contrast, computed from these values with the WCAG 2 formula. The lowest pair in each row is given.
 
 | Foreground | On | Light | Dark | Needs |
 |---|---|---|---|---|
-| `ink` | every surface and tint | 14.32 | 12.02 | 4.5 |
-| `ink-2` | three surfaces, `accent-soft` | 6.92 | 7.68 | 4.5 |
-| `ink-3` | three surfaces | 5.11 | 6.26 | 4.5 |
-| `accent` | three surfaces, `accent-soft` | 6.45 | 7.01 | 4.5 |
-| `on-accent` | `accent`, `accent-strong` | 7.58 | 8.61 | 4.5 |
-| `inverse` | `ink` | 16.82 | 16.07 | 4.5 |
-| `exposed` | surfaces, own tint, `accent-soft` | 5.61 | 7.01 | 4.5 |
-| `clear` | surfaces, own tint, `accent-soft` | 6.23 | 7.70 | 4.5 |
-| `unsure` | surfaces, own tint, `accent-soft` | 5.98 | 7.59 | 4.5 |
-| `proven` | surfaces, own tint, `accent-soft` | 5.57 | 7.60 | 4.5 |
-| `line-strong` | three surfaces | 3.28 | 3.93 | 3.0 |
+| `text` | every ground, the selected row, every subtle tint | 15.05 | 11.08 | 4.5 |
+| `text-subtle` | every ground, the selected row, every subtle tint | 7.18 | 7.03 | 4.5 |
+| `text-subtlest` | every ground | 4.67 | 5.48 | 4.5 |
+| `link` | every ground, the selected row | 5.68 | 6.94 | 4.5 |
+| `on-brand` | `brand` and its hover and pressed | 6.37 | 8.19 | 4.5 |
+| `text-inverse` | `surface-inverse` | 17.10 | 16.47 | 4.5 |
+| `on-bold` | the bold fill of every tone | 4.63 | 6.49 | 4.5 |
+| `neutral-text` | its two tints, `surface`, hover, the selected row | 6.52 | 6.73 | 4.5 |
+| `brand-text` | its two tints, `surface`, hover, the selected row | 6.80 | 8.35 | 4.5 |
+| `info-text` | its two tints, `surface`, hover, the selected row | 5.94 | 7.48 | 4.5 |
+| `success-text` | its two tints, `surface`, hover, the selected row | 5.21 | 7.94 | 4.5 |
+| `warning-text` | its two tints, `surface`, hover, the selected row | 5.35 | 8.03 | 4.5 |
+| `high-text` | its two tints, `surface`, hover, the selected row | 5.16 | 7.55 | 4.5 |
+| `danger-text` | its two tints, `surface`, hover, the selected row | 5.57 | 7.04 | 4.5 |
+| `discovery-text` | its two tints, `surface`, hover, the selected row | 6.55 | 6.78 | 4.5 |
+| `neutral-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 4.67 | 5.05 | 3.0 |
+| `brand-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 5.68 | 6.94 | 3.0 |
+| `info-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 4.98 | 7.48 | 3.0 |
+| `success-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 4.48 | 7.94 | 3.0 |
+| `warning-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 4.13 | 8.03 | 3.0 |
+| `high-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 4.19 | 7.55 | 3.0 |
+| `danger-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 4.74 | 7.04 | 3.0 |
+| `discovery-bold` | `bg`, `surface`, hover, the selected row, its subtle tint | 5.83 | 6.78 | 3.0 |
+| `border-input` | `bg`, `surface`, `surface-overlay` | 3.56 | 3.39 | 3.0 |
+| `border-focus` | `bg`, `surface`, `surface-overlay` | 4.47 | 7.53 | 3.0 |
 
 - A unit test must recompute this table from the theme file and fail below the "Needs" column.
-- `clear` and `proven` are close in hue on purpose: both are good news. The icon and the word separate them, so
-  never use either colour without its icon.
+- Tones that must be told apart never differ by hue alone: a mark has its own shape (section 5.3) and a label has its word.
 - Follow the system theme until the person chooses. The three choices are System, Light and Dark. Keep the
   choice in `localStorage`; it is not a server setting.
 
 ### 2.2 Type
 
-Text: `"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif`.
-Data: `"Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace`.
+Text: `"Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif`.
+Data: `"JetBrains Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace`.
 
-| Role | Size / line | Weight |
-|---|---|---|
-| Page title | 22 / 28 | 650 |
-| Overview count | 26 / 30 | 650 |
-| Section title | 16 / 24 | 650 |
-| Sub-section title | 14 / 20 | 650 |
-| Body, rows, controls | 14 / 20 | 400; 550 for titles and labels |
-| Secondary, table heads, notes | 13 / 18 | 400; 550 in table heads |
-| Monospace | 12.5 / 18 | 400 |
+| Role | Size / line | Weight | Use |
+|---|---|---|---|
+| `display` | 28 / 32 | 600 | the number of a tile |
+| `heading-xl` | 24 / 28 | 600 | page title |
+| `heading-l` | 20 / 24 | 600 | title of a dialog or a panel |
+| `heading-m` | 16 / 20 | 600 | title of a card |
+| `heading-s` | 14 / 20 | 600 | title of a message, sub-section |
+| `heading-xs` | 12 / 16 | 600 | table head, label of a field, lozenge |
+| `body` | 14 / 20 | 400; 500 for names and buttons | text, rows, controls |
+| `body-s` | 12 / 16 | 400 | secondary text, hints |
+| `code` | 12.5 / 18 | 400 | what a person copies or compares |
 
+- Sizes are written in rem, so they follow the size of text that a person has set in the browser.
 - `font-variant-numeric: tabular-nums` on the body. Turn ligatures off in monospace.
 - Monospace only for things a person copies or compares: digests, keys, entry numbers, URLs, DNS records, codes.
-- No text below 12 px, except the time under a run in the phone witness table (11.5 px).
-- No capitals for emphasis, no letter-spaced labels, no small heading above a heading.
+- No text below 12 px, except the initials in a 24 px avatar and the letters on a key (11 px).
+- No capitals for emphasis, no letter-spaced labels.
 
-**Fonts.** The approved design uses the fonts of the operating system. Nothing is shipped, so there is no licence
-to carry. Atkinson Hyperlegible Next and Mono were proposed because they separate `0 O` and `1 l I`. Both are
-under the SIL Open Font License 1.1 with no reserved font name (read on 2026-12-24 in the `OFL.txt` of each family
-in the `google/fonts` repository). They are **not adopted**: nobody has seen this design in them. To adopt them,
-one change must self-host WOFF2 subsets, add the licence texts and a row in `docs/architecture/dependencies.md`,
-add `font-src 'self'` to the policy (today fonts are blocked), confirm tabular figures, and repeat section 9.
+**Fonts.** The canvas was approved in Inter and JetBrains Mono. Both are under the SIL Open Font License 1.1, which is
+not among the licences that `AGENTS.md` allows for a runtime dependency, and the content policy blocks font files. So no
+font is shipped: the stack names both first and falls back to the fonts of the operating system. To ship them, the owner
+must allow the licence; then one change self-hosts WOFF2 subsets, adds the licence texts and a row in
+`docs/architecture/dependencies.md`, adds `font-src 'self'` to the policy, confirms tabular figures, and repeats section 9.
 
 ### 2.3 Space, shape, depth
 
-- Base 4 px. Steps: 4, 8, 12, 16, 20, 24, 32, 40.
-- Page gutter 20 px; 16 px below 768 px.
-- Controls 32 px high; 44 px below 768 px. Row 38 px; 32 px compact; 50 px with two lines from 768 to 1023 px.
-- Radius: 5 px controls and notes, 6 px frames, 8 px dialogs, 3 px labels, full round only for chain rings.
-- Two shadows, only for things that float. Popover, message, bulk bar: `0 8px 24px rgb(0 0 0 / .16)`.
-  Dialog: `0 16px 48px rgb(0 0 0 / .28)`. The panel over a list below 1400 px uses `-10px 0 30px rgb(0 0 0 / .16)`.
-- No gradients, no blur, no coloured shadows, no thick coloured edge on a note. The selected row has a 3 px
-  `accent` bar on its left, together with its tint.
+- Base 4 px. Steps: 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64.
+- Page gutter 16 to 32 px, by the width of the window. Sections of a page are 24 px apart.
+- Controls 32 px high (small 24, large 40); 44 px below 768 px. Table row 44 px, 50 px where a cell has two lines; 36 px compact.
+- Top bar 56 px. Side menu 248 px. Panel of a row 420 px.
+- Radius: 4 px lozenges and menu items, 6 px buttons, fields and messages, 8 px cards and menus, 12 px dialogs, full round
+  for badges, avatars and switches.
+- A card is flat: `surface` with a 1 px `border`. Only things that float cast a shadow: `shadow-overlay` for a menu, the
+  panel of a row, a message and the bar for selected rows; `shadow-modal` for a dialog.
+- No gradients, no blur, no coloured shadows, no thick coloured edge on a note.
 
 ### 2.4 Motion
 
 | What | Motion |
 |---|---|
-| Hover of buttons and links in bars | background, 120 ms linear |
-| Panel opened by a person | 12 px slide and fade, 160 ms, `cubic-bezier(.2,.8,.3,1)` |
+| Hover of buttons, links in bars and rows | background, 100 ms linear |
+| Panel opened by a person, a switch | 200 ms, `cubic-bezier(.2,0,0,1)` |
 | Everything else | none |
 
 Put both inside `@media (prefers-reduced-motion: no-preference)`. Moving between cases, sorting and filtering are
@@ -140,41 +190,47 @@ instant. Nothing loops, pulses, shimmers, counts up or celebrates.
 
 ## 3. Layout
 
-| Width | Bar | Cases list | Case page |
-|---|---|---|---|
-| 1400 px and more | full | table; the panel sits beside it, 372 px | main column and a 348 px side column |
-| 1200 to 1399 px | full | table; the panel lies over its right side, 420 px | same |
-| 1024 to 1199 px | full, search as an icon | no Proof column; last run as icons only | side column 316 px |
-| 768 to 1023 px | menu button | checkbox, severity, exposure over host, state, due, next; the view tabs become a select | one column |
-| Below 768 px | menu button | records, no table | one column, next step first |
+A side menu on the left, a top bar above the page, and the page in between.
 
-- Page order in the DOM: skip link, bar, main, footer. The bar is sticky (48 px; 56 px on phones). The footer is
-  not sticky, so it cannot cover a focused element.
-- Lists use the full width. Lines of text stop at 76 characters. Forms on their own page stop at 640 px.
-- No sideways page scroll at any width from 320 px. Only a `pre` may scroll inside itself.
-- **Footer:** ledger head number and time, the shortened ledger-key fingerprint with copy, and "All times are
-  UTC". Show it once phase 2 exists.
+| Width | Side menu | Cases list | Case page |
+|---|---|---|---|
+| 1440 px and more | always there | table; the panel of a case stands beside it, 420 px, and the list drops the columns that the panel repeats | main column and a side column |
+| 1024 to 1439 px | always there | table; the panel lies over its right side; a wide table scrolls inside its card | main column and a side column |
+| 768 to 1023 px | opens from the menu button | table with fewer columns | one column, next step first |
+| Below 768 px | opens from the menu button | records, no table | one column, next step first |
+
+- Page order in the DOM: skip link, side menu, top bar, main. The top bar is sticky. The side menu has its own scroll.
+- The page background is `bg`; content sits in cards. Lines of text stop at 72 characters. A form on its own page
+  stops at 760 px.
+- No sideways page scroll at any width from 320 px. A wide table scrolls inside its card; a `pre` inside itself.
+- The head of a long table stays below the top bar while its frame is at least 864 px wide. In a narrower frame the
+  table scrolls inside its card, and the head moves with it: it cannot do both.
+- **Foot of the side menu:** ledger head number and time, the shortened ledger-key fingerprint with copy, and "All times
+  are UTC". Show it once phase 2 exists.
 
 ## 4. Navigation, palette, keys
 
 ### 4.1 Destinations
 
-Overview, Cases, Domains, Evidence, Vantage points, Settings. Six, in this order, in one top bar. No sidebar.
+A side menu, in this order. A destination is one page; there are no sub-menus.
 
-| Destination | Contains | From phase |
+| Group | Destination | From phase |
 |---|---|---|
-| Overview | section 7.5 | 5 |
-| Cases | all cases; approvals and unowned cases are views of it | 4 |
-| Domains | domains, proofs, host names | 3 |
-| Evidence | tabs: Ledger, Packs, Keys and checkpoints | 2 (Packs from 4) |
-| Vantage points | read-only for most roles, managed by operators | 3 |
-| Settings | People, API keys, Audit log, Policy, Teams and owner rules, Connectors | 1 |
+| none | Overview (section 7.5) | 4, with what the server gives; complete in 5 |
+| none | Cases: all cases; approvals and unowned cases are views of it | 4 |
+| none | Domains: domains, proofs, host names | 3 |
+| none | Vantage points: read-only for most roles, managed by operators | 3 |
+| Evidence | Ledger; Evidence packs; Keys and checkpoints | 2 (packs from 4) |
+| Settings | People; API keys; Audit log; Policy; Organisations; later Teams and owner rules, Connectors | 1 |
 
-- Show a destination only when it exists and the person may open it. Never show "coming soon".
-- Before Overview exists, the start page is Cases. Before Cases exists, it is the first destination shown.
-- The organisation name sits beside the brand. With more than one membership it is a menu. The account menu holds
-  Your account, Theme, Keyboard shortcuts and Sign out.
-- Settings uses a list of its pages on the left from 1024 px, and a select above the page below that.
+- Show a destination only when it exists and the person may open it. Never show "coming soon". A group with no
+  destination is not shown.
+- The start page is Overview for a person who may read cases, and else the first destination shown.
+- The brand is at the top of the side menu and leads to the start page. The organisation is below it, with the person's
+  role; with more than one membership it is a menu.
+- Cases carries the number of the view "Your move" when it is known.
+- The top bar holds the button of the command palette, "Add a finding" as the one primary button for those who may, the
+  keyboard shortcuts, and the account menu with Your account, Theme, Keyboard shortcuts and Sign out.
 
 ### 4.2 URL
 
@@ -222,30 +278,33 @@ action opens its form. With no match: "Nothing matches. Try a host name or a pag
 
 ### 5.2 Case states
 
-| API value | Label | Icon | Icon colour | Meaning in one line |
+| API value | Label | Tone | Drawn | Meaning in one line |
 |---|---|---|---|---|
-| `new` | New | speech bubble | `ink-2` | Claimed. Our checks have not settled it yet |
-| `confirmed` | Confirmed | solid diamond, exclamation mark | `exposed` | A quorum saw it from outside |
-| `remediating` | Remediating | diamond, left half filled | `exposed` | Confirmed, and somebody is working on it |
-| `verifying` | Verifying | three arcs around a dot | `ink-2` | A fix is claimed. Clean runs are being collected |
-| `closed_verified` | Closed, verified | solid octagon, tick | `proven` | Enough clean runs, over enough time. Still watched |
-| `not_reproduced` | Not reproduced | circle, slash | `ink-2` | A quorum looked and did not see it |
-| `unverifiable` | Unverifiable | square, question mark | `ink-2` | No recipe can check it |
-| `closed_attested` | Closed, attested | page, signature | `ink-2` | A named person says it is gone. No check supports that |
-| `risk_accepted` | Risk accepted | hourglass | `ink-2` | Still exposed. Accepted by a named person until a date |
+| `new` | New | brand | tint | Claimed. Our checks have not settled it yet |
+| `confirmed` | Confirmed | danger | tint | A quorum saw it from outside |
+| `remediating` | Remediating | high | tint | Confirmed, and somebody is working on it |
+| `verifying` | Verifying | info | tint | A fix is claimed. Clean runs are being collected |
+| `closed_verified` | Closed, verified | success | solid | Enough clean runs, over enough time. Still watched |
+| `not_reproduced` | Not reproduced | neutral | tint | A quorum looked and did not see it |
+| `unverifiable` | Unverifiable | neutral | dashed outline | No recipe can check it |
+| `closed_attested` | Closed, attested | discovery | tint | A named person says it is gone. No check supports that |
+| `risk_accepted` | Risk accepted | warning | tint | Still exposed. Accepted by a named person until a date |
 
-The word is always visible beside the icon. "Open" as a group means `new`, `confirmed`, `remediating`, `verifying`
+The state is a lozenge with its word. "Open" as a group means"Open" as a group means `new`, `confirmed`, `remediating`, `verifying`
 and `unverifiable`. "Reopened" is a fact shown in the case, not a state.
 
 ### 5.3 Outcomes and verdicts
 
 The same label serves one vantage point's outcome and the verdict of a run.
 
-| API value | Label | Icon | Colour |
+| API value | Label | Mark | Tone |
 |---|---|---|---|
-| `exposed` | Exposed | solid disc, hollow centre | `exposed` |
-| `not_exposed` | Not exposed | outlined circle, tick | `clear` |
-| `inconclusive` | Could not tell | dashed circle, dash | `unsure` |
+| `exposed` | Exposed | solid disc | danger |
+| `not_exposed` | Not exposed | ring | info |
+| `inconclusive` | Could not tell | dashed ring | warning |
+
+A vantage point without an outcome has a thin grey ring. Severity is four bars, filled by level, in danger for Critical, high
+for High, warning for Medium and brand for Low, always with its word.
 
 A verdict always carries its count: "Exposed, 2 of 3 vantage points". Reasons of a verdict that could not tell:
 
@@ -291,8 +350,8 @@ Certificates and aliases (`tls.certificate`, `dns.dangling_cname`):
 - `access_denied` and `filtered` always add in the evidence: "The path may still be public elsewhere", or "The port
   may still be reachable from elsewhere".
 - **Domain proof is different.** For `ownership.dns_txt`, `exposed` means the record is there. Show "Published" (page
-  with a tick), "Not published" (page with a cross) in `ink`, and "Could not tell" as above. Never red, teal or
-  green. The reasons are "Both servers agree", "All servers agree" or "The only server has it" (`value_published`), "No server
+  with a tick), "Not published" (page with a cross) as neutral lozenges, and "Could not tell" in warning. Never danger,
+  info or success: a record that is there is not an exposure. The reasons are "Both servers agree", "All servers agree" or "The only server has it" (`value_published`), "No server
   has it" (`value_absent`), "The name servers disagree" (`authoritative_disagreement`), and "No name server answered" or "No
   name server found" (`resolver_failure`). What one name server said is "Record found" (`match`), "Answered without it" or
   "Another value" (`no_match`), "An alias, which does not count" (`alias`), "Does not know the domain" (`not_authoritative`) or
@@ -324,7 +383,7 @@ Certificates and aliases (`tls.certificate`, `dns.dangling_cname`):
   evidence. Use `<time datetime>` with the full ISO value, repeated in the tooltip.
 - Time left or passed stands beside the date for deadlines: "in 22 h 8 m", "in 3 d", "2 d overdue". Below 24 hours
   use hours and minutes; from 24 hours, whole days, rounded down. Refresh once a minute, without animation.
-- Past due is the inverted label "2 d overdue" (`ink` fill). It is not red: a deadline is not an observation.
+- Past due is the solid danger label "2 d overdue", beside the date.
 - Counts are exact, with a comma for thousands: 1,204. A shortened list says so: "10 of 31".
 - "None yet", "Not run", "No recipe" and "none" replace a blank or a dash. Never show 0 for something not measured.
 - Digests and UUIDs: first 8, an ellipsis, last 6, and a copy button. The copy gives the whole value. The key
@@ -339,32 +398,33 @@ Section 8 gives the technical limits. Every component must work in both themes, 
 
 Six links in this order: Claim, Ownership, Reproduction, Action, Verification, Closure.
 
-| Ring | Means |
+| Ring, page size | Means |
 |---|---|
-| Ink outline | recorded |
-| Ink outline with a dot | in progress, for example waiting for approval |
-| Solid red | exposed at quorum |
-| Ink outline with pips | clean runs so far, in teal, out of K |
-| Solid green | `closed_verified` |
-| Amber dashed | could not tell, or blocked |
-| Thin outline | not reached |
+| Neutral outline with a tick | recorded, holds |
+| Solid danger | exposed at quorum |
+| Info outline with "2/3" | clean runs so far, out of K |
+| Solid success with a tick | `closed_verified` |
+| Warning, dashed | could not tell, or stopped |
+| Thin outline with its number | not reached |
 
-A bar joins two rings only when both hold. A `closed_attested` case has an ink ring at Closure and no bar to it, so
-the gap is visible. The chain of each state is drawn in `components.html`.
+The line after a ring is dark when the link holds and light when it does not. A `closed_attested` case has a discovery
+ring at Closure and a light line before it, so the gap is visible.
 
-- **Row size:** 118 by 14 px. One accessible name for the whole drawing: "Claim: recorded; Ownership: recorded; …".
-- **Page size:** icon in the ring, then title, entry number, one fact, one date. It runs down the page below 768 px.
-- **K above 5:** replace the pips by "4/7" in the page size, and by one half-filled ring in the row size.
+- **Row size:** six segments, 99 by 6 px, as many filled as links hold, in the tone of the furthest link. One accessible
+  name for the whole drawing: "Claim: recorded; Ownership: recorded; ...". It sits under the state in the cases list.
+- **Page size:** the ring, then title, one fact, and the entry number with its date. It wraps to more rows when narrow.
 
 ### 6.2 Cases list
 
-- One table for all views. Columns: select, severity, exposure (title and host), state, proof so far, last run,
-  owner, due, next. With the panel open, the owner and the last-run text move into the panel.
+- One table for all views, in a card. Columns: select, severity, case (title over host), state over the chain in row size,
+  last run (the marks over the words), owner, due, next. The owner column comes with the phase that gives a case an owner.
+- Beside the open panel the list drops last run and due, which the panel repeats, and the title keeps at least 280 px.
+  Where the table is narrower than 896 px, due and next step share one column, and due shows only the time left.
 - **Groups** in the default sort: Your move, Waiting for a check, Waiting for someone else. A group row shows "10 of 31"
   and a link to all of them. Any other sort removes the groups.
 - **Views:** Open, Your move, Awaiting approval, Unowned, Overdue, Closed on watch, All. Each shows its count. A view
   is a stored filter, not a different screen. Views for features of a later phase appear with that phase.
-- **Next** is one link-like action in `accent`, or grey text naming what it waits for: "Check at 09:00", "Another
+- **Next** is one link-like action in the link colour, or subtle text naming what it waits for: "Check at 09:00", "Another
   approver", "Network fixes it". The action gets a border when its row is hovered, focused or selected.
 - **Last run** shows one icon per vantage point in a fixed order, then "2 of 3 exposed". Above five vantage points
   show only the text.
@@ -372,7 +432,7 @@ the gap is visible. The chain of each state is drawn in `components.html`.
 - The row opens the panel on click; the title is a real link, so it opens in a new tab with the usual keys.
 - **Pages of the list:** load 100 rows by cursor and add more with a "Show 100 more" button. Virtual rows are allowed only if find-in-page,
   Tab order and the row count for screen readers keep working.
-- At 1440 by 900 px, at least 14 rows are visible by default. Compact is a switch in the head, kept per browser.
+- At 1440 by 900 px, at least 10 rows are visible by default and at least 14 with Compact, a switch in the head that is kept per browser.
 - **Below 768 px** a row becomes a record: title and due, host, then state, severity and the next step.
 
 ### 6.3 Filters
@@ -383,10 +443,10 @@ filters" appears. The filter text waits 200 ms after typing. Sorting is by colum
 
 ### 6.4 Panel
 
-Order: state and severity, previous and next, close; title and target; chain; last run by vantage point; the
-decision or next step; owner, due, source; "Open full case". It is an `aside` with a name, not a modal: the list
-stays usable beside it. Where it lies over the list (below 1400 px), focus moves into it, and `Esc` returns focus to
-the row. Below 768 px it covers the screen and has a close button at the top.
+Order: state and severity, previous and next, close; title and target; the decision or next step; chain; last run by
+vantage point; due and source; "Open full case". It is an `aside` with a name, not a modal: the list
+stays usable beside it. Where it lies over the list (below 1440 px), focus moves into it, and `Esc` returns focus to
+the row. Below 768 px it covers the screen and has a close button at the top; the list under it is `inert` until it closes.
 
 ### 6.5 Case page
 
@@ -413,7 +473,7 @@ leads the next step with the run that reopened it.
 - **Evidence of a run:** time, verdict and count, purpose, entry number; one sentence on what it means for the case; recipe
   and version, target, parameters, policy; then for each vantage point the outcome, reason code, facts, time to the
   second, signature status and envelope digest. Last line: "The response body is never stored."
-- Signature status is "Signature valid" or, in `exposed` with the alert icon, "Signature not valid". The second one is
+- Signature status is "Signature valid" or, in danger with the alert icon, "Signature not valid". The second one is
   also a note above the chain.
 - Never offer to show a response body. If observations were made with relaxed network rules, say so beside the verdict.
 
@@ -421,12 +481,12 @@ leads the next step with the run that reopened it.
 
 K slots with date and entry for each clean run, then the next one with its time. Two bars with text: time since the
 first clean run against the minimum ("46 h 40 m of 48 h"), and time left in the attempt with its end date. The bars are
-`ink-2` and decorative; the text carries the value. The count returns to 0 with a sentence naming who still saw it.
+decorative; the text carries the value. The count returns to 0 with a sentence naming who still saw it.
 
 ### 6.8 Signed record
 
-Newest first, grouped by day, planned run on top with a dashed line. Each entry: number, knot, one sentence with the
-actor, one line of detail, time, entry digest. Entries that changed the state name both states. A switch chooses "All
+Newest first, as a timeline, with the planned run on top in subtle text. Each entry: a mark in the tone of what it records,
+its number, one sentence with the actor, one line of detail, time, entry digest. Entries that changed the state name both states. A switch chooses "All
 entries" or "Runs and state changes". Say once: "Missing numbers belong to other cases or to the organisation."
 
 ### 6.9 Buttons and links
@@ -538,9 +598,10 @@ Every screen has all conditions of 6.13, a page title in the form "Case title ·
 ### 7.3 Phase 3: domains, vantage points, policy
 
 - **Domains:** name, proof state (Proven, Not proven, Failing, Expired), valid until, last check, host names, cases blocked. The
-  proof state uses the key icon in ink. A failing or expired proof sorts first and says how many cases it stops.
+  proof state is a lozenge: Proven in success, Not proven in neutral, Failing in danger, Expired in warning. A failing or expired proof sorts first and says how many cases it stops.
 - **Domain proof:** as in `domain-proof.html`. Each part of the record copies on its own; "Copy instructions" for a DNS team.
-  The last check shows every name server for every vantage point and one sentence on what to do. When proven, the page
+  The last check shows every name server for every vantage point and one sentence on what to do. Where that table
+  becomes records (a narrow window, or more than three vantage points), the vantage points are named without links. When proven, the page
   leads with "example.org is proven until 24 Mar 2027" and folds the record away under "Keep this record in place".
 - **Host names:** on the domain page: name, added by, open cases, last check. Adding a name outside the domain explains the rule.
 - **Vantage points:** name, class (built in, operator), last report, checks in 24 h, could not tell in 24 h, state. Two missed
@@ -565,9 +626,10 @@ Every screen has all conditions of 6.13, a page title in the form "Case title ·
 
 ### 7.5 Phase 5: breadth
 
-- **Overview:** as in `overview.html`. The title is the answer: "31 cases need you. 3 cases are overdue." With none: "Nothing
-  needs you. 9 cases are being verified." Then the chain with a count at each link and the four states outside it. Every
-  case is counted once. Then the most urgent cases for this person, recent runs, vantage points, and closure by severity.
+- **Overview:** as on the board Overview. The title is the answer: "31 cases need you. 3 cases are overdue." With none: "Nothing
+  needs you. 9 cases are being verified." Then four tiles, and the chain with a count at each link and the four states outside it. A
+  case is counted at its state; a case whose checks are stopped is also counted at Ownership, and the screen says so, because the
+  server does not say which states the stopped cases have. Then the most urgent cases for this person, recent runs, vantage points, and closure by severity.
   Each number links to a list with the same total. Each measure has its definition in its column head. Below five closed cases show
   the cases, not a median.
 - **Teams and owner rules:** rules in order of priority with pattern, recipe, team and how many open cases match now. A test field
@@ -619,10 +681,12 @@ Until 1 exists, do not guess it in the browser: leave out the groups and the vie
 
 WCAG 2.2 AA is the floor.
 
-- Everything works with a keyboard, in reading order. Focus is a 2 px `accent` outline with 2 px offset, never removed, and never
+- Everything works with a keyboard, in reading order. Focus is a 2 px `border-focus` outline with 2 px offset, never removed, and never
   hidden behind the sticky bar (`scroll-padding`).
 - Targets are at least 24 px, and 44 px below 768 px. Exempt: a link inside a sentence, and a title link when the same row
   has an equal button of 44 px or the whole row opens it.
+  A target is measured clear of sticky bars: a bar that stays in place always lies over something, and the person can scroll
+  it clear. Two entry numbers side by side keep the room of a target each, also where words stand between them.
 - One `h1`, headings in order, landmarks with names. Tables are real tables with `scope`. When CSS turns a table into records, keep its
   roles with explicit `role` attributes, as the cases list does.
 - No meaning by colour alone, by position alone or by tooltip alone.
@@ -639,25 +703,25 @@ For an independent reviewer. Use the built product with fixture data, served by 
 
 **From the screenshots**
 
-1. The cases list shows at least 14 full rows at 1440 by 900 px by default, with the panel closed and open.
-2. Every case has exactly one label from 5.2, with its icon. No other word for a state appears anywhere.
-3. In a greyscale copy, all nine states and all three outcomes can still be told apart.
-4. Green appears only with "Closed, verified". Red appears only for an observed exposure, an invalid field or an invalid signature.
-5. Solid icons appear only on Confirmed and Closed, verified. New, Unverifiable, Not reproduced and Closed, attested look unproven.
-6. Severity and overdue have no hue.
+1. At 1440 by 900 px the cases list shows at least 10 full rows by default and at least 14 with Compact on, with the panel closed and open.
+2. Every case has exactly one label from 5.2. No other word for a state appears anywhere.
+3. In a greyscale copy, all nine states and all three outcomes can still be told apart, by their words and marks.
+4. Every tone means on this screen what section 2.1 says, and nothing else. A solid label appears only on "Closed, verified" and on "overdue".
+5. New, Unverifiable, Not reproduced and Closed, attested look unproven: a tint or an outline, never solid.
+6. Severity shows its bars and its word; overdue is a solid danger label with the time.
 7. Every row shows one action, or what it waits for and when.
 8. The case page shows the next step without scrolling at 1440 px, and before the chain at 375 px.
 9. A verifying case shows clean runs out of K, the interval, the next run and the end of the attempt.
 10. A run with a disagreement marks who disagreed. A run that could not tell says why and what it means for the count.
 11. The evidence of a run shows every item in 6.6. No response body anywhere.
 12. With N = 1, "Single vantage point" stands beside every verdict and closure.
-13. No measure is repeated on a screen, except a view's count and the group row it matches. No score, grade, decorative chart or row of statistic cards.
-14. One primary button per region. No card inside a card, gradient, or coloured edge on a note.
+13. No measure is repeated on a screen, except a view's count and the group row it matches. No score, grade or decorative chart. Every tile of the Overview opens a list with the same total.
+14. One primary button per region. No card inside a card, gradient, or coloured edge on a note. No button, table, field or label that is styled outside the components.
 15. Nothing is cut off, overlapping or scrolling sideways at any of the three widths. Titles stay readable at 1024 px.
 16. Dark theme has the same hierarchy as light. No pure white areas and no unreadable grey.
 17. Times are UTC and follow 5.5. Numbers in columns align.
-18. Loading, first use, no match, error, partial and no permission look like `components.html` on every list.
-19. Side by side with the final mockups, spacing, sizes and colours match the tokens.
+18. Loading, first use, no match, error, partial and no permission look like the board "Conditions of a list" on every list.
+19. Side by side with the boards of the canvas, spacing, sizes and colours match the tokens.
 
 **By using it**
 
@@ -708,7 +772,16 @@ Checked on the final mockups in Chrome on 2026-12-24, with Windows system fonts:
 with the panel open; no sideways scroll at 1440, 1024, 768, 640, 375 and 320 px; no axe violation on five pages, in both
 themes, at 1440, 1024, 768 and 375 px; no violation under the server's policy; the keys `j p a Esc Ctrl K ? /` do what 4.4 says.
 
-Not drawn: a full case page where the person must act, and the Evidence, Vantage points, Settings, sign-in and import
+### Version 2 (2026-12-25)
+
+The owner saw version 1 built and rejected it: too grey, and unlike the enterprise tools its users know. Version 2 keeps
+the idea (the chain, who saw what, whose move), the words, the behaviour and the limits, and changes how it looks: a side
+menu and a top bar in place of one bar, cards on a tinted page, colour by tone for state, outcome and severity, four tiles
+on the Overview, and one stylesheet of tokens and components that every screen uses. It follows the conventions of
+Material Design and of the Atlassian design system for navigation, tokens in tiers, status labels and tables. Sections 1
+to 4.1, 5.2, 5.3, 6.1, 6.2 and the checklist were rewritten; the rest stands. Decision: ADR 0019.
+
+Not drawn in version 1: a full case page where the person must act, and the Evidence, Vantage points, Settings, sign-in and import
 screens. Section 7 describes them; the first build of each needs a design review.
 
 Not checked: a screen reader, other browsers and operating systems, real data, speed, and people using it. The words

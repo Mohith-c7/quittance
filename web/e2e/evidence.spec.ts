@@ -183,14 +183,15 @@ test("the ledger is read with the keyboard alone, and Back and a reload restore 
 test("a time among other words has the room of all of them, in a wide font", async ({ page }) => {
   await serve(page);
   const cells = page.getByRole("cell").filter({ has: page.locator("time") });
-  for (const [path, shows, most] of [["/domains", "3 domains.", 2], ["/evidence/packs", "2 packs.", 2]] as const) {
+  // The verdict of the last check of a domain has its time below it.
+  for (const [path, shows, most, mostAtDesk] of [["/domains", "3 domains.", 2, 2], ["/evidence/packs", "2 packs.", 2, 1]] as const) {
     await page.goto(path);
     await expect(page.getByText(shows)).toBeVisible();
     await setWideFont(page, true);
     await page.setViewportSize({ width: 768, height: 900 });
     expect(Math.max(...(await lines(cells))), path).toBeLessThanOrEqual(most);
     await page.setViewportSize({ width: 1024, height: 900 });
-    expect(Math.max(...(await lines(cells))), path).toBe(1);
+    expect(Math.max(...(await lines(cells))), path).toBe(mostAtDesk);
   }
 });
 
@@ -211,11 +212,18 @@ test("the parts of the record are copied one by one, and as instructions", async
 test("targets are large enough for a finger on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await serve(page);
-  for (const path of pages) {
-    await page.goto(path);
+  for (const path of [...pages, "menu"]) {
+    if (path === "menu") {
+      // The ledger head and the key are at the foot of the side menu.
+      await page.goto("/domains");
+      await page.getByRole("button", { name: "Menu" }).click();
+      await expect(page.getByRole("contentinfo").getByRole("button", { name: /Copy fingerprint/ })).toBeVisible();
+    } else {
+      await page.goto(path);
+    }
     await page.waitForLoadState("networkidle");
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll("main button, main select, main summary, main a, main input, footer a, footer button")]
+      [...document.querySelectorAll("main button, main select, main summary, main a, main input, #navigation a, #navigation button")]
         .filter((element) => element.closest(".sr-only, [aria-hidden=true], p") === null)
         .map((element) => ({ name: element.textContent || element.getAttribute("name"), size: element.getBoundingClientRect() }))
         .filter(({ size }) => size.height > 0 && size.height < 44)

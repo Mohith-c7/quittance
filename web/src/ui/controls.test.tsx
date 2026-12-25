@@ -568,13 +568,36 @@ describe("the side panel", () => {
   });
 
   test("leaves the focus in the list where it stands beside it, and closes before a field is left", async () => {
-    setMedia("(min-width: 87.5rem)");
+    setMedia("(min-width: 90rem)");
     render(<Page />);
     await userEvent.click(row());
     expect(document.activeElement).toBe(row());
     await userEvent.click(screen.getByLabelText("Text"));
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  test("shuts off the list only while it covers it, and takes the focus out of it first", async () => {
+    setMedia("(min-width: 90rem)");
+    render(<Page />);
+    await userEvent.click(row());
+    const list = row();
+    const panel = screen.getByRole("complementary", { name: "Selected case" });
+    expect(list.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(list);
+    setMedia("(width < 48rem)");
+    expect(list.hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(panel);
+    setMedia("(min-width: 90rem)");
+    expect(list.hasAttribute("inert")).toBe(false);
+    // What has the focus in the panel keeps it.
+    const next = screen.getByRole("button", { name: "Next case" });
+    next.focus();
+    setMedia("(width < 48rem)");
+    expect(document.activeElement).toBe(next);
+    await userEvent.keyboard("{Escape}");
+    expect(list.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(list);
   });
 
   test("keeps the button at the end of the list, without effect", async () => {

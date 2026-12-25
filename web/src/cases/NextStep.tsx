@@ -5,8 +5,9 @@ import { Button, ButtonLink, Key } from "../ui/Button";
 import { useNow } from "../ui/clock";
 import { useShortcut } from "../ui/keyboard";
 import { Note } from "../ui/Notice";
-import { OutcomeMark } from "../ui/Outcome";
+import { outcomes } from "../ui/Outcome";
 import { RunLink } from "./RunLink";
+import { OutcomeDot } from "./SeenDot";
 import {
   actionNames,
   atText,
@@ -37,10 +38,10 @@ export function NextStep({ of: c, detail, onAct }: NextStepProps) {
   const { title, text } = words(c, now);
   return (
     <>
-      <Heading className="mb-1">{title}</Heading>
-      <div className="grid gap-2">
+      <div className="q-stack">
+        <Heading className="q-h4">{title}</Heading>
         {detail !== undefined && <Cause detail={detail} />}
-        <p>{text}</p>
+        <p className="q-subtle">{text}</p>
       </div>
       {c.nextStep.actor === "check" && <WhatFollows of={c} />}
       <Elsewhere of={c} />
@@ -55,7 +56,7 @@ function Elsewhere({ of: c }: { of: Case }) {
   if (to === undefined || c.nextStep.actor !== "you") return null;
   const adds = c.nextStep.move === "add_vantage_point";
   return (
-    <div className="mt-3 flex flex-wrap gap-2 max-md:grid">
+    <div className="mt-1 flex flex-wrap gap-2 max-md:grid">
       <ButtonLink variant="primary" to={to} {...(adds && { state: openForm })}>
         {adds ? "Add a vantage point" : `Prove ${c.block?.ownership.domain ?? c.hostname}`}
       </ButtonLink>
@@ -178,11 +179,13 @@ function someoneElse(c: Case, step: Extract<Step, { actor: "other" }>): { title:
 function WhatFollows({ of: c }: { of: Case }) {
   const follows = followsOf(c);
   return (
-    <ul className="mt-3">
+    <ul className="q-stack q-text-s q-subtle">
       {(["not_exposed", "exposed", "inconclusive"] as const).map((outcome) => (
-        <li key={outcome} className="grid grid-cols-[7rem_minmax(0,1fr)] max-[16rem]:grid-cols-1 gap-2.5 border-t border-line py-1.5 text-small">
-          <OutcomeMark outcome={outcome} />
-          <span>{follows[outcome]}</span>
+        <li key={outcome} className="flex items-start gap-2">
+          <OutcomeDot outcome={outcome} className="mt-0.5" />
+          <span className="min-w-0">
+            <span className="q-strong">{outcomes[outcome].label}:</span> {follows[outcome]}
+          </span>
         </li>
       ))}
     </ul>
@@ -246,7 +249,7 @@ export function CaseButtons({ of: c, onAct }: { of: Case; onAct: (action: CaseAc
   if (buttons.length === 0) return null;
   buttons.sort((a, b) => Number(b.action === next) - Number(a.action === next));
   return (
-    <div className="mt-3 flex flex-wrap gap-2 max-md:[&>button]:flex-1">
+    <div className="mt-1 flex flex-wrap gap-2 max-md:[&>button]:flex-1">
       {buttons.map(({ action, unavailable }) => (
         <ActButton
           key={action}

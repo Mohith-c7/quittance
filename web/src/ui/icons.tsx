@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 
 /*
- * Our own drawings, copied from the mockups in docs/design/mockups/final: 16 px on a line of 1.5 px. They belong
- * to the project. One icon has one meaning, which its comment gives. An icon never stands alone: the word beside
+ * Our own drawings: 16 px on a line of 1.5 px. They belong to the project. One icon has one meaning, which its comment gives. An icon never stands alone: the word beside
  * it, or the name of its button, says what it means, so screen readers skip it.
  */
 
@@ -12,7 +11,7 @@ interface IconProps {
 }
 
 function icon(drawing: ReactNode) {
-  return function Icon({ className = "size-4" }: IconProps) {
+  return function Icon({ className = "" }: IconProps) {
     return (
       <svg
         viewBox="0 0 16 16"
@@ -22,7 +21,7 @@ function icon(drawing: ReactNode) {
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
-        className={`shrink-0 ${className}`}
+        className={`q-icon ${className}`}
       >
         {drawing}
       </svg>
@@ -190,7 +189,7 @@ export const PersonIcon = icon(
   </>,
 );
 
-/** Errors only. Never an outcome. */
+/** Errors only. Never an outcome, and not a warning. */
 export const AlertIcon = icon(
   <path d="M8 2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.05" />,
 );
@@ -221,4 +220,25 @@ export const LockIcon = icon(
 /** Density of a list. */
 export const RowsIcon = icon(
   <path d="M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12" />,
+);
+
+/** Something is recorded or holds. */
+export const CheckIcon = icon(
+  <path d="m3 8.5 3.2 3.2L13 5" />,
+);
+
+/** A warning: something is stopped, missing or about to be lost. */
+export const WarningIcon = icon(
+  <>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M8 4.5v4M8 11v.01" />
+  </>,
+);
+
+/** A remark that is no warning. */
+export const InfoIcon = icon(
+  <>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M8 7.5V11M8 5v.01" />
+  </>,
 );

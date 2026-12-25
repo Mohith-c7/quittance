@@ -17,7 +17,7 @@ export function Time({ value, seconds = false, dayOnly = false }: TimeProps) {
   const day = formatDay(date, new Date());
   const text = Number.isNaN(date.getTime()) ? value : dayOnly ? day : `${day}, ${formatClock(date, seconds)}`;
   return (
-    <time dateTime={value} title={value} className={dayOnly ? "whitespace-nowrap max-[16rem]:whitespace-normal" : undefined} data-length={dayOnly ? undefined : text.length}>
+    <time dateTime={value} title={value} className={dayOnly ? "q-nowrap max-[16rem]:whitespace-normal" : undefined} data-length={dayOnly ? undefined : text.length}>
       {text}
     </time>
   );

@@ -120,12 +120,12 @@ export function List<T>({ nouns, list, empty, refused, ...rest }: ListProps<T>) 
   if (refused !== undefined) return <Table {...table} rows={[]} instead={refused} />;
   if (query.isPending) {
     return (
-      <>
+      <div className="q-frame">
+        <LoadingTable {...table} />
         <p role="status" className="sr-only">
           Loading {several}…
         </p>
-        <LoadingTable {...table} />
-      </>
+      </div>
     );
   }
   if (query.data === undefined) {
@@ -144,9 +144,9 @@ export function List<T>({ nouns, list, empty, refused, ...rest }: ListProps<T>) 
     );
   }
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="q-frame">
       {query.error !== null && (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control bg-ground px-3 py-2 text-small">
+        <div role="alert" className="q-message q-tone-danger m-4 flex-wrap items-start">
           <AlertIcon />
           <p className="min-w-0 flex-1 basis-60 wrap-anywhere">
             <b>
@@ -156,18 +156,14 @@ export function List<T>({ nouns, list, empty, refused, ...rest }: ListProps<T>) 
             </b>{" "}
             {describeError(query.error)}
           </p>
-          <Button pending={query.isFetching} pendingLabel="Trying…" onClick={retry}>
+          <Button size="small" pending={query.isFetching} pendingLabel="Trying…" onClick={retry}>
             Try again
           </Button>
         </div>
       )}
       <Table {...table} instead={rows.length === 0 ? empty : undefined} />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
-        {query.hasNextPage && !query.isFetchNextPageError && (
-          <Button pending={query.isFetchingNextPage} pendingLabel="Loading…" onClick={showMore}>
-            Show more {several}
-          </Button>
-        )}
+      {/* There before its content, because screen readers announce only what changes in it. */}
+      <div className={rows.length > 0 || query.hasNextPage ? "q-card__foot q-pagination" : ""}>
         <p role="status">
           {rows.length > 0 && (
             <>
@@ -176,6 +172,11 @@ export function List<T>({ nouns, list, empty, refused, ...rest }: ListProps<T>) 
             </>
           )}
         </p>
+        {query.hasNextPage && !query.isFetchNextPageError && (
+          <Button size="small" pending={query.isFetchingNextPage} pendingLabel="Loading…" onClick={showMore}>
+            Show more {several}
+          </Button>
+        )}
       </div>
     </div>
   );

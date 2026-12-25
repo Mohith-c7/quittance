@@ -4,8 +4,9 @@ import type { ReactNode } from "react";
 import { getMeta, getReadiness, type Meta, type Readiness } from "../api/client";
 import { describeError } from "../api/errors";
 import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
 import { Digest } from "../ui/Copy";
-import { Fact, Facts, Section } from "../ui/Facts";
+import { Fact, Facts } from "../ui/Facts";
 import { AlertIcon } from "../ui/icons";
 import { Notice } from "../ui/Notice";
 import { Loading } from "../ui/States";
@@ -17,12 +18,11 @@ export function ServerStatus() {
   const meta = useQuery({ queryKey: ["meta"], queryFn: getMeta });
   return (
     <div className="grid gap-6">
-      <Section
+      <Card
         title="Server"
         actions={
           <Button
             variant="quiet"
-            className="-my-1 md:-mr-2"
             pending={readiness.isFetching || meta.isFetching}
             pendingLabel="Checking…"
             onClick={() => {
@@ -34,19 +34,15 @@ export function ServerStatus() {
           </Button>
         }
       >
-        <div className="border-t border-line pt-3">
-          <Answer query={readiness} loading="Checking whether the server is ready…">
-            {(data) => <ReadinessDetails readiness={data} />}
-          </Answer>
-        </div>
-      </Section>
-      <Section title="Version">
-        <div className="border-t border-line pt-3">
-          <Answer query={meta} loading="Loading the server version…">
-            {(data) => <MetaDetails meta={data} />}
-          </Answer>
-        </div>
-      </Section>
+        <Answer query={readiness} loading="Checking whether the server is ready…">
+          {(data) => <ReadinessDetails readiness={data} />}
+        </Answer>
+      </Card>
+      <Card title="Version">
+        <Answer query={meta} loading="Loading the server version…">
+          {(data) => <MetaDetails meta={data} />}
+        </Answer>
+      </Card>
     </div>
   );
 }
@@ -75,12 +71,18 @@ function ReadinessDetails({ readiness }: { readiness: Readiness }) {
   const ready = readiness.status === "ready";
   return (
     <>
-      <div role="status" className="mb-2">
-        <p className="flex items-center gap-1.5 font-bold">
-          {!ready && <AlertIcon />}
-          {ready ? "Ready" : "Not ready"}
-        </p>
-        {!ready && <p className="text-ink-2">Requests can fail until this is mended. The server log has the reason.</p>}
+      <div role="status" className="mb-3">
+        {ready ? (
+          <p className="q-status q-tone-success font-semibold">Ready</p>
+        ) : (
+          <div className="q-message q-tone-danger">
+            <AlertIcon className="q-icon" />
+            <div className="q-message__body">
+              <p className="q-message__title">Not ready</p>
+              <p className="q-subtle">Requests can fail until this is mended. The server log has the reason.</p>
+            </div>
+          </div>
+        )}
       </div>
       <Facts>
         {checks.map(({ name, label, ok, failed }) => {
@@ -100,7 +102,7 @@ function MetaDetails({ meta }: { meta: Meta }) {
   return (
     <Facts>
       <Fact label="Quittance">
-        <span className="data">{meta.version}</span>
+        <span className="q-mono">{meta.version}</span>
       </Fact>
       {meta.commit !== undefined && (
         <Fact label="Source revision">
@@ -114,7 +116,7 @@ function MetaDetails({ meta }: { meta: Meta }) {
       )}
       {meta.modified === true && <Fact label="Source state">Built with uncommitted changes</Fact>}
       <Fact label="Go">
-        <span className="data">{meta.goVersion}</span>
+        <span className="q-mono">{meta.goVersion}</span>
       </Fact>
     </Facts>
   );

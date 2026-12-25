@@ -1,6 +1,21 @@
 import { matchPath } from "react-router";
 
 import type { Permission, Session } from "../api/client";
+import {
+  ApiKeysIcon,
+  AuditLogIcon,
+  CasesIcon,
+  DomainsIcon,
+  KeysIcon,
+  LedgerIcon,
+  OrganizationsIcon,
+  OverviewIcon,
+  PacksIcon,
+  PeopleIcon,
+  PolicyIcon,
+  VantagesIcon,
+  type NavigationIcon,
+} from "./navigationIcons";
 
 interface PageEntry {
   to: string;
@@ -9,74 +24,62 @@ interface PageEntry {
   permission?: Permission;
 }
 
+/** A page that the side menu lists. */
+export interface MenuEntry extends PageEntry {
+  Icon: NavigationIcon;
+}
+
+export const overviewPage: MenuEntry = { to: "/", label: "Overview", permission: "case.read", Icon: OverviewIcon };
 /** The start page of somebody who may not read cases, for example of an operator without an organisation. */
 export const homePage: PageEntry = { to: "/", label: "Home" };
-export const casesPage: PageEntry = { to: "/cases", label: "Cases", permission: "case.read" };
-export const domainsPage: PageEntry = { to: "/domains", label: "Domains", permission: "domain.read" };
-export const vantagesPage: PageEntry = { to: "/vantage-points", label: "Vantage points", permission: "vantage.read" };
+export const casesPage: MenuEntry = { to: "/cases", label: "Cases", permission: "case.read", Icon: CasesIcon };
+export const domainsPage: MenuEntry = { to: "/domains", label: "Domains", permission: "domain.read", Icon: DomainsIcon };
+export const vantagesPage: MenuEntry = { to: "/vantage-points", label: "Vantage points", permission: "vantage.read", Icon: VantagesIcon };
 export const accountPage: PageEntry = { to: "/profile", label: "Your account" };
 
-export const organizationsPage: PageEntry = { to: "/organizations", label: "Organisations", permission: "organization.list" };
+export const organizationsPage: MenuEntry = {
+  to: "/organizations",
+  label: "Organisations",
+  permission: "organization.list",
+  Icon: OrganizationsIcon,
+};
 
-/** The pages below the destination Evidence. */
-export const evidencePages: readonly PageEntry[] = [
-  { to: "/evidence/ledger", label: "Ledger", permission: "ledger.read" },
-  { to: "/evidence/packs", label: "Evidence packs", permission: "pack.export" },
-  { to: "/evidence/keys", label: "Keys and checkpoints", permission: "ledger.read" },
+export const evidencePages: readonly MenuEntry[] = [
+  { to: "/evidence/ledger", label: "Ledger", permission: "ledger.read", Icon: LedgerIcon },
+  { to: "/evidence/packs", label: "Evidence packs", permission: "pack.export", Icon: PacksIcon },
+  { to: "/evidence/keys", label: "Keys and checkpoints", permission: "ledger.read", Icon: KeysIcon },
 ];
 
-/** The pages below the destination Settings. */
-export const settingsPages: readonly PageEntry[] = [
-  { to: "/members", label: "People", permission: "member.read" },
-  { to: "/api-keys", label: "API keys", permission: "api_key.read" },
-  { to: "/audit-log", label: "Audit log", permission: "audit.read" },
-  { to: "/policy", label: "Policy", permission: "policy.read" },
+export const settingsPages: readonly MenuEntry[] = [
+  { to: "/members", label: "People", permission: "member.read", Icon: PeopleIcon },
+  { to: "/api-keys", label: "API keys", permission: "api_key.read", Icon: ApiKeysIcon },
+  { to: "/audit-log", label: "Audit log", permission: "audit.read", Icon: AuditLogIcon },
+  { to: "/policy", label: "Policy", permission: "policy.read", Icon: PolicyIcon },
   organizationsPage,
 ];
 
-export function permitted(pages: readonly PageEntry[], { permissions }: Session): PageEntry[] {
+export function permitted<Entry extends PageEntry>(pages: readonly Entry[], { permissions }: Session): Entry[] {
   return pages.filter(({ permission }) => permission === undefined || permissions.includes(permission));
 }
 
 /**
- * Whether a path is that of a page or below it, as a case is below the cases. As the router sees it: a slash at the end
- * makes no difference.
+ * Whether a path is that of a page or below it, as a case is below the cases. Everything is below the start page, so that
+ * one has to be the path itself. As the router sees it: a slash at the end makes no difference.
  */
-export const isAt = ({ to }: PageEntry, pathname: string) => matchPath({ path: to, end: false }, pathname) !== null;
+export const isAt = ({ to }: PageEntry, pathname: string) => matchPath({ path: to, end: to === "/" }, pathname) !== null;
 
-/**
- * The state of a navigation by a control that stays on the page it leads to, and keeps the focus: the arrow keys choose
- * in a select, and somebody who goes through its options must not lose it at the first one.
- */
-export const keepFocus = { keepFocus: true } as const;
-
-export const keepsFocus = (state: unknown) => typeof state === "object" && state !== null && "keepFocus" in state;
-
-interface Destination {
-  label: string;
-  /** Where it leads this person. */
-  to: string;
-  /** Every page that belongs to it. */
-  pages: readonly PageEntry[];
+interface MenuGroup {
+  /** Absent for the pages at the top, which need no heading. */
+  heading?: string;
+  pages: readonly MenuEntry[];
 }
 
-/**
- * The destinations of the top bar that exist and that this person may open, in the order of DESIGN.md, 4.1. The start
- * page is not one of them: the name of the product leads there.
- */
-export function destinations(session: Session): Destination[] {
-  const single = (page: PageEntry): Destination[] =>
-    permitted([page], session).map(({ to, label }) => ({ to, label, pages: [page] }));
-  // Several pages behind one name: it leads to the first of them that the person may open.
-  const several = (label: string, pages: readonly PageEntry[]): Destination[] =>
-    permitted(pages, session)
-      .slice(0, 1)
-      .map(({ to }) => ({ to, label, pages }));
-  return [
-    ...single(casesPage),
-    ...single(domainsPage),
-    ...several("Evidence", evidencePages),
-    ...single(vantagesPage),
-    ...several("Settings", settingsPages),
-  ];
-}
+const groups: readonly MenuGroup[] = [
+  { pages: [overviewPage, casesPage, domainsPage, vantagesPage] },
+  { heading: "Evidence", pages: evidencePages },
+  { heading: "Settings", pages: settingsPages },
+];
+
+/** The side menu of this person: only the pages that they may open, and no group without one. */
+export const menuOf = (session: Session): MenuGroup[] =>
+  groups.map((group) => ({ ...group, pages: permitted(group.pages, session) })).filter(({ pages }) => pages.length > 0);

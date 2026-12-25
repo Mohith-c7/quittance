@@ -1,20 +1,23 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
+import { countCases } from "../api/cases";
 import { switchOrganization, type Organization, type Permission } from "../api/client";
 import { describeError } from "../api/errors";
-import { useFoundCases } from "../cases/data";
+import { useCasesKey, useFoundCases } from "../cases/data";
 import { views } from "../cases/view";
 import { titleOf } from "../cases/words";
 import { LedgerFooter } from "../ledger/LedgerFooter";
 import { usePreference } from "../preference";
 import { roleLabels } from "../session/roles";
-import { startSession, useSession } from "../session/session";
+import { startSession, usePermission, useSession } from "../session/session";
 import { useSignOut } from "../session/useSignOut";
 import { themeOptions, themePreference } from "../theme";
-import { IconButton } from "../ui/Button";
-import { DownIcon, MenuIcon, PersonIcon, SearchIcon } from "../ui/icons";
+import { Avatar } from "../ui/Avatar";
+import { ButtonLink, IconButton } from "../ui/Button";
+import { formatCount } from "../ui/clock";
+import { DownIcon, MenuIcon, SearchIcon } from "../ui/icons";
 import { useEscape, useShortcut } from "../ui/keyboard";
 import { Logo } from "../ui/Logo";
 import { Menu, MenuChoice, MenuItem, MenuSeparator } from "../ui/Menu";
@@ -26,21 +29,22 @@ import { commandKey } from "./keys";
 import {
   accountPage,
   casesPage,
-  destinations,
   domainsPage,
   evidencePages,
   homePage,
   isAt,
-  keepsFocus,
+  menuOf,
+  overviewPage,
   permitted,
   settingsPages,
   vantagesPage,
 } from "./navigation";
+import { AddIcon, ChoiceIcon, HelpIcon } from "./navigationIcons";
 import { CurrentPageCommands, PageCommands } from "./pageCommands";
 import { openForm } from "./requestedForm";
 import { ShortcutHelp } from "./ShortcutHelp";
 
-/** The bar and everything that is there on every page of a signed-in person. */
+/** The side menu, the top bar and everything else that is there on every page of a signed-in person. */
 export function Shell() {
   return (
     <MessagesProvider>
@@ -51,13 +55,14 @@ export function Shell() {
 
 function Frame() {
   const session = useSession();
-  const { pathname, search, state } = useLocation() as { pathname: string; search: string; state: unknown };
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [overlay, setOverlay] = useState<"palette" | "shortcuts" | null>(null);
-  // On a narrow screen the navigation is open only on the page where the person opened it.
+  // On a narrow screen the side menu is open only on the page where the person opened it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const menuButton = useRef<HTMLButtonElement>(null);
+  const side = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   const organization = useSwitchOrganization();
   const signOut = useLeave();
@@ -65,10 +70,9 @@ function Frame() {
   // Following a link replaces the page without the browser noticing, so put the focus where a new page starts.
   const previous = useRef(pathname);
   useEffect(() => {
-    const kept = keepsFocus(state) && document.activeElement instanceof HTMLSelectElement;
-    if (previous.current !== pathname && !isModalOpen() && !kept) main.current?.focus();
+    if (previous.current !== pathname && !isModalOpen()) main.current?.focus();
     previous.current = pathname;
-  }, [pathname, state]);
+  }, [pathname]);
 
   const showShortcuts = () => {
     setOverlay("shortcuts");
@@ -93,6 +97,7 @@ function Frame() {
   }, []);
 
   const { activeOrganization, organizations } = session;
+  const canAdd = usePermission("finding.create");
   // Filters and selections in the address name people and events of one organisation. After a switch, here or in
   // another window, no page is shown until they are gone, or it would ask the server for them in the new one.
   const organizationId = activeOrganization?.id;
@@ -106,100 +111,106 @@ function Frame() {
   const [pageCommands] = useState(() => new PageCommands());
   return (
     <CurrentPageCommands value={pageCommands}>
-      <div className="flex min-h-dvh flex-col">
+      <div className="flex min-h-dvh">
         <a
           href="#main"
-          className="sr-only z-40 rounded-control border border-line-strong bg-surface px-3.5 py-2.5 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+          className="sr-only z-40 rounded-md border border-border-bold bg-surface px-3.5 py-2.5 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
         >
           Skip to content
         </a>
-        {/* On a phone the buttons stay as wide as a finger needs, whatever the size of the text: with it they would not fit. */}
-        <header className="sticky top-0 z-20 flex h-bar shrink-0 items-center gap-1 border-b border-line bg-surface px-gutter">
-          <IconButton
-            ref={menuButton}
-            label="Menu"
-            className="-ml-2 max-md:max-w-[44px] lg:hidden"
-            aria-expanded={open}
-            aria-controls="navigation"
-            onClick={() => {
-              setOpenOn(open ? null : pathname);
+        {open && (
+          <OpenMenu
+            onOpen={() => {
+              // The menu comes before its button, so Tab would lead away from what has just opened.
+              side.current?.querySelector("a")?.focus();
             }}
-          >
-            <MenuIcon />
-          </IconButton>
-          <Link to="/" className="mr-3 flex min-h-control items-center max-[16rem]:mr-0">
-            <Logo />
-          </Link>
-          {open && (
-            <OnEscape
-              run={() => {
-                setOpenOn(null);
-                menuButton.current?.focus();
+            onEscape={() => {
+              setOpenOn(null);
+              menuButton.current?.focus();
+            }}
+          />
+        )}
+        {/* Below 1024 px it begins under the bar, so that the button that opened it can close it. */}
+        <div
+          id="navigation"
+          ref={side}
+          onClick={(event) => {
+            // Also a link to the page that is open already closes the menu, and the focus must not vanish with it.
+            if (!open || !(event.target instanceof Element) || event.target.closest("a") === null) return;
+            setOpenOn(null);
+            main.current?.focus();
+          }}
+          className={`q-sidenav w-sidenav max-w-full flex-none overflow-y-auto border-r border-border max-lg:fixed max-lg:top-topbar max-lg:bottom-0 max-lg:left-0 max-lg:z-20 max-lg:shadow-overlay lg:sticky lg:top-0 lg:h-dvh ${open ? "" : "max-lg:hidden"}`}
+        >
+          {/* The landmark for whose application this is: the product and the organisation. */}
+          <header className="grid shrink-0 gap-3">
+            <Link to="/" className="q-brand max-lg:min-h-11">
+              <Logo />
+            </Link>
+            <OrganizationSwitcher {...organization} />
+          </header>
+          <Navigation pathname={pathname} />
+          <LedgerFooter />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* On a phone the buttons stay as wide as a finger needs, whatever the size of the text: with it they would not fit. */}
+          <section aria-label="Tools" className="q-topbar sticky top-0 z-20 h-topbar shrink-0 flex-nowrap py-0">
+            <IconButton
+              ref={menuButton}
+              label="Menu"
+              className="-ml-2 shrink-0 max-md:w-[44px] lg:hidden"
+              aria-expanded={open}
+              aria-controls="navigation"
+              onClick={() => {
+                setOpenOn(open ? null : pathname);
               }}
-            />
-          )}
-          <div
-            id="navigation"
-            className={`max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:max-h-[calc(100dvh-var(--spacing-bar))] max-lg:overflow-y-auto max-lg:border-b max-lg:border-line-strong max-lg:bg-surface max-lg:p-1.5 max-lg:shadow-float lg:flex lg:items-center lg:gap-3 lg:self-stretch ${open ? "" : "max-lg:hidden"}`}
-          >
-            <div className="border-line max-lg:mb-1.5 max-lg:border-b max-lg:pb-1.5 max-lg:pl-1.5 lg:border-l lg:pl-3">
-              <OrganizationSwitcher {...organization} />
-            </div>
-            <nav aria-label="Main" className="lg:self-stretch">
-              <ul className="flex h-full max-lg:block">
-                {destinations(session).map(({ label, to, pages }) => (
-                  <li key={label}>
-                    <Link
-                      to={to}
-                      aria-current={pages.some((page) => isAt(page, pathname)) ? "page" : undefined}
-                      onClick={() => {
-                        setOpenOn(null);
-                      }}
-                      className="hover-motion flex h-full items-center border-transparent px-3 whitespace-nowrap text-ink-2 hover:bg-sunken hover:text-ink aria-[current]:border-ink aria-[current]:font-bold aria-[current]:text-ink max-lg:min-h-11 max-lg:border-l-3 lg:border-t-3 lg:border-b-3 lg:border-t-transparent!"
-                    >
-                      {label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
+            >
+              <MenuIcon />
+            </IconButton>
             <button
               type="button"
               title={`Go to or do… (${commandKey} K)`}
               onClick={() => {
                 setOverlay("palette");
               }}
-              className="hover-motion flex min-h-control min-w-control max-md:min-w-[44px] items-center gap-2 rounded-control border border-line-strong bg-surface text-ink-2 hover:bg-sunken max-xl:justify-center xl:w-54 xl:pr-2 xl:pl-2.5"
+              className="q-searchbtn max-md:w-[44px] max-md:flex-none max-md:justify-center max-md:px-0"
             >
               <SearchIcon />
-              <span className="flex-1 text-left max-xl:sr-only">Go to or do…</span>
-              <kbd className="rounded-label border border-line bg-sunken px-1.5 font-mono text-key font-medium max-xl:hidden">
-                {commandKey} K
-              </kbd>
+              <span className="truncate max-md:sr-only">Go to or do…</span>
+              <kbd className="q-kbd max-md:hidden">{commandKey} K</kbd>
             </button>
-            <AccountMenu onShortcuts={showShortcuts} onSignOut={signOut} />
-          </div>
-        </header>
-        <main id="main" ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col px-gutter pt-3 pb-10 outline-none">
-          {activeOrganization === undefined && (
-            <div className="mb-4">
-              <Notice tone="info">
-                {organizations.length === 0
-                  ? "You are not a member of any organisation."
-                  : "No organisation is chosen. Choose one in the bar at the top."}
-              </Notice>
+            <div className="q-topbar__actions shrink-0">
+              {canAdd && (
+                <ButtonLink to={addFindingPage.to} variant="primary" className="max-md:w-[44px] max-md:px-0">
+                  <AddIcon />
+                  <span className="max-md:sr-only">{addFindingPage.label}</span>
+                </ButtonLink>
+              )}
+              {/* A phone has no keys. The account menu still has the list. */}
+              <IconButton label="Keyboard shortcuts" shortcut="?" className="max-md:hidden" onClick={showShortcuts}>
+                <HelpIcon />
+              </IconButton>
+              <AccountMenu onShortcuts={showShortcuts} onSignOut={signOut} />
             </div>
-          )}
-          {/* The key starts every page afresh in another organisation: open dialogs belong to the previous one. */}
-          {!outdated && (
-            <div key={organizationId} className="min-w-0 flex-1">
-              <Outlet />
-            </div>
-          )}
-        </main>
-        <LedgerFooter />
+          </section>
+          <main id="main" ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col px-gutter pt-6 pb-12 outline-none">
+            {activeOrganization === undefined && (
+              <div className="mb-4">
+                <Notice tone="info">
+                  {organizations.length === 0
+                    ? "You are not a member of any organisation."
+                    : "No organisation is chosen. Choose one in the side menu."}
+                </Notice>
+              </div>
+            )}
+            {/* The key starts every page afresh in another organisation: open dialogs belong to the previous one. */}
+            {!outdated && (
+              <div key={organizationId} className="min-w-0 flex-1">
+                <Outlet />
+              </div>
+            )}
+          </main>
+        </div>
         {overlay === "palette" && (
           <Palette
             onClose={() => {
@@ -222,10 +233,74 @@ function Frame() {
   );
 }
 
-/** Listens for Escape only while it is rendered. */
-function OnEscape({ run }: { run: () => void }) {
-  useEscape(run);
+/** What happens while the side menu lies over the page: it gets the focus once, and Escape closes it. */
+function OpenMenu({ onOpen, onEscape }: { onOpen: () => void; onEscape: () => void }) {
+  const opened = useEffectEvent(onOpen);
+  useEffect(() => {
+    opened();
+  }, []);
+  useEscape(onEscape);
   return null;
+}
+
+/** How many cases wait for this person. The question is that of the cases page as it opens, so it is asked once for both. */
+function useYourMove(): number | undefined {
+  const filter = { view: "open" };
+  return useQuery({
+    queryKey: useCasesKey("counts", filter),
+    queryFn: ({ signal }) => countCases(filter, signal),
+    enabled: usePermission("case.read"),
+    refetchInterval: 60_000,
+  }).data?.views.yours;
+}
+
+function Navigation({ pathname }: { pathname: string }) {
+  const session = useSession();
+  const yours = useYourMove();
+  const id = useId();
+  return (
+    <nav aria-label="Main" className="q-nav">
+      {menuOf(session).map(({ heading, pages }) => (
+        <div key={heading ?? ""}>
+          {/* No heading of the page: those begin with the page itself. */}
+          {heading !== undefined && (
+            <p id={`${id}-${heading}`} className="q-nav__heading">
+              {heading}
+            </p>
+          )}
+          <ul aria-labelledby={heading === undefined ? undefined : `${id}-${heading}`} className="grid gap-0.5">
+            {pages.map((page) => {
+              const count = page === casesPage ? yours : undefined;
+              return (
+                <li key={page.to}>
+                  <Link
+                    to={page.to}
+                    aria-current={isAt(page, pathname) ? "page" : undefined}
+                    aria-describedby={count === undefined ? undefined : `${id}-count`}
+                    className="q-nav__item max-lg:min-h-11 forced-colors:aria-[current=page]:underline"
+                  >
+                    <page.Icon />
+                    <span className="min-w-0 truncate">{page.label}</span>
+                    {count !== undefined && (
+                      <span aria-hidden="true" className="q-badge">
+                        {formatCount(count)}
+                      </span>
+                    )}
+                  </Link>
+                  {/* The bare number says nothing to whoever does not see it as a badge. */}
+                  {count !== undefined && (
+                    <span id={`${id}-count`} hidden>
+                      Your move: {formatCount(count)}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
 }
 
 /** Signs out, and says so if that fails. */
@@ -269,23 +344,48 @@ function nameAmong(all: readonly Named[], { id, name, slug }: Named): string {
 
 function OrganizationSwitcher({ pending, onSwitch }: SwitchOrganization) {
   const { activeOrganization, organizations } = useSession();
+  const role = useId();
   const name = activeOrganization === undefined ? "No organisation" : nameAmong(organizations, activeOrganization);
+  const avatar = activeOrganization !== undefined && <Avatar name={activeOrganization.name} square />;
   // Without an active organisation even a single one must be offered: that is the way into it.
   if (organizations.length === 0 || (activeOrganization !== undefined && organizations.length < 2)) {
-    return <p className="max-w-60 truncate px-2 text-ink-2 max-lg:max-w-full max-lg:py-2">{name}</p>;
+    return (
+      <div className="q-orgswitch cursor-default hover:bg-surface">
+        {avatar}
+        <div className="q-orgswitch__name">
+          <p className="truncate">{name}</p>
+          {activeOrganization !== undefined && <small>{roleLabels[activeOrganization.role]}</small>}
+        </div>
+      </div>
+    );
   }
   return (
     <Menu
       align="start"
-      button={{ variant: "quiet", pending, className: "max-w-60 max-lg:max-w-full" }}
+      button={{
+        variant: "quiet",
+        pending,
+        // It has two lines, so the height and the shape are those of the box and not those of a button.
+        className: "q-orgswitch h-auto justify-start rounded-lg border-border bg-surface p-2 text-text hover:bg-surface-hover",
+        "aria-describedby": activeOrganization === undefined ? undefined : role,
+      }}
       trigger={
         <>
-          {/* The visible text is part of the name, so that it works with speech input. */}
-          <span className="min-w-0 truncate">
-            <span className="sr-only">Switch organisation. Now:</span>{" "}
-            {name}
+          {avatar}
+          <span className="q-orgswitch__name">
+            {/* The visible text is part of the name, so that it works with speech input. */}
+            <span className="truncate">
+              <span className="sr-only">Switch organisation. Now:</span>{" "}
+              {name}
+            </span>
+            {activeOrganization !== undefined && (
+              // It describes the button and is no part of its name.
+              <small id={role} aria-hidden="true">
+                {roleLabels[activeOrganization.role]}
+              </small>
+            )}
           </span>
-          <DownIcon />
+          <ChoiceIcon />
         </>
       }
     >
@@ -305,18 +405,18 @@ function AccountMenu({ onShortcuts, onSignOut }: { onShortcuts: () => void; onSi
   const [theme, setTheme] = usePreference(themePreference);
   return (
     <Menu
-      button={{ variant: "quiet", className: "max-md:min-w-[44px]" }}
+      button={{ variant: "quiet", className: "max-md:w-[44px] max-md:px-0" }}
       trigger={
         <>
-          <PersonIcon />
-          <span className="max-w-40 truncate max-md:sr-only">
-            <span className="sr-only">Account of</span>{" "}
-            {user.displayName}
+          <Avatar name={user.displayName} />
+          <span className="sr-only">Account of {user.displayName}</span>
+          <span className="max-md:hidden">
+            <DownIcon />
           </span>
         </>
       }
     >
-      <p className="max-w-64 px-2 pt-1 pb-0.5 text-small text-ink-2 wrap-anywhere">
+      <p className="q-text-s q-subtle max-w-64 px-3 py-1.5 wrap-anywhere">
         {user.email}
         {activeOrganization !== undefined && `, ${roleLabels[activeOrganization.role]} in ${activeOrganization.name}`}
       </p>
@@ -336,10 +436,8 @@ function AccountMenu({ onShortcuts, onSignOut }: { onShortcuts: () => void; onSi
 }
 
 /** Pages that begin something new. */
-const findingPages = [
-  { label: "Import findings", to: "/cases/import" },
-  { label: "Add a finding", to: "/cases/new" },
-];
+const addFindingPage = { label: "Add a finding", to: "/cases/new" };
+const findingPages = [{ label: "Import findings", to: "/cases/import" }, addFindingPage];
 
 /** Actions that open the form of a page. */
 const forms: readonly { label: string; to: string; permission: Permission }[] = [
@@ -368,7 +466,7 @@ function Palette({ onClose, onShortcuts, onSignOut, onSwitch }: PaletteProps) {
   const pageCommands = useContext(CurrentPageCommands);
   // Those of the page from which the palette was opened.
   const [ofPage] = useState(() => pageCommands.list());
-  const startPages = permitted([casesPage], session);
+  const startPages = permitted([overviewPage, casesPage], session);
   const canAdd = permissions.includes("finding.create");
   const pages = [
     ...(startPages.length > 0 ? startPages : [homePage]),

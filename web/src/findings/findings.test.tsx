@@ -146,7 +146,8 @@ describe("importing a nuclei file", () => {
     await userEvent.click(button());
     expect(await screen.findByText("11 of 16 lines were accepted")).toBeTruthy();
     const result = screen.getByRole("region", { name: "Result" });
-    expect(within(result).getAllByRole("definition").slice(0, 3).map((value) => value.textContent)).toEqual(["8", "3, because a case reports the same already", "5"]);
+    expect(within(result).getAllByRole("term").map((label) => [label.textContent, label.nextSibling?.textContent])).toEqual([["New cases", "8"], ["Joined to cases", "3"], ["Rejected", "5"]]);
+    expect(within(result).getByText("A case reports the same already")).toBeTruthy();
     const rows = within(screen.getByRole("table", { name: "Rejected lines" })).getAllByRole("row").slice(1).map((row) => row.textContent);
     expect(rows[0]).toBe("3The host name is under none of your domains");
     expect(rows).toHaveLength(5);

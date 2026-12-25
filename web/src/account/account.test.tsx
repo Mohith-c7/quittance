@@ -37,7 +37,7 @@ test.each(["/", "/members", "/profile"])("%s is closed until a temporary passwor
   await screen.findByRole("heading", { name: "Choose a new password" });
   expect(screen.queryByRole("navigation")).toBeNull();
   await change("Temporary password");
-  await screen.findByRole("heading", { level: 1, name: "Cases" });
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
   expect(sent.find((r) => r.route === "PUT /api/v1/account/password")).toMatchObject({
     csrf: adminSession.csrfToken,
     body: { currentPassword: "the old password", newPassword: "a new long password" },
